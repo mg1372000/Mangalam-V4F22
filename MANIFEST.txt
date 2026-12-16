@@ -1,0 +1,7 @@
+Mangalam V4F22 v02 - CHANGED FILES ONLY (not a complete application; app.py, static assets, fonts and logo were not in the Project)
+NEW      js/105_now_note_reactor.js     Now note (saved in DB), Now saves the time, reactor-only wording
+MODIFIED index.html                     added <script src="js/105_now_note_reactor.js"></script> after js/104_deh.js, before js/99_boot.js
+MODIFIED bmr.py                         (1) new branch op == "nowNote" in bmr_batch_entry (text in patch/bmr_py_nowNote_branch.txt)
+                                        (2) upgrade_f23_sap3 + call in bmr_startup (text in patch/bmr_py_upgrade_f23_sap3.txt)
+DOCS     e-BMR/Bug_and_unused_wiring_list.md, e-BMR/eBMR_Process_Checklist.md, TESTING.md
+The full bmr.py is in the Project (already edited there). Isomerisation reactor list F-J confirmed: no change.
