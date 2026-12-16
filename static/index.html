@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mangalam | Production Monitor V3</title>
+<link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/theme.css">
+</head>
+<body>
+<div id="loginGate" style="position:fixed;inset:0;background:linear-gradient(135deg,#10223b,#1e4770);z-index:99;display:grid;place-items:center;padding:20px">
+ <div style="background:#fff;border-radius:18px;padding:30px;width:min(430px,100%)">
+  <div class="brand" style="padding:0 0 18px;display:block"><img src="/logo.png" alt="Mangalam Organics Limited" class="logoimg" style="height:46px;width:auto" onerror="this.style.display='none'"><small style="display:block;color:#66778c;margin-top:8px">PRODUCTION CONTROL LOGIN · V3</small></div>
+  <h2 style="margin:5px 0">Sign in to continue</h2>
+  <div class="field" style="margin:14px 0"><label>User ID</label><input id="loginUser" autocomplete="username" onkeydown="if(event.key==='Enter')$('loginPass').focus()"></div>
+  <div class="field" style="margin:14px 0"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()"></div>
+  <button class="btn" style="width:100%" onclick="login()">Sign In</button>
+  <div id="loginError" style="color:#b42323;font-size:12px;margin-top:8px"></div>
+  <div class="notice" style="margin-top:14px">Your role is set on your account. First-time users must set a new password. Accounts lock for 5 minutes after 5 failed attempts.</div>
+ </div>
+</div>
+
+<div id="modal" class="modalbg hidden"><div class="modalbox"><div id="modalBody"></div></div></div>
+<div id="askModal" class="modalbg hidden"><div class="modalbox" style="width:min(520px,100%)"><div id="askBody"></div></div></div>
+
+<div class="app">
+<aside class="sidebar">
+ <div class="brand sidelogo"><span class="logobox"><img src="/logo.png" alt="Mangalam Organics Limited" onerror="this.parentNode.style.display='none'"></span><div><b>MANGALAM</b><small>PRODUCTION MONITOR V3</small></div></div>
+ <div class="navlabel">WORKSPACE</div>
+ <nav class="nav" id="nav">
+  <button data-page="dashboard"><span class="ico">▦</span><span>Dashboard</span></button>
+  <button data-page="batch"><span class="ico">＋</span><span>Batch / BMR</span></button>
+ <button data-page="clog"><span class="ico">▥</span><span>Logsheet</span></button>
+  <button data-page="handover"><span class="ico">⇄</span><span>Shift Handover</span></button>
+  <button data-page="samples"><span class="ico">⚗</span><span>Samples</span></button>
+  <button data-page="qc"><span class="ico">◈</span><span>QC Samples</span></button>
+  <button data-page="materials"><span class="ico">▤</span><span>Raw Materials</span></button>
+  <button data-page="reports"><span class="ico">▥</span><span>Reports</span></button>
+  <button data-page="audit"><span class="ico">☰</span><span>Audit Trail</span></button>
+   <button data-page="settings"><span class="ico">⚙</span><span>Master Data</span></button>
+  <button data-page="suggestions"><span class="ico">✦</span><span>Suggestions</span></button>
+  <button data-page="overtime"><span class="ico">◷</span><span>Overtime</span></button>
+  <button data-page="users"><span class="ico">☺</span><span>User Management</span></button>
+ </nav>
+</aside>
+<main>
+<header class="topbar"><h1 id="pageTitle">Production Dashboard</h1><div class="topmeta"><div style="position:relative"><input id="gSearch" placeholder="Search batch / reactor / A.R." autocomplete="off"><div id="gResults" class="gres hidden"></div></div><span id="saveInd" class="pill"></span><span id="clock"></span><span id="shiftTag" class="pill b"></span><span class="live liveoff" id="liveTag">● CONNECTING…</span><button class="btn secondary small" id="healthBtn" onclick="openHealth()" style="display:none">System health</button><div class="prof" id="prof"><button class="profbtn" id="profBtn" onclick="toggleProf(event)" aria-haspopup="true" aria-expanded="false"><span class="avatar" id="avatar">--</span><span class="pname" id="pName"></span><span class="caret">▾</span></button>
+<div class="profmenu hidden" id="profMenu" role="menu"><div class="phead"><div class="pn" id="pmName"></div><div class="pid" id="pmId"></div><div class="pll" id="pmLast"></div></div><div class="pdiv"></div>
+<button role="menuitem" onclick="openProfile()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>Profile Details</button>
+<button role="menuitem" onclick="openMpin()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>MPIN (e-signature)</button>
+<button role="menuitem" onclick="quickSwitch()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7"/></svg>Quick switch user</button>
+<button role="menuitem" onclick="logout()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Sign Out</button></div></div></div></header>
+<div class="content">
+<div class="tabs procbar" id="procTabs"></div>
+
+<section id="dashboard" class="page">
+ <div class="heading"><div><div class="eyebrow" id="dashEyebrow">ESTERIFICATION</div><h2>Production Control Centre</h2><div class="sub" id="dashSub"></div></div><button class="btn" id="dashNew" onclick="showPage('batch')">＋ Create / Start Batch</button></div>
+ <div id="dutyDash"></div>
+ <div class="kpis">
+  <div class="kpi"><div class="label">RUNNING BATCHES</div><strong id="kRunning">0</strong><small>Running · on hold · awaiting verification</small></div>
+  <div class="kpi"><div class="label">VACANT REACTORS</div><strong id="kVacant">0</strong><small>Available for the next batch</small></div>
+  <div class="kpi"><div class="label">WAITING FOR ME</div><strong id="kPending">0</strong><small id="kPendingSub">Items needing your action</small></div>
+  <div class="kpi"><div class="label">OPEN ALERTS</div><strong id="kAlerts">0</strong><small>Parameter · sample due · QC · handover</small></div>
+ </div>
+ <div class="panel hidden" id="poolPanel"><div class="panelhead"><h3>Saponification batches awaiting transfer to R-601</h3><span class="sub">Quantity left to take</span></div><div id="poolTable" class="tw"></div></div>
+ <div class="panel"><div class="panelhead"><h3>Reactor Status</h3><span class="sub">Select a reactor for details</span></div><div class="stagegrid" id="reactors"></div></div>
+ <div class="grid2">
+  <div class="panel"><div class="panelhead"><h3>Needs you now</h3></div><div id="alertList"></div></div>
+  <div class="panel"><div class="panelhead"><h3>Current BMR Limits</h3><span class="pill b" id="bmrTag"></span></div><div id="limits"></div></div>
+ </div>
+ <div class="panel"><div class="panelhead"><h3>Recent Batches</h3></div><div id="activity" class="tw"></div></div>
+</section>
+
+<section id="batch" class="page hidden">
+ <div class="heading"><div><div class="eyebrow">e-BMR <span class="pill" id="bmrBadge"></span></div><h2>Batch / BMR</h2><div class="sub">One form: the e-BMR. Open a batch or press New Batch. The batch number is given when you press Start Batch.</div></div></div>
+ <div id="ebList"></div><div id="ebView" class="hidden"></div>
+ <div id="legacyBatch" style="display:none" aria-hidden="true">
+<div class="tabs" id="batchTabs"><button data-t="drafts">Drafts</button><button data-t="active">Active batches</button><button data-t="form">BMR form</button><button data-t="read">Readings</button></div>
+ <div class="panel" data-bt="drafts"><div class="panelhead"><h3>My drafts</h3></div><div id="draftList" class="tw"></div></div>
+ <div class="panel" data-bt="active"><div class="panelhead"><h3>Active batches (select to update)</h3></div><div id="openBatches" class="tw"></div></div>
+ <details class="panel" data-bt="form"><summary style="cursor:pointer;font-weight:700">BMR manufacturing steps (read-only reference)</summary><pre id="stepsView" style="white-space:pre-wrap;font:12px/1.5 inherit"></pre></details>
+ <form id="batchForm" class="panel" data-bt="form" onsubmit="return false">
+  <div id="lockMsg"></div><div id="modeMsg" class="notice good"></div>
+  <div class="sectiontitle" style="margin-top:0">Batch identification</div>
+  <div class="formgrid">
+   <div class="field"><label>Batch Number</label><input id="batchNo" readonly placeholder="Generated when you press Start Batch"></div>
+   <div class="field"><label>Reactor</label><select id="reactor"></select></div>
+   <div class="field"><label id="batchSizeLbl">Batch Size (kg) = Fresh AA + Recovered AA + Pure Camphene</label><input id="batchSize" type="number" readonly placeholder="Calculated automatically"></div>
+   <div class="field"><label>Batch Start Date & Time</label><input id="startAt" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div>
+  </div>
+  <div id="checklistBox"><div class="sectiontitle">Pre-start checklist (required to start)</div><div id="checklist"></div></div>
+  <div id="estFeed">
+  <div class="sectiontitle">Feed preparation</div>
+  <div class="formgrid">
+   <div class="field"><label>Fresh Acetic Acid (kg)</label><input id="freshAA" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Fresh AA Purity (%)</label><input id="freshPurity" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Recovered Acetic Acid (kg)</label><input id="recAA" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Recovered AA Purity (%)</label><input id="recPurity" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Recovered AA T+C content (%)</label><input id="recTC" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Pure Camphene (kg)</label><input id="camphene" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Pure Camphene T+C Purity (%)</label><input id="camPurity" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Catalyst type</label><select id="catalyst"></select></div>
+   <div class="field"><label>Catalyst quantity (kg)</label><input id="catQty" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Top-up Camphene (kg)</label><input id="topup" type="number" step=".01" value="0"></div>
+   <div class="field"><label>Raw Material Lot / A.R. reference</label><input id="lotRef"></div>
+  </div>
+  <div class="calcbox"><b>Automatic feed calculations</b><div id="feedCalc"></div></div>
+  </div>
+  <div id="procFeed" class="hidden"><div class="sectiontitle" id="procFeedTitle">Charge details</div><div class="formgrid" id="procInputs"></div><div class="calcbox hidden" id="procCalcBox"><b id="procCalcTitle"></b><div id="procCalc"></div></div></div>
+  <div id="srcBox" class="hidden"><div class="sectiontitle">Material received from Saponification (R-501) – batch and kg taken</div><div id="srcRows"></div><div class="actions"><button class="btn small secondary" type="button" onclick="addSrc()">＋ Add R-501 batch</button></div><div id="srcTotal" class="sub"></div></div>
+  <div class="sectiontitle">Reaction, settling & transfer</div>
+  <div class="formgrid">
+   <div class="field"><label>Reaction start</label><input id="reactionStart" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div>
+   <div class="field"><label>Reaction end</label><input id="reactionEnd" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div>
+   <div class="field"><label>Settling start</label><input id="settleStart" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div>
+   <div class="field"><label>Settling end</label><input id="settleEnd" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div>
+   <div class="field" id="tankField"><label>Receiving tank</label><select id="tank"></select></div>
+   <div class="field"><label id="lvlI">Initial tank level (%)</label><input id="initialLevel" type="number" step=".01"></div>
+   <div class="field"><label id="lvlF">Final tank level (%)</label><input id="finalLevel" type="number" step=".01"></div>
+   <div class="field"><label>Quantity Manufactured (D) kg – auto from tank levels, editable</label><input id="finalQty" type="number" step=".01"></div>
+   <div class="field full"><label>Operator remarks / deviations</label><textarea id="remarks" rows="2"></textarea></div>
+  </div>
+  <div class="calcbox"><b>Time & quantity</b><div id="timeCalc"></div><div id="qtyCalc"></div><small>Quantity formula (BMR): (Final − Initial level) × calibration × density. The batch end time is recorded when the batch is completed.</small></div>
+  <div class="calcbox"><b>Yield (BMR)</b><div id="yieldForm"></div></div>
+  <div class="actions" id="formActions"></div>
+ </form>
+ <div class="panel" id="readingPanel" data-bt="read"><div class="panelhead"><h3>Reactor readings</h3></div>
+  <div class="formgrid"><div class="field"><label>Batch</label><select id="rdBatch" onchange="renderReadings()"></select></div><div class="field"><label>Temperature (°C)</label><input id="rdTemp" type="number" step=".1"></div><div class="field hidden" id="rdP2Field"><label id="rdP2Label">Second parameter</label><input id="rdP2" type="number" step=".01"></div><div class="field"><label>Time</label><input id="rdAt" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div><div class="field full"><label>Note</label><input id="rdNote"></div></div>
+  <div class="actions"><button class="btn" onclick="addReading()">Add Reading</button></div><div id="rdTable" class="tw" style="margin-top:12px"></div></div>
+</div>
+</section>
+
+<section id="samples" class="page hidden">
+ <div class="heading"><div><div class="eyebrow">QUALITY CONTROL</div><h2>Samples</h2><div class="sub">Send a sample to QC and follow every sample of every process, Column and Flaker: sent, received, A.R. number and result status. QC enters results on the QC Samples page.</div></div></div>
+ <div class="panel" id="samplePanel"><div class="panelhead"><h3>Send sample to QC</h3><span class="sub">Active batches only (Running, Hold, Completed)</span></div>
+  <div class="formgrid"><div class="field"><label>Batch</label><select id="smBatch"></select></div><div class="field"><label>Time sent (DD/MM/YYYY HH:MM)</label><input id="smAt" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div><div class="field full"><label>Remark (optional)</label><input id="smRemark" maxlength="500" autocomplete="off"></div></div>
+  <div class="actions"><button class="btn" onclick="sendSample()">Record sample sent</button></div></div>
+
+ <div class="panel"><div class="panelhead"><h3>All samples</h3><span class="sub" id="smCount"></span></div><div class="formgrid" id="smFilters"></div><div id="smList" class="tw"></div></div>
+</section>
+
+<section id="handover" class="page hidden">
+ <div class="heading"><div><div class="eyebrow">SHIFT CHANGE</div><h2>Shift Handover</h2><div class="sub">Hand over to up to 3 people; any one of them accepts with their MPIN and takes charge. Until then you stay in charge and can cancel. Shifts: A 07–15 · B 15–23 · C 23–07.</div></div></div>
+ <div id="hoBody"></div>
+</section>
+
+<section id="qc" class="page hidden">
+ <div class="heading"><div><div class="eyebrow">QUALITY CONTROL</div><h2>QC Samples & Results</h2><div class="sub" id="qcSub"></div></div></div>
+ <div class="notice" id="qcNotice"></div>
+ <div class="tabs" id="qcTabs"><button data-t="recv" class="on">Awaiting receipt</button><button data-t="enter">Enter results</button><button data-t="appr">Awaiting approval</button><button data-t="hist">History</button></div>
+ <div class="panel" id="qcBody"></div>
+</section>
+
+<section id="areaPage" class="page hidden">
+ <div class="heading"><div><div class="eyebrow" id="areaEyebrow">COLUMN / FLAKER</div><h2 id="areaTitle"></h2><div class="sub" id="areaSub"></div></div></div>
+ <div id="areaDuty"></div><div id="areaBody"></div>
+</section>
+
+<section id="materials" class="page hidden">
+ <div class="heading"><div><div class="eyebrow">MATERIAL TRACEABILITY</div><h2>Raw Material Ledger</h2><div class="sub">Issue material against a batch here. The operator confirms the actual quantity consumed inside the batch details.</div></div><button class="btn secondary hidden" id="matChoose" onclick="matChoose()">Choose materials…</button></div>
+ <div class="panel" id="matEntry"><div class="formgrid">
+   <div class="field"><label>Material</label><select id="matName"></select></div>
+   <div class="field"><label>Transaction</label><select id="matType"><option>Receipt</option><option>Issue</option><option>Consumption</option><option>Return</option><option>Adjustment (+)</option><option>Adjustment (−)</option></select></div>
+   <div class="field"><label>Quantity (kg)</label><input id="matQty" type="number" step=".01"></div>
+   <div class="field"><label>Batch (if applicable)</label><select id="matBatch"></select></div>
+   <div class="field"><label>Lot / GRN / A.R. No.</label><input id="matLot"></div>
+   <div class="field"><label>Entered by</label><input id="matUser"></div></div>
+  <div class="actions"><button class="btn" onclick="saveMaterial()">Save Transaction</button><button class="btn secondary" onclick="exportCSV('materials')">Export Ledger CSV</button></div></div>
+ <div class="panel"><div class="panelhead"><h3>Stock balance (from ledger)</h3></div><div id="matBal" class="tw"></div></div>
+ <div class="panel"><div class="panelhead"><h3>Transactions <small class="sub">(latest 100)</small></h3></div><div id="matTable" class="tw"></div><div id="matPager" class="actions"></div></div>
+</section>
+
+<section id="reports" class="page hidden">
+ <div class="heading"><div><div class="eyebrow">PRODUCTION RECORDS</div><h2>Reports</h2><div class="sub">Batch history, yield and reactor utilisation.</div></div><button class="btn" onclick="exportCSV('batches')">Export Batch CSV</button></div>
+ <div class="panel"><div class="panelhead"><h3>Reactor idle time & utilisation (last 30 days)</h3></div><div id="reactorTable" class="tw"></div></div>
+ <div class="panel hidden" id="tracePanel"><div class="panelhead"><h3>R-501 → R-601 transfer trace</h3><button class="btn secondary small" onclick="exportCSV('trace')">Export trace CSV</button></div><div class="sub">Every kg taken from a Saponification batch into a Dehydrogenation batch. Open a batch for its forward / backward trace.</div><div id="traceTable" class="tw"></div><div id="tracePager" class="actions"></div></div>
+ <div class="panel"><div class="panelhead"><h3>Batch history</h3><input id="searchBatch" placeholder="Search batch / reactor / status..." style="max-width:280px;padding:9px;border:1px solid var(--line);border-radius:8px" oninput="repSearch()"></div><div id="batchTable" class="tw"></div><div id="repPager" class="actions"></div></div>
+</section>
+
+<section id="audit" class="page hidden">
+ <div class="heading"><div><div class="eyebrow">TRACEABILITY</div><h2>Audit Trail</h2><div class="sub">Who did what and when. Records here cannot be edited from the interface.</div></div><button class="btn" onclick="exportCSV('audit')">Export Audit CSV</button></div>
+ <div class="panel"><input id="searchAudit" placeholder="Filter audit..." style="max-width:280px;padding:9px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px" oninput="auditSearch()"><div id="auditTable" class="tw"></div><div id="auditPager" class="actions"></div></div>
+</section>
+
+<section id="settings" class="page hidden">
+ <div id="mdHome"></div>
+ <div id="mdBar" class="hidden"><button class="btn secondary" onclick="mdHome()">← Back to Master Data</button></div>
+ <div id="mdLists" class="mdv hidden" data-v="lists"></div>
+ <div id="mdQc" class="mdv hidden" data-v="qcusers"></div>
+ <div id="mdDisplay" class="mdv hidden" data-v="display"></div>
+ <div class="panel mdv" data-v="colflk" id="areaAdminPanel"><div class="panelhead"><h3>Column & Flaker setup</h3></div><div class="sub">Columns: name, reading limits, reading interval and the analysis components of each column. Flaker: grades (batch suffix, kg per bag, sample reminder, components), a month code for each month, and a default component list. Anything left empty is simply not checked.</div><div id="areaAdminBox"></div></div>
+ <div class="panel mdv" data-v="backup"><h3>Backup & data export</h3><p class="sub">Downloads batches, samples, handovers, alerts, settings and audit as JSON (no passwords). Full database backup and restore is done on the server with PostgreSQL pg_dump / pg_restore.</p><div class="actions"><button class="btn" onclick="backup()">Download Data Export</button></div></div>
+</section>
+<section id="clog" class="page hidden"></section>
+<section id="clogadm" class="page hidden"></section>
+<section id="bmrmaster" class="page hidden"><div id="bmrBar"><button class="btn secondary" onclick="showPage('settings')">← Back to Master Data</button></div><div id="bmrBody"></div></section>
+<section id="suggestions" class="page hidden"></section>
+<section id="overtime" class="page hidden"></section>
+<section id="users" class="page hidden"></section>
+</div></main></div>
+<div id="printArea" aria-hidden="true"></div>
+<script src="js/10_core_session.js"></script>
+<script src="js/20_dashboard_batches.js"></script>
+<script src="js/30_qc_reports_admin.js"></script>
+<script src="js/40_column_flaker_area.js"></script>
+<script src="js/50_profile_suggestions_overtime_users.js"></script>
+<script src="js/60_print_column_handover.js"></script>
+<script src="js/70_bmr_master.js"></script>
+<script src="js/75_ebmr_page.js"></script>
+<script src="js/80_mpin.js"></script>
+<script src="js/85_handover.js"></script>
+<script src="js/90_master_data.js"></script>
+<script src="js/95_e1_views.js"></script>
+<script src="js/96_smart_bmr.js"></script>
+<script src="js/97_ebmr_layout.js"></script>
+<script src="js/98_bmr_editor.js"></script>
+<script src="js/99_column_log.js"></script><script src="js/101_table_corr.js"></script><script src="js/102_view_only.js"></script><script src="js/103_samples_page.js"></script><script src="js/104_deh.js"></script>
+<script src="js/99_boot.js"></script>
+</body></html>

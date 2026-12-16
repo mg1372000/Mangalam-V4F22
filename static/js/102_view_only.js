@@ -1,0 +1,14 @@
+/* F20: view-only access. The Admin can give a user "View only" for a process / Column / Flaker.
+   The server refuses every change there (core.view_only_guard); here the screens are made read-only so nobody types into a box that cannot be saved. */
+const voList=()=>((typeof ME!=="undefined"&&ME&&ME.viewOnly)||[]);
+const isVO=p=>!!p&&voList().includes(p);
+function voLock(root,proc,msg){if(!root||!isVO(proc))return;
+ root.querySelectorAll('input,select,textarea,button').forEach(x=>{if(x.closest('[data-vo-keep]')||x.classList.contains('keep'))return;if(x.tagName==='BUTTON'){const t=(x.textContent||'').trim();if(/^(close|back|print|view|open|show|hide|cancel|export)/i.test(t)||x.classList.contains('tg')||x.classList.contains('f1tg'))return;x.disabled=true;x.style.display='none'}else{x.disabled=true}});
+ if(!root.querySelector(':scope > .vobar')){const d=document.createElement('div');d.className='notice vobar';d.innerHTML='<b>View only</b> — '+esc(msg||('you can look at '+proc+' but not change it. Ask the Admin if you need to enter data.'));root.insertBefore(d,root.firstChild)}}
+(function(){const e2=e2Draw;e2Draw=function(){const r=e2.apply(this,arguments);try{const b=E2&&E2.no?e2b():null;if(b)voLock($('ebView'),b.process)}catch(x){}return r};
+ const cd=clDraw;clDraw=function(){const r=cd.apply(this,arguments);try{voLock($('clBody'),'Column')}catch(x){}return r}})();
+async function procAccess(id){const u=DB.users.find(x=>x.id===id),cur=u.procs||[],vo=u.viewOnly||[],all=DB.procs.concat(DB.allAreas||[]),st=p=>(cur.length&&!cur.includes(p))?'n':vo.includes(p)?'v':'f';
+ openModal(`<h3>Process access · ${esc(id)}</h3><div class="sub">For each process choose <b>Full access</b> (can enter data), <b>View only</b> (can look, cannot change anything) or <b>No access</b>. Everything on Full access means every process.</div><div class="formgrid" style="margin:10px 0">${all.map(p=>`<div class="field"><label>${esc(p)}</label><select class="pa" data-p="${esc(p)}"><option value="f" ${st(p)==='f'?'selected':''}>Full access</option><option value="v" ${st(p)==='v'?'selected':''}>View only</option><option value="n" ${st(p)==='n'?'selected':''}>No access</option></select></div>`).join('')}</div><div class="actions"><button class="btn" onclick="saveProcAccess('${esc(id)}')">Save</button><button class="btn secondary" onclick="closeModal()">Cancel</button></div>`)}
+async function saveProcAccess(id){const sel=[...document.querySelectorAll('select.pa')],f=sel.filter(s=>s.value==='f').map(s=>s.dataset.p),v=sel.filter(s=>s.value==='v').map(s=>s.dataset.p),n=sel.filter(s=>s.value==='n').length;
+ if(f.length+v.length===0){alert('Give at least one process.');return}
+ try{await api('POST','/api/users/'+encodeURIComponent(id)+'/processes',{processes:n===0&&v.length===0?[]:f.concat(v),viewOnly:v});await loadState();closeModal();renderUsers()}catch(e){alert(e.message)}}
