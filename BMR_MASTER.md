@@ -5,7 +5,7 @@ Admin menu → **BMR Master**. Choose the process, edit, press **Save as new ver
 
 ## What the Admin can edit
 1. Header: BMR number, revision, title, product, format no., effective date, notes.
-2. Equipment groups and items (operators tick the equipment used) and the pre-start-up checklist.
+2. Equipment groups and items, and the pre-start-up checklist. The operator selects only the reactor on the batch start screen; tanks, filters and other lists are picked inside a step and are not selected on the batch start or edit screen. Equipment recorded by older batches stays visible, read-only.
 3. Bill of materials: name, UoM, tank, min/max range, link to a batch-form input; add / delete / reorder.
 4. Manufacturing operations: add / delete / reorder steps with a note.
 5. Catalyst & log tables: reference tables (like the catalyst matrix) and log tables (like the TiO2 consumption log) with your own columns; readings and QC tables come from the system.
@@ -14,7 +14,7 @@ Admin menu → **BMR Master**. Choose the process, edit, press **Save as new ver
 8. Signature slots: who signs (Operator, Supervisor, QC, QA, Production Manager) for each BOM line, each step and the final sign-off.
 
 ## Versions
-Every save is a new version (reason, signer, time, audit trail). Version history lets you load an old version into the editor and save it as the newest. A batch keeps the version that was latest when it was created. The BMR number and revision are shown on the batch page, the batch detail, the eBMR and the printed BMR.
+Every save is a new version (reason, signer, time, audit trail). **Version history** (button at the top of the editor) shows the current version first, with older versions collapsed under **Historical versions**; you can load an old version into the editor and save it as the newest. New batches always use the current version. No version is deleted. A batch keeps the version that was latest when it was created. The BMR number and revision are shown on the batch page, the batch detail, the eBMR and the printed BMR.
 
 ## Batch side
 Batch detail → **eBMR (5 steps)**: 1 Equipment & pre-start-up · 2 Bill of materials (A.R. no., Weighed by / Checked by) · 3 Operations (step signatures) · 4 Catalyst & process logs · 5 Yield, breakdown, deviations and final sign-off. Rows are never deleted: a wrong log row or deviation is struck through with a reason. **Print BMR** now includes all of this.

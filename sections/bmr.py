@@ -1329,9 +1329,13 @@ def bmr_batch_entry(no):
         d, md = r["data"], m["data"]
         sg = None
         if op == "equipment":
-            sel = {}
+            sel, sent = {}, b.get("selected") or {}
             for gr in md["equipment"]:
-                want = (b.get("selected") or {}).get(gr["name"]) or []
+                if gr["name"] not in sent:      # not part of this request: what the batch already recorded stays as it is
+                    if gr["name"] in (d.get("equipment") or {}):
+                        sel[gr["name"]] = d["equipment"][gr["name"]]
+                    continue
+                want = sent.get(gr["name"]) or []
                 sel[gr["name"]] = [x for x in want if x in gr["items"]]
             d["equipment"] = sel
             what = "Equipment: " + "; ".join("%s=%s" % (k, ",".join(v)) for k, v in sel.items())
