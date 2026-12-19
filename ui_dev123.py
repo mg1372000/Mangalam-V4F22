@@ -1,6 +1,10 @@
 # Browser test for Development Tasks 1-3 (BMR start/edit page, BMR versions, async save + calendar icon).
 # Needs the app on http://127.0.0.1:5055 with a FRESH throw-away database (see runsrv.sh), then: python3 ui_dev123.py
-import os
+import os, subprocess
+
+def _nullwf(no):
+    """Make a batch look like one that existed before the reactor-only workflow (its workflow is empty), the way an upgraded database holds it."""
+    subprocess.run(["psql", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", "5433", "-U", "pgtest", "-d", os.environ.get("PGDB", "cfui"), "-qc", "UPDATE batches SET workflow=NULL WHERE batch_no='%s'" % no], capture_output=True, text=True)
 from playwright.sync_api import sync_playwright
 URL = "http://127.0.0.1:5055/"
 N = [0]; F = [0]; DLG = []; errs = []
@@ -81,6 +85,7 @@ with sync_playwright() as pw:
 
     # a batch from the old workflow, with tank and filter recorded
     before = bmr(p, no)["extra"]["equipment"]
+    _nullwf(no)      # an older batch has no workflow identifier; the server only lets it fill equipment it never had
     api(p, "POST", "/api/bmr/batch/" + no + "/entry", {"op": "equipment", "selected": dict(before, **{"Tank": ["T-539"], "Sparkler Filter": ["SF-301F"]})})
     p.evaluate("n=>e2Open(n,'1')", no); wait(p, 1500)
     ok("history: recorded tank and filter still visible", "T-539" in p.locator("#e2EqHist").inner_text() and "SF-301F" in p.locator("#e2EqHist").inner_text())

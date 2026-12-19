@@ -35,22 +35,52 @@ const e2ElKey=el=>el.id||(el.getAttribute&&el.getAttribute('onchange'))||'';
 let E2LAST=null;
 document.addEventListener('change',e=>{const t=e.target,h=$('ebView');E2LAST=(t&&h&&h.contains(t)&&e2ElKey(t))||null},true);
 function e2Src_(){const k=E2LAST;E2LAST=null;return k}
+/* ---- Entries that could not be saved. Kept per signed-in user and batch, in this browser, until a save is confirmed or the operator discards them.
+   They are never sent again by themselves: only the Retry button sends them. MPIN / passwords are never stored. */
+const E2MEM={};
+const e2dK=no=>'mpm_e2d|'+((typeof ME!=='undefined'&&ME&&ME.id)||'-')+'|'+no;
+function e2dGet(no){if(!no||typeof ME==='undefined'||!ME)return[];const k=e2dK(no);let l=null;try{l=JSON.parse(localStorage.getItem(k)||'null')}catch(e){}if(!l)l=E2MEM[k]||[];
+ const cut=Date.now()-7*864e5;return l.filter(x=>x&&x.at>cut)}
+function e2dPut(no,l){const k=e2dK(no);E2MEM[k]=l;try{if(l.length)localStorage.setItem(k,JSON.stringify(l));else localStorage.removeItem(k)}catch(e){}}
+function e2dSave(no,d){d.at=Date.now();e2dPut(no,e2dGet(no).filter(x=>x.id!==d.id).concat([d]))}
+function e2dDel(no,id){if(!id)return;const l=e2dGet(no);if(l.some(x=>x.id===id))e2dPut(no,l.filter(x=>x.id!==id))}
+const e2Rid=()=>(Date.now().toString(36)+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6));
+/* an "add" entry that failed keeps its request ID, so sending it again can never create a second record */
+function e2RidFor(no,pre,body){const strip=o=>JSON.stringify(Object.assign({},o,{rid:0,at:0})),a=strip(body),d=e2dGet(no).find(x=>String(x.id).indexOf(pre+'#')===0&&x.body&&strip(x.body)===a);return d?d.body.rid:e2Rid()}
+const e2Did=(pre,body)=>pre+'#'+body.rid;
+function e2Find(k){const h=$('ebView');if(!h)return null;return[...h.querySelectorAll('input,select,textarea')].find(el=>!el.classList.contains('dttxt')&&e2ElKey(el)===k)||null}
+function e2Lab(el){if(!el)return'';const f=el.closest('.field');const l=f&&f.querySelector('label');if(l)return l.textContent.trim().replace(/\s+/g,' ').slice(0,50);
+ const tr=el.closest('tr'),tb=tr&&tr.closest('table');if(tr&&tb){const i=[...tr.children].findIndex(c=>c.contains(el)),th=tb.querySelectorAll('thead th')[i];if(th&&th.textContent.trim())return th.textContent.trim().slice(0,50)}
+ const st=el.closest('.e2step');if(st)return'Step '+((st.querySelector('.e2sn')||{}).textContent||'').trim();const pn=el.closest('.panel'),h=pn&&pn.querySelector('b,h3');return h?h.textContent.trim().slice(0,50):''}
+function e2DraftBar(){const l=e2dGet(E2.no);if(!l.length)return'';
+ return`<div class="notice bad" id="e2Drafts" role="alert"><b>Not saved</b> – ${l.length===1?'this entry is':l.length+' entries are'} waiting. Nothing is sent again by itself.${l.map(d=>{const e=encodeURIComponent(d.id).replace(/'/g,'%27');return`<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(d.label||'Entry')} <span class="sub">${esc(new Date(d.at).toLocaleString('en-GB',{timeZone:'Asia/Kolkata'}))}</span></span><button type="button" class="btn small" onclick="e2dRetry(decodeURIComponent('${e}'))">Retry</button><button type="button" class="btn small secondary" onclick="e2dDiscard(decodeURIComponent('${e}'))">Discard</button></div>`}).join('')}</div>`}
+function e2dApply(host,find,keep){const typed=new Set(((keep&&keep.vals)||[]).map(x=>x[0]));e2dGet(E2.no).forEach(d=>Object.entries(d.fields||{}).forEach(([k,v])=>{const el=find(k);if(!el)return;if(typed.has(k))return;if(el.value!==v){el.value=v;if(el._dtSync)el._dtSync()}
+  const m=el._dtx?el.parentNode.querySelector('.dttxt'):el;if(m){m.style.outline='2px solid #c0392b';m.title='Not saved yet'}}))}
+async function e2dRetry(id){const no=E2.no,d=e2dGet(no).find(x=>x.id===id);if(!d)return;
+ if(d.kind==='reading')return e2ReadingSend(no,d.body,d.fields);
+ return e2Save(d.path,d.body,d.path==='patch'?e2PatchApply:()=>{},{id:d.id,fields:d.fields})}
+function e2dDiscard(id){if(!confirm('Discard this unsaved entry? What was typed will be lost.'))return;const d=e2dGet(E2.no).find(x=>x.id===id);
+ if(d){delete E2.failed[d.id];Object.keys(d.fields||{}).forEach(k=>delete E2.failed[k]);
+  if(d.kind==='reading')E2.drop=/^rd(T2|P22|At2)$/;else if(d.body&&d.body.op==='logAdd')E2.drop=new RegExp('^lg\\d*_'+d.body.table+'_')}
+ e2dDel(E2.no,id);e2Draw();e2Flash('Discarded')}
 /* Saves run one after another, in the order they were made. An identical save that is still waiting or running is not sent twice. */
 let E2Q=Promise.resolve();const E2PEND=new Map();
-function e2Save(path,body,apply){const no=E2.no,url='/api/bmr/batch/'+encodeURIComponent(no)+'/'+path,key=url+JSON.stringify(body),src=e2Src_();
+function e2Save(path,body,apply,meta){meta=meta||{};const no=E2.no,url='/api/bmr/batch/'+encodeURIComponent(no)+'/'+path,key=url+JSON.stringify(body),src=e2Src_(),did=meta.id||src||null;
  if(E2PEND.has(key))return E2PEND.get(key);
  if(body&&('secret' in body)&&_signerPending){body=Object.assign({},body,{signerId:_signerPending});_signerPending=''}
  e2Flash('Saving…');
- const p=E2Q.then(async()=>{try{const r=await api('POST',url,body);apply(r,no);
+ const p=E2Q.then(async()=>{try{const r=await api('POST',url,body);apply(r,no);e2dDel(no,did);
    if(E2.no===no){E2.d=r;if(src)delete E2.failed[src];if(body.op==='logAdd')E2.drop=new RegExp('^lg\\d*_'+body.table+'_');e2Flash('Saved '+nowLocal().slice(11));e2Draw()}
    e2Toast('Saved');return true}
-  catch(e){if(E2.no===no){e2Flash('Not saved',true);
+  catch(e){if(did&&!('secret' in body)&&!('password' in body)){const el=src?e2Find(src):null;e2dSave(no,{id:did,kind:'save',path,body,fields:meta.fields||(el?{[src]:el.value}:{}),label:meta.label||e2Lab(el)||'Entry',tab:E2.tab})}
+   if(E2.no===no){e2Flash('Not saved',true);
     if(src&&!('secret' in body)){E2.failed[src]=1;e2Draw()}else e2Draw()}
    e2Toast('Not saved: '+e.message,true);alert(e.message);return false}
   finally{E2PEND.delete(key)}});
  E2PEND.set(key,p);E2Q=p.then(()=>{},()=>{});return p}
-function e2Post(path,body){return e2Save(path,body,()=>{})}
-function e2Patch(body){return e2Save('patch',body,(r,no)=>{const i=DB.batches.findIndex(x=>x.no===no);if(i>=0&&r.batchRec)DB.batches[i]=Object.assign(DB.batches[i],r.batchRec)})}
+function e2Post(path,body,meta){return e2Save(path,body,()=>{},meta)}
+const e2PatchApply=(r,no)=>{const i=DB.batches.findIndex(x=>x.no===no);if(i>=0&&r.batchRec)DB.batches[i]=Object.assign(DB.batches[i],r.batchRec)};
+function e2Patch(body){return e2Save('patch',body,e2PatchApply)}
 /* A redraw of the same tab keeps the cursor, anything typed in the add-reading / add-row boxes, and any box whose save failed. */
 function e2Keep(host){const id=(E2.no||'')+'|'+E2.tab;if(E2.drawn!==id){E2.drawn=id;E2.failed={};E2.drop=null;return null}
  const drop=E2.drop;E2.drop=null;const vals=[];let focus=null;
@@ -62,8 +92,9 @@ function e2Keep(host){const id=(E2.no||'')+'|'+E2.tab;if(E2.drawn!==id){E2.drawn
  if(a&&host.contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){const r=a.classList.contains('dttxt')?a.parentNode.querySelector('input.dt, input[data-dtw]'):null;
   focus={k:e2ElKey(r||a),dt:!!r,v:a.value,s:null,e:null};try{focus.s=a.selectionStart;focus.e=a.selectionEnd}catch(x){}}
  return{vals,focus,y:window.scrollY}}
-function e2Restore(host,keep){if(typeof dtScan==='function')dtScan();if(!keep)return;
+function e2Restore(host,keep){if(typeof dtScan==='function')dtScan();
  const all=[...host.querySelectorAll('input,select,textarea')].filter(el=>!el.classList.contains('dttxt')),find=k=>all.find(el=>e2ElKey(el)===k);
+ e2dApply(host,find,keep);if(!keep)return;
  keep.vals.forEach(([k,v])=>{const el=find(k);if(!el)return;el.value=v;if(el._dtSync)el._dtSync()});
  Object.keys(E2.failed).forEach(k=>{const el=find(k);if(!el)return;const m=el._dtx?el.parentNode.querySelector('.dttxt'):el;m.style.outline='2px solid #c0392b';m.title='Not saved yet'});
  const f=keep.focus;if(f&&f.k){let el=find(f.k);if(el&&f.dt){el=el.parentNode.querySelector('.dttxt');if(el)el.value=f.v}
@@ -76,7 +107,7 @@ function e2Restore(host,keep){if(typeof dtScan==='function')dtScan();if(!keep)re
 async function e2AskSign(title,roles,extra){const f=[...(extra||[]),Object.assign({},SIGN,{roles})];return await ask(title,f,'Sign')}
 /* ------------------------------------------------ progress */
 function e2Progress(){if(!E2.d||!e2b())return 0;const b=e2b(),md=E2.md,x=E2.d.extra;let t=0,n=0;const add=ok=>{t++;if(ok)n++};
- add(true);md.equipment.filter(g=>/reactor/i.test(g.name)).slice(0,1).forEach(g=>add(((x.equipment||{})[g.name]||[]).length>0));
+ add(true);(E2.d.workflow?md.equipment.filter(g=>/reactor/i.test(g.name)).slice(0,1):md.equipment).forEach(g=>add(((x.equipment||{})[g.name]||[]).length>0));
  md.bom.forEach(r=>{const k=e2key(r,b.process);if(k)add(+e2val(b,k,b.process)>0);md.bomSigns.forEach(s=>add(!!((x.bom||{})[r.key]||{})[s.key]))});
  md.steps.forEach((s,i)=>s.ins||md.stepSigns.slice(0,s.signMode==='op'?1:9).forEach(sl=>add(!!(((x.steps||{})[i]||{})[sl.key]))));md.signatures.forEach(s=>add(!!(x.final||{})[s.key]));return Math.round(100*n/Math.max(1,t))}
 /* ------------------------------------------------ small renderers */
@@ -105,7 +136,7 @@ function e2Draw(){const host=$('ebView');if(!host)return;const nw=!E2.no,b=nw?nu
  else if(!nw&&T==='s')body+=f1Samples(b,ed,can);
  else if(!nw&&T==='y')body+=f1Yield(b,ed,can,closed);
  else if(!nw)body+=ccp+f1Phase(b,ed,can,+T-2);
- const keep=e2Keep(host);host.innerHTML=hdr+body+(nw?e2StartBar():'');e2Wire();e2Restore(host,keep)}
+ const keep=e2Keep(host);host.innerHTML=hdr+e2DraftBar()+body+(nw?e2StartBar():'');e2Wire();e2Restore(host,keep)}
 function e2Wire(){}
 /* ---------- tab 1 */
 function e2Equip(nw,b,ed){const md=E2.md,x=nw?{equipment:E2.nf.eq}:E2.d.extra,rg=md.equipment.find(g=>/reactor/i.test(g.name));
@@ -183,8 +214,8 @@ function e2Ops(b,ed,can){const md=E2.md,x=E2.d.extra,sx_=i=>(x.steps||{})[i]||{}
   return`<div class="e2step"><div class="e2sn">${i+1}</div><div class="e2sb"><div class="smtext">${smText(s,i,b,vals,ed&&can)}</div>${s.note?`<div class="sub">${esc(s.note)}</div>`:''}${smp}${flds?`<div class="formgrid">${flds}</div>`:''}
   ${(s.timing||'range')==='none'?'':`<div class="e2tm">${['at','date','time'].includes(s.timing)?`<span>${s.timing==='date'?'Date':s.timing==='time'?'Time':'Date &amp; time'} ${e2dt('e2f'+i,sx.from,!ed,s.timing==='date'?'date':s.timing==='time'?'time':'')}</span>`:`<span>From ${e2dt('e2f'+i,sx.from,!ed)}</span><span>To ${e2dt('e2t'+i,sx.to,!ed)}</span>`}</div>`}<div class="e2sg" style="text-align:right">${md.stepSigns.map(sl=>`${esc(sl.label)}: ${e2SignBtn('step:'+i+':'+sl.key,'Sign ('+e2RoleName(sl.role)+')',sl.role,sx[sl.key],!can)}`).join(' &nbsp; ')}</div></div></div>`+md.tables.filter(t=>t.afterStep===i).map(t=>e2TblOne(t,b,ed,can)).join('')+(typeof dehAfter==='function'?dehAfter(i,b,ed,can):'')}).join('')||'<div class="sub">No steps in this BMR.</div>'}
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.id)return;const m=/^e2([ft])(\d+)$/.exec(t.id);if(m&&E2.no)e2St(+m[2],m[1]==='f'?'from':'to',t.value)});
-async function e2St(i,key,v){const sx=((E2.d.extra.steps||{})[i])||{};let extra={};const signed=E2.md.stepSigns.some(s=>sx[s.key]);
- if(signed&&sx[key]&&sx[key]!==v){const o=await ask('Correct a signed time',[{id:'reason',label:'Reason for the correction',required:true},SIGN],'Correct');if(!o){e2Draw();return}extra={reason:o.reason,secret:o.password}}
+async function e2St(i,key,v){const sx=((E2.d.extra.steps||{})[i])||{};let extra={};
+ if(sx[key]&&sx[key]!==v){const o=await ask('Correct a recorded time',[{id:'reason',label:'Reason for the correction',required:true},SIGN],'Correct','Recorded now: <b>'+esc(fmt(sx[key]))+'</b>. The old time stays on the record; the new one is <b>'+esc(v?fmt(v):'(cleared)')+'</b>.');if(!o){e2Draw();return}extra={reason:o.reason,secret:o.password}}
  await e2Post('entry',Object.assign({op:'stepTime',index:i,key,value:v},extra))}
 async function e2Sv(i,key,v){const sx=((E2.d.extra.steps||{})[i])||{},old=(sx.vals||{})[key];let extra={};const signed=E2.md.stepSigns.some(s=>sx[s.key]);
  if(signed&&old!==undefined&&old!==''&&String(old)!==String(v)){const o=await ask('Correct a signed entry',[{id:'reason',label:'Reason for the correction (the old value stays visible, struck through)',required:true},SIGN],'Correct');if(!o){e2Draw();return}extra={reason:o.reason,secret:o.password}}
@@ -204,13 +235,16 @@ function e2TblOne(t,b,ed,can){const md=E2.md,x=E2.d.extra,c=cfgOf(b.process),hp=
    ${ed?`<tr class="e2add"><td>＋</td>${t.columns.map((cl,j)=>`<td><input id="lg_${t.id}_${j}" class="e2t"></td>`).join('')}<td colspan="2"><button class="btn small" onclick="e2LogAdd('${t.id}',${t.columns.length})">Add row</button></td></tr>`:''}</tbody></table></div></div>`}
 let E2RD=false;
 async function e2Reading(){if(E2RD)return;const no=E2.no,t=$('rdT2').value,c=cfgOf(e2b().process);if(t==='')return alert('Enter the temperature.');if(c.pLabel&&$('rdP22').value==='')return alert('Enter '+c.pLabel+'.');
- E2RD=true;e2Flash('Saving…');
- try{const r=await api('POST','/api/batches/'+encodeURIComponent(no)+'/readings',{temp:t,p2:c.pLabel?$('rdP22').value:undefined,at:getDT('rdAt2')||nowLocal(),note:''});
+ const body={temp:t,p2:c.pLabel?$('rdP22').value:undefined,at:getDT('rdAt2')||nowLocal(),note:''},fields={rdAt2:$('rdAt2').value,rdT2:t};if(c.pLabel)fields.rdP22=$('rdP22').value;
+ body.rid=e2RidFor(no,'add:reading',body);return e2ReadingSend(no,body,fields)}
+async function e2ReadingSend(no,body,fields){if(E2RD)return;E2RD=true;e2Flash('Saving…');
+ try{const r=await api('POST','/api/batches/'+encodeURIComponent(no)+'/readings',body);e2dDel(no,e2Did('add:reading',body));
   if(E2.no===no)E2.drop=/^rd(T2|P22|At2)$/;e2Toast('Reading saved');
   try{await loadState()}catch(x){}
   if(E2.no===no){e2Flash('Reading saved');e2Draw()}if(r.outOfRange)alert('Reading is OUTSIDE the BMR range. The Production Supervisor has been alerted.')}
- catch(e){e2Flash('Not saved',true);e2Toast('Not saved: '+e.message,true);alert(e.message)}finally{E2RD=false}}
-function e2LogAdd(id,n){const v=[];for(let j=0;j<n;j++)v.push($('lg_'+id+'_'+j).value);if(!v.some(z=>String(z).trim()))return alert('Enter at least one value.');e2Post('entry',{op:'logAdd',table:id,values:v})}
+ catch(e){e2dSave(no,{id:e2Did('add:reading',body),kind:'reading',path:'readings',body,fields,label:'Reading '+body.temp+' °C',tab:E2.tab});
+  if(E2.no===no){e2Flash('Not saved',true);e2Draw()}e2Toast('Not saved: '+e.message,true);alert(e.message)}finally{E2RD=false}}
+function e2LogAdd(id,n){const v=[];for(let j=0;j<n;j++)v.push($('lg_'+id+'_'+j).value);if(!v.some(z=>String(z).trim()))return alert('Enter at least one value.');const body={op:'logAdd',table:id,values:v},pre='add:log:'+id,fields={};v.forEach((x,j)=>fields['lg_'+id+'_'+j]=x);body.rid=e2RidFor(E2.no,pre,body);const did=e2Did(pre,body);e2Post('entry',body,{id:did,fields,label:'New row in '+(((E2.md.tables||[]).find(t=>t.id===id)||{}).name||'table')})}
 async function e2Strike(id,i){const o=await ask('Strike through this row',[{id:'reason',label:'Reason (kept in the record)',required:true},SIGN],'Strike through');if(o)e2Post('entry',{op:'logStrike',table:id,index:i,reason:o.reason,secret:o.password})}
 /* ---------- tab 5 */
 function e2Final(b,ed,can,closed){const md=E2.md,x=E2.d.extra,c=cfgOf(b.process),pd=pdef(b.process)||{},bd=x.breakdowns||[];
@@ -233,11 +267,15 @@ function e2Final(b,ed,can,closed){const md=E2.md,x=E2.d.extra,c=cfgOf(b.process)
  <details class="panel"><summary><b>✎ GMP strike-through correction footnotes (①, ②, ③)</b> <span class="sub">(${(x.corrections||[]).length})</span></summary>${(x.corrections||[]).length?`<table><tbody>${x.corrections.map(cr=>`<tr><td>${esc(cr.mark)}</td><td class="l">${esc(cr.what)} — ${esc(cr.reason)}</td><td>${esc(cr.name||cr.by)} · ${esc(fmt(cr.at))}</td></tr>`).join('')}</tbody></table>`:'<div class="sub">No corrections. A signed or entered value can only be changed with a reason and MPIN; the old value stays visible, struck through.</div>'}</details>`}
 async function e2Fld(k,v){const b=e2b();const val=['remarks','tank'].includes(k)?v:e2n(v);await e2Patch({fields:{[k]:val===''?(k==='remarks'||k==='tank'?'':null):val}})}
 async function e2Inp(k,v){await e2Patch({inp:{[k]:e2n(v)===''?0:e2n(v)}})}
-document.addEventListener('change',e=>{const t=e.target;if(!t||!t.id||!E2.no)return;const m=/^e2d_(reactionStart|reactionEnd|settleStart|settleEnd)$/.exec(t.id);if(m)e2Patch({fields:{[m[1]]:t.value||''}})});
+document.addEventListener('change',async e=>{const t=e.target;if(!t||!t.id||!E2.no)return;const m=/^e2d_(reactionStart|reactionEnd|settleStart|settleEnd)$/.exec(t.id);if(!m)return;
+ const old=(e2b()||{})[m[1]]||'',v=t.value||'';if(old===v)return;
+ if(old){const o=await ask('Correct a recorded time',[{id:'reason',label:'Reason for the correction',required:true},SIGN],'Correct','Recorded now: <b>'+esc(fmt(old))+'</b>. The old time stays on the record; the new one is <b>'+esc(v?fmt(v):'(cleared)')+'</b>.');if(!o){e2Draw();return}
+  return e2Patch({fields:{[m[1]]:v},reason:o.reason,secret:o.password})}
+ e2Patch({fields:{[m[1]]:v}})});
 /* wrappers so the final-tab dialogs redraw this page */
 async function ebBd2(){const o=await ask('Add breakdown',[{id:'type',label:'Type',type:'select',options:E2.md.breakdown},{id:'start',label:'Start',type:'datetime-local',value:nowLocal()},{id:'end',label:'End',type:'datetime-local',value:nowLocal()},{id:'remark',label:'Remark'}],'Add');if(!o)return;e2Post('entry',{op:'breakdowns',rows:[...(E2.d.extra.breakdowns||[]),o]})}
 function ebBdDel2(){const r=[...(E2.d.extra.breakdowns||[])];r.pop();e2Post('entry',{op:'breakdowns',rows:r})}
-async function ebDev2(){const o=await ask('Log deviation',[{id:'no',label:'Deviation no.'},{id:'desc',label:'Description',type:'textarea',required:true}],'Add');if(o)e2Post('entry',{op:'deviationAdd',no:o.no,desc:o.desc})}
+async function ebDev2(){const o=await ask('Log deviation',[{id:'no',label:'Deviation no.'},{id:'desc',label:'Description',type:'textarea',required:true}],'Add');if(o){const body={op:'deviationAdd',no:o.no,desc:o.desc};body.rid=e2RidFor(E2.no,'add:dev',body);e2Post('entry',body,{id:e2Did('add:dev',body),label:'Deviation '+(o.no||'')})}}
 async function ebDevStrike2(i){const o=await ask('Strike through deviation',[{id:'reason',label:'Reason',required:true},SIGN],'Strike through');if(o)e2Post('entry',{op:'deviationStrike',index:i,reason:o.reason,secret:o.password})}
 /* ---------- quick switch from the top bar */
 async function e2Switch(uid){if(!uid)return;const o=await ask('Switch user to '+uid,[{id:'m',label:'Their 4-digit MPIN',type:'password',required:true}],'Switch','This tab continues as the other person. It is recorded in the audit trail.');if(!o){e2Draw();return}

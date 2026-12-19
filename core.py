@@ -419,6 +419,22 @@ def sign(cur, u, b, roles=None):
         audit(cur, "SIGNED ON BEHALF", "%s signed with their own MPIN; entered by %s" % (sid, u["id"]))
     return out
 
+def req_seen(cur, rid, no):
+    """True when this request ID was already stored for this batch (the entry was saved earlier, only the reply was lost).
+    The ID is written in the same transaction as the entry, so it exists only if the entry was really saved."""
+    rid = str(rid or "").strip()[:80]
+    if not rid:
+        return False
+    u = g.get("user") or {}
+    cur.execute("INSERT INTO request_ids (req_id, batch_no, user_id) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (rid, no, u.get("id")))
+    if cur.rowcount:
+        return False
+    cur.execute("SELECT batch_no FROM request_ids WHERE req_id=%s", (rid,))
+    r = cur.fetchone()
+    if r and r["batch_no"] != no:
+        raise ApiError("Request ID already used for another batch.", 409)
+    return True
+
 def shift_of(d):
     h = d.astimezone(IST).hour
     return "A" if 7 <= h < 15 else ("B" if 15 <= h < 23 else "C")
