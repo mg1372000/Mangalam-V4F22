@@ -509,12 +509,20 @@ def revoke_user_sessions(cur, uid):
 
 def _session_uid(token, tmo):
     now = datetime.now(timezone.utc).timestamp()
+    # The database is authoritative: never authorize from the process-local cache alone.
+    # This lookup also closes the cross-process revocation race after the deleting
+    # transaction commits. A request already authenticated before that commit may finish.
+    with db() as conn:
+        r = conn.execute(
+            "SELECT uid, extract(epoch FROM last_seen) AS seen FROM app_sessions WHERE token=%s",
+            (token,),
+        ).fetchone()
+    if not r:
+        _SESS.pop(token, None)
+        return None
+
     s_ = _SESS.get(token)
-    if not s_:
-        with db() as conn:
-            r = conn.execute("SELECT uid, extract(epoch FROM last_seen) AS seen FROM app_sessions WHERE token=%s", (token,)).fetchone()
-        if not r:
-            return None
+    if not s_ or s_[0] != r["uid"]:
         s_ = _SESS[token] = [r["uid"], float(r["seen"]), float(r["seen"])]
     if now - s_[1] > tmo * 60:
         _drop_token(token)
@@ -561,6 +569,26 @@ def load_session_user():
     g.user = {"id": u["id"], "role": u["role"], "mustChange": u["must_change"],
               "procs": [x for x in (u["processes"] or "").split(",") if x in ALL_ACCESS],
               "viewOnly": [x for x in (u["view_only"] or "").split(",") if x in ALL_ACCESS]}
+
+    # Enforce first-login / reset password changes for every authenticated API route.
+    # Read this flag from PostgreSQL on each request rather than the short-lived user
+    # cache, so a password reset/change takes effect immediately in this process.
+    with db() as conn:
+        state = conn.execute("SELECT must_change FROM app_users WHERE id=%s", (uid,)).fetchone()
+    must_change = bool(state and state["must_change"])
+    g.user["mustChange"] = must_change
+    if must_change:
+        allowed = (
+            (request.path == "/api/me" and request.method == "GET") or
+            (request.path == "/api/change-password" and request.method == "POST") or
+            (request.path == "/api/logout" and request.method == "POST")
+        )
+        if not allowed:
+            raise ApiError(
+                "You must change your password before using Mangalam.",
+                403,
+                {"code": "PASSWORD_CHANGE_REQUIRED"},
+            )
 
 _CFG_TMO = [15.0]
 
