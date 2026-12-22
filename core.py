@@ -562,6 +562,26 @@ def load_session_user():
               "procs": [x for x in (u["processes"] or "").split(",") if x in ALL_ACCESS],
               "viewOnly": [x for x in (u["view_only"] or "").split(",") if x in ALL_ACCESS]}
 
+    # Enforce first-login / reset password changes for every authenticated API route.
+    # Read this flag from PostgreSQL on each request rather than the short-lived user
+    # cache, so a password reset/change takes effect immediately in this process.
+    with db() as conn:
+        state = conn.execute("SELECT must_change FROM app_users WHERE id=%s", (uid,)).fetchone()
+    must_change = bool(state and state["must_change"])
+    g.user["mustChange"] = must_change
+    if must_change:
+        allowed = (
+            (request.path == "/api/me" and request.method == "GET") or
+            (request.path == "/api/change-password" and request.method == "POST") or
+            (request.path == "/api/logout" and request.method == "POST")
+        )
+        if not allowed:
+            raise ApiError(
+                "You must change your password before using Mangalam.",
+                403,
+                {"code": "PASSWORD_CHANGE_REQUIRED"},
+            )
+
 _CFG_TMO = [15.0]
 
 _VO_BATCH = re.compile(r"^/api/(?:batches|bmr/batch)/(.+)/(?:readings|yield|action|release|samples|entry|patch|sign-all|sign)$")
