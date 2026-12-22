@@ -3,12 +3,16 @@
 These tests use fake database connections and disposable in-memory user rows;
 they do not connect to or modify any production database.
 """
+import os
 import time
 import unittest
 from unittest.mock import Mock, patch
 
-import app  # registers the Flask routes
-import core
+# Import only the modules under test. Importing app runs startup.init_database(),
+# which executes schema/startup SQL. These unit tests need route registration,
+# not application startup or a database.
+with patch.dict(os.environ, {"SECRET_KEY": "test-session-revocation-only"}):
+    import core
 import sections.auth as auth
 import sections.users as users
 from werkzeug.security import generate_password_hash
@@ -123,7 +127,7 @@ class PasswordRevocationRouteTests(unittest.TestCase):
              patch.object(auth, "db", return_value=conn), \
              patch.object(auth, "revoke_user_sessions", revoke), \
              patch.object(auth, "audit", audit):
-            with app.app.test_request_context(
+            with core.app.test_request_context(
                 "/api/change-password", method="POST",
                 json={"old": "Oldpass123", "new": "Newpass456"},
             ):
@@ -141,7 +145,7 @@ class PasswordRevocationRouteTests(unittest.TestCase):
              patch.object(users, "db", return_value=conn), \
              patch.object(users, "revoke_user_sessions", revoke), \
              patch.object(users, "audit", audit):
-            with app.app.test_request_context(
+            with core.app.test_request_context(
                 "/api/users/target/reset-password", method="POST",
                 json={"password": "TempPass123"},
             ):
