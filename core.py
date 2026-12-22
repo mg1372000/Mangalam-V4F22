@@ -509,12 +509,20 @@ def revoke_user_sessions(cur, uid):
 
 def _session_uid(token, tmo):
     now = datetime.now(timezone.utc).timestamp()
+    # The database is authoritative: never authorize from the process-local cache alone.
+    # This lookup also closes the cross-process revocation race after the deleting
+    # transaction commits. A request already authenticated before that commit may finish.
+    with db() as conn:
+        r = conn.execute(
+            "SELECT uid, extract(epoch FROM last_seen) AS seen FROM app_sessions WHERE token=%s",
+            (token,),
+        ).fetchone()
+    if not r:
+        _SESS.pop(token, None)
+        return None
+
     s_ = _SESS.get(token)
-    if not s_:
-        with db() as conn:
-            r = conn.execute("SELECT uid, extract(epoch FROM last_seen) AS seen FROM app_sessions WHERE token=%s", (token,)).fetchone()
-        if not r:
-            return None
+    if not s_ or s_[0] != r["uid"]:
         s_ = _SESS[token] = [r["uid"], float(r["seen"]), float(r["seen"])]
     if now - s_[1] > tmo * 60:
         _drop_token(token)
