@@ -1328,7 +1328,7 @@ def bmr_batch_entry(no):
         r, m = batch_master(cur, bt)
         d, md = r["data"], m["data"]
         sg = None
-        if op in ("logAdd", "deviationAdd") and req_seen(cur, b.get("rid"), no):
+        if op in ("logAdd", "deviationAdd") and req_seen(cur, b.get("rid"), no, op):
             return jsonify(_out(cur, bt))          # already saved earlier; only the reply was lost
         if op == "equipment":
             sel, sent, old_eq = {}, b.get("selected") or {}, d.get("equipment") or {}
