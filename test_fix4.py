@@ -114,6 +114,7 @@ if lt:
     r0 = rows(); v = ["a"] + [""] * (len(lt["columns"]) - 1)
     s, j = P(op, UN + "/entry", {"op": "logAdd", "table": lt["id"], "values": v, "rid": "lg-1"}); ok("log row added", s == 200 and rows() == r0 + 1, j)
     s, j = P(op, UN + "/entry", {"op": "logAdd", "table": lt["id"], "values": v, "rid": "lg-1"}); ok("same request ID again: no second row", s == 200 and rows() == r0 + 1, j)
+    s, j = P(op, UN + "/entry", {"op": "logAdd", "table": lt["id"], "values": v, "rid": "rid-a"}); ok("reading request ID cannot suppress a log row", s == 409 and rows() == r0 + 1, j)
     s, j = P(op, UN + "/entry", {"op": "logAdd", "table": lt["id"], "values": v, "rid": "lg-2"}); ok("different ID: second row", s == 200 and rows() == r0 + 2, j)
     s, j = P(op, UN + "/entry", {"op": "logAdd", "table": lt["id"], "values": v}); ok("no ID: behaves as before", s == 200 and rows() == r0 + 3, j)
     s, j = P(op, UN + "/entry", {"op": "logAdd", "table": lt["id"], "values": [""] * len(lt["columns"]), "rid": "lg-bad"}); ok("a refused entry does not burn its request ID", s == 400 and not q("SELECT 1 FROM request_ids WHERE req_id='lg-bad'"), j)
