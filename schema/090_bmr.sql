@@ -33,3 +33,10 @@ CREATE TABLE IF NOT EXISTS request_ids (
   user_id    TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+
+-- Scope retries to the original operation and expire IDs only after the
+-- 7-day client draft window plus a 23-day grace period. Existing IDs remain
+-- present and are marked legacy so they cannot suppress a different action.
+ALTER TABLE request_ids ADD COLUMN IF NOT EXISTS operation TEXT NOT NULL DEFAULT 'legacy';
+CREATE INDEX IF NOT EXISTS request_ids_created_at_idx ON request_ids (created_at);
