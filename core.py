@@ -419,20 +419,38 @@ def sign(cur, u, b, roles=None):
         audit(cur, "SIGNED ON BEHALF", "%s signed with their own MPIN; entered by %s" % (sid, u["id"]))
     return out
 
-def req_seen(cur, rid, no):
-    """True when this request ID was already stored for this batch (the entry was saved earlier, only the reply was lost).
-    The ID is written in the same transaction as the entry, so it exists only if the entry was really saved."""
+def req_seen(cur, rid, no, operation):
+    """Recognise retries only within the same user, batch and entry operation.
+
+    Drafts expire after 7 days, so IDs are retained for 30 days (including a
+    generous retry grace period). Cleanup runs transactionally with the next
+    add-entry request; the indexed delete is bounded to expired rows.
+    """
     rid = str(rid or "").strip()[:80]
     if not rid:
         return False
     u = g.get("user") or {}
-    cur.execute("INSERT INTO request_ids (req_id, batch_no, user_id) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (rid, no, u.get("id")))
+    uid = str(u.get("id") or "")
+    op = str(operation or "").strip()[:40]
+    if not op:
+        raise ApiError("Invalid request operation.", 400)
+    cur.execute("DELETE FROM request_ids WHERE created_at < now() - interval '30 days'")
+    cur.execute(
+        "INSERT INTO request_ids (req_id, batch_no, user_id, operation) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+        (rid, no, uid, op),
+    )
     if cur.rowcount:
         return False
-    cur.execute("SELECT batch_no FROM request_ids WHERE req_id=%s", (rid,))
+    cur.execute("SELECT batch_no, user_id, operation FROM request_ids WHERE req_id=%s", (rid,))
     r = cur.fetchone()
-    if r and r["batch_no"] != no:
+    if not r:
+        raise ApiError("Request ID could not be verified; retry with a new request ID.", 409)
+    if r["batch_no"] != no:
         raise ApiError("Request ID already used for another batch.", 409)
+    if (r.get("user_id") or "") != uid:
+        raise ApiError("Request ID already used by another user.", 409)
+    if (r.get("operation") or "legacy") != op:
+        raise ApiError("Request ID already used for another entry operation.", 409)
     return True
 
 def shift_of(d):
