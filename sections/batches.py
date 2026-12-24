@@ -577,7 +577,7 @@ def add_reading(no):
         cfg = get_cfg(cur, bt["process"])
         if bt["status"] not in ("Running", "Hold"):
             raise ApiError("Readings can be added only while the batch is Running or on Hold.")
-        if req_seen(cur, b.get("rid"), no):
+        if req_seen(cur, b.get("rid"), no, "temperature-reading"):
             return jsonify({"ok": True, "outOfRange": False, "duplicate": True})     # already saved earlier; only the reply was lost
         use_p2 = bool(cfg["pLabel"])
         p2 = None
