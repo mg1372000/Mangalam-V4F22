@@ -4,6 +4,13 @@ let HR_COMPANIES=[],HR_EMPLOYEES=[];
 function hrField(label,id,type='text',extra=''){return `<div class="field"><label>${label}</label><input id="${id}" type="${type}" ${extra}></div>`}
 async function renderHRPage(){
  const root=$('hr'); if(!root)return;
+ if(ME.role==='manager'){
+  root.innerHTML='<div class="heading"><div><div class="eyebrow">TEAM OVERVIEW</div><h2>Manager HR Dashboard</h2><div class="sub">Read-only attendance and shift visibility for your direct reports. Attendance entry and corrections remain HR/Admin-only.</div></div></div><div class="panel" id="hrManagerDashboard">Loading team…</div><div class="panel"><h3>Leave approvals assigned to you</h3><div class="tw" id="hrManagerLeaveQueue"></div></div>';
+  const [dash,queue]=await Promise.all([api('GET','/api/hr/manager/dashboard'),api('GET','/api/hr/leave/queue')]);
+  $('hrManagerDashboard').innerHTML=`<div class="kpis"><div class="kpi"><div class="label">DIRECT REPORTS</div><strong>${dash.teamCount}</strong></div><div class="kpi"><div class="label">PENDING LEAVE APPROVALS</div><strong>${dash.pendingLeaveApprovals}</strong></div></div><div class="tw"><table><thead><tr><th>Employee</th><th>Designation</th><th>Department</th><th>Shift</th><th>Attendance</th></tr></thead><tbody>${dash.team.map(e=>`<tr><td>${esc(e.name)}<div class="sub">${esc(e.employeeNo)}</div></td><td>${esc(e.designation||'—')}</td><td>${esc(e.department||'—')}</td><td>${e.shift?esc(e.shift.name+' ('+e.shift.code+') '+e.shift.start+'–'+e.shift.end):'—'}</td><td>${e.attendance?esc(e.attendance.status+' / '+e.attendance.approvalStatus+' / '+e.attendance.hours+' h'):'No record'}</td></tr>`).join('')||'<tr><td colspan="5">No active direct reports assigned.</td></tr>'}</tbody></table></div>`;
+  $('hrManagerLeaveQueue').innerHTML=`<table><thead><tr><th>Employee</th><th>Leave type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Actions</th></tr></thead><tbody>${(queue.requests||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.leaveType)}</td><td>${esc(x.startDate)} – ${esc(x.endDate)}</td><td>${esc(x.days)}</td><td>${esc(x.reason)}</td><td><button class="btn small" onclick="hrDecideLeave(${x.id},'Approve')">Approve</button> <button class="btn small warn" onclick="hrDecideLeave(${x.id},'Reject')">Reject</button></td></tr>`).join('')||'<tr><td colspan="6">No leave approvals assigned.</td></tr>'}</tbody></table>`;
+  return;
+ }
  if(ME.role==='employee'){
   root.innerHTML='<div class="heading"><div><div class="eyebrow">EMPLOYEE SELF SERVICE</div><h2>My Employee Profile</h2></div></div><div class="panel" id="hrSelfProfile">Loading profile…</div>';
   const d=await api('GET','/api/hr/me'),e=d.employee;
@@ -15,9 +22,10 @@ async function renderHRPage(){
   await hrLoadEmployeeComms(e);
   return;
  }
- const data=await Promise.all([api('GET','/api/hr/companies'),api('GET','/api/hr/employees')]);
- HR_COMPANIES=data[0].companies||[];HR_EMPLOYEES=data[1].employees||[];
+ const data=await Promise.all([api('GET','/api/hr/companies'),api('GET','/api/hr/employees'),api('GET','/api/hr/dashboard')]);
+ HR_COMPANIES=data[0].companies||[];HR_EMPLOYEES=data[1].employees||[];const summary=data[2];
  root.innerHTML=`<div class="heading"><div><div class="eyebrow">HUMAN RESOURCES</div><h2>HR Management</h2><div class="sub">Company-specific employee numbering, individual login accounts, employment status and append-only employment history.</div></div></div>
+ <div class="kpis"><div class="kpi"><div class="label">COMPANIES</div><strong>${summary.companies}</strong></div><div class="kpi"><div class="label">ACTIVE EMPLOYEES</div><strong>${summary.activeEmployees}</strong></div><div class="kpi"><div class="label">FORMER EMPLOYEES</div><strong>${summary.formerEmployees}</strong></div><div class="kpi"><div class="label">PENDING ATTENDANCE</div><strong>${summary.pendingAttendance}</strong></div><div class="kpi"><div class="label">PENDING LEAVE</div><strong>${summary.pendingLeaveRequests}</strong></div></div>
  <div class="panel"><h3>Company master</h3><div class="formgrid">${hrField('Company name','hrCompanyName')}${hrField('Company code (2–12 characters)','hrCompanyCode')}</div><div class="actions"><button class="btn" onclick="hrAddCompany()">Add company</button></div><div class="sub" style="margin-top:8px">${HR_COMPANIES.map(c=>esc(c.code)+' — '+esc(c.name)+(c.active?'':' (inactive)')).join(' · ')||'No companies created yet.'}</div></div>
  <div class="panel"><h3>Add employee and individual login</h3><div class="sub">The employee receives one company-specific ID. The application role controls permissions; designation is only the job title.</div><div class="formgrid">
  <div class="field"><label>Company</label><select id="hrCompanySelect"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></div>
