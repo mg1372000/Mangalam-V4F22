@@ -87,6 +87,7 @@ def hr_leave_workflow_add():
             if kind not in ("Manager","Role","User"):raise ApiError("Approval step type must be Manager, Role or User.")
             if kind=="Role" and role not in ("admin","hr","manager"):raise ApiError("Role approvers must have Admin, HR or Manager application permissions.")
             if kind=="User":
+                if user==u["id"]:raise ApiError("An employee cannot be their own leave approver.")
                 cur.execute("SELECT 1 FROM app_users WHERE id=%s AND active",(user,))
                 if not cur.fetchone():raise ApiError("Approval user not found or inactive.")
                 cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s",(user,))
