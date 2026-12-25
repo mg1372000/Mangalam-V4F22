@@ -21,12 +21,22 @@ async function renderHRPage(){
  ${hrField('Designation / job title','hrDesignation')}${hrField('Department','hrDepartment')}${hrField('Plant / location','hrPlant')}${hrField('Email','hrEmail','email')}${hrField('Phone','hrPhone','tel')}${hrField('Joining date','hrJoiningDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
  <div class="field"><label>Application role (permissions)</label><select id="hrAppRole"><option value="employee">Employee — no production permissions</option><option value="operator">Production Operator</option><option value="supervisor">Production Supervisor</option><option value="qc">QC Operator</option><option value="qc_supervisor">QC Supervisor</option><option value="manager">Manager</option><option value="qa">Quality Assurance</option></select></div>
  </div><div class="actions"><button class="btn" onclick="hrAddEmployee()">Create employee and login</button></div></div>
+ <div class="panel"><h3>Link an existing production login</h3><div class="sub">Use this for current production users so they keep their existing login and application role. Linking does not change their permissions.</div><div class="formgrid">
+ <div class="field"><label>Existing login ID</label><input id="hrLinkLogin"></div><div class="field"><label>Company</label><select id="hrLinkCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></div>
+ ${hrField('Employee full name','hrLinkName')}${hrField('Designation / job title','hrLinkDesignation')}${hrField('Department','hrLinkDepartment')}${hrField('Plant / location','hrLinkPlant')}${hrField('Email','hrLinkEmail','email')}${hrField('Phone','hrLinkPhone','tel')}${hrField('Joining date','hrLinkJoiningDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
+ </div><div class="actions"><button class="btn secondary" onclick="hrLinkExisting()">Link existing login</button></div></div>
  <div class="panel"><h3>Employee register</h3><div class="tw" id="hrEmployeeTable"></div></div>`;
  hrRenderEmployeeTable();
 }
 async function hrAddCompany(){
  const name=$('hrCompanyName').value.trim(),code=$('hrCompanyCode').value.trim();
  try{await api('POST','/api/hr/companies',{name,code});await renderHRPage()}catch(e){alert(e.message)}
+}
+async function hrLinkExisting(){
+ const body={userId:$('hrLinkLogin').value,companyId:$('hrLinkCompany').value,name:$('hrLinkName').value,
+  designation:$('hrLinkDesignation').value,department:$('hrLinkDepartment').value,plant:$('hrLinkPlant').value,
+  email:$('hrLinkEmail').value,phone:$('hrLinkPhone').value,joiningDate:$('hrLinkJoiningDate').value};
+ try{const r=await api('POST','/api/hr/employees/link-existing',body);alert('Existing login linked. Employee ID: '+r.employeeNo);await loadState();await renderHRPage()}catch(e){alert(e.message)}
 }
 async function hrAddEmployee(){
  const body={companyId:$('hrCompanySelect').value,name:$('hrEmpName').value,userId:$('hrLoginId').value,
