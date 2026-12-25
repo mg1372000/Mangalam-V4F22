@@ -66,3 +66,5 @@ CREATE TRIGGER hr_history_no_change BEFORE UPDATE OR DELETE ON hr_employment_his
 DROP TRIGGER IF EXISTS hr_history_no_truncate ON hr_employment_history;
 CREATE TRIGGER hr_history_no_truncate BEFORE TRUNCATE ON hr_employment_history
   FOR EACH STATEMENT EXECUTE FUNCTION hr_history_immutable();
+
+ALTER TABLE hr_employees ADD COLUMN IF NOT EXISTS date_of_birth DATE;
