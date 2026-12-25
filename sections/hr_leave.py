@@ -207,8 +207,8 @@ def hr_leave_queue():
            "FROM hr_leave_requests r JOIN hr_employees e ON e.user_id=r.user_id "
            "JOIN hr_leave_types t ON t.id=r.leave_type_id JOIN hr_leave_request_approvals a ON a.request_id=r.id "
            "WHERE r.status='Pending' AND a.status='Pending' AND a.step_no=r.current_step "
-           "AND (a.approver_user_id=%s OR (a.approver_type='Role' AND a.approver_role=%s) OR %s='admin' OR %s='hr')")
-        params=[u["id"],u["role"],u["role"],u["role"]]
+           "AND (a.approver_user_id=%s OR (a.approver_type='Role' AND a.approver_role=%s) OR %s='admin')")
+        params=[u["id"],u["role"],u["role"]]
         if u["role"] not in ("admin","hr"):
             cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s AND employment_status='Active'",(u["id"],))
             emp=cur.fetchone()
