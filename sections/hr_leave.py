@@ -353,13 +353,13 @@ def hr_leave_adjust():
 
 @app.route("/api/hr/leave/report/<int:company_id>",methods=["GET"])
 def hr_leave_report(company_id):
-    _hr()
+    u=_hr()
     try:start=_asdate(request.args.get("from") or date(date.today().year,1,1).isoformat(),"From date")
     except ApiError:raise
     try:end=_asdate(request.args.get("to") or date.today().isoformat(),"To date")
     except ApiError:raise
     with db() as conn:
-        cur=conn.cursor();_company_access(cur,{"role":"hr","id":""},company_id)
+        cur=conn.cursor();_company_access(cur,u,company_id)
         rows=cur.execute("SELECT t.name AS leave_type,r.status,count(*) AS requests,sum(r.days) AS days "
                          "FROM hr_leave_requests r JOIN hr_leave_types t ON t.id=r.leave_type_id "
                          "WHERE r.company_id=%s AND r.start_date<=%s AND r.end_date>=%s "
