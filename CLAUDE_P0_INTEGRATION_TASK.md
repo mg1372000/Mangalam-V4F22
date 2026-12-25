@@ -132,3 +132,12 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - Updated `ui_b.py` to use `CHROME` when supplied, otherwise detect `/usr/bin/chromium` before falling back to `/usr/bin/google-chrome`. This removes the known hard-coded Chrome-only path.
 - Browser suites configured: `ui_b.py`, `ui_dev123.py`, `ui_fix4.py`. The job checks explicit failure output as well as process exit codes.
 - Browser configuration is **committed but not executed**. No viewport or browser pass is claimed. Additional 375/768/1024/1400 responsive viewport coverage still needs a dedicated verified test; existing helpers do not collectively prove all four widths.
+
+
+## Current setup checkpoint
+
+- Latest P0 commit after PostgreSQL and browser setup: `ae2e9b67c385f97fc75b8bfccbf6a1f40e1eb359`.
+- Re-fetched the workflow and confirmed both `postgres-regression` and `browser-regression` jobs are present; all eight configured API suites and all three configured browser helpers are listed.
+- Confirmed `ui_b.py` now supports the configured Chromium executable instead of requiring only `/usr/bin/google-chrome`.
+- Corrected PostgreSQL administration commands to use the configured `/tmp` Unix socket.
+- Workflow execution was explicitly skipped. Therefore all cloud jobs remain unexecuted and there are still zero newly verified cloud test results. Do not treat workflow configuration or source review as passing tests.
