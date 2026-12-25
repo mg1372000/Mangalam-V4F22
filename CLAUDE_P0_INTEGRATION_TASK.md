@@ -579,9 +579,9 @@ The 277-line `TESTING.md` was fetched at blob `51544b108bfb0ce52dae5624737c64bd4
 - Upgrade / migration: `upgrade_cf.py`, `upgrade_p2.py`, `upgrade_p3.py`; the F22 Dehydrogenation upgrade is also referenced in the document.
 - Supporting test tooling referenced by the document: `runsrv.sh`, `loadtest.py`, `mpin_patch.py`.
 
-The document explicitly identifies `ui_cf.py`, `ui_p2.py`, `ui_s2.py), and older `test_new.py` / `test_new3.py) as legacy or obsolete in their historical contexts. `ui_s3.py` is described as a walkthrough that prints information rather than a counted assertion suite. Historical test totals in `TESTING.md` are developer-reported historical results, not results from this follow-up.
+The document explicitly identifies `ui_cf.py`, `ui_p2.py`, `ui_s2.py`, and older `test_new.py` / `test_new3.py) as legacy or obsolete in their historical contexts. `ui_s3.py` is described as a walkthrough that prints information rather than a counted assertion suite. Historical test totals in `TESTING.md` are developer-reported historical results, not results from this follow-up.
 
-**Inventory limitation:** the GitHub connector exposed file fetch and branch comparison, but not a complete P0 repository tree or local checkout. Therefore this is the complete test inventory named by `TESTING.md) plus the security helpers independently fetched; I cannot certify that no additional test-named file exists outside that documented inventory.
+**Inventory limitation:** the GitHub connector exposed file fetch and branch comparison, but not a complete P0 repository tree or local checkout. Therefore this is the complete test inventory named by `TESTING.md` plus the security helpers independently fetched; I cannot certify that no additional test-named file exists outside that documented inventory.
 
 ### Environment setup diagnosis and exact command results
 
@@ -598,8 +598,8 @@ Environment:
 - `command -v google-chrome` → no result; exit 1.
 - Playwright is installed: `python -m pip show playwright` → version `1.57.0`.
 - `python -m pip show Flask psycopg waitress playwright` → Flask, psycopg and waitress not installed; Playwright 1.57.0 installed.
-- `psql --version`, `postgres --version), and `docker --version` → command not found (exit 127 for each).
-- The repository's `runsrv.sh` expects PostgreSQL 16 client binaries under `/usr/lib/postgresql/16/bin/psql`, a test role `pgtest`, port `5433), and disposable database `cfui`; none of the PostgreSQL executables are available here.
+- `psql --version`, `postgres --version`, and `docker --version` → command not found (exit 127 for each).
+- The repository's `runsrv.sh` expects PostgreSQL 16 client binaries under `/usr/lib/postgresql/16/bin/psql`, a test role `pgtest`, port `5433`, and disposable database `cfui`; none of the PostgreSQL executables are available here.
 - A fetch attempt for root `requirements.txt` did not return file content; no canonical dependency manifest was verified. `ui_b.py` still hardcodes `/usr/bin/google-chrome`, while this environment exposes only `/usr/bin/chromium`; this browser-launch compatibility issue remains open. `ui_dev123.py` supports the `CHROME` environment variable.
 
 Dependency setup attempt:
@@ -635,8 +635,8 @@ Result: FAILED — pip could not resolve the package index host (temporary DNS f
 - BMR version/correction/signature/print/history and legacy workflow regression: NOT RUN.
 - Request-ID scope, retry, expiry, and concurrency: NOT RUN.
 - Cross-process session and password-change HTTP tests: NOT RUN.
-- Browser suites `ui_b.py`, `ui_dev123.py`, `ui_fix4.py): NOT RUN.
-- Browser responsive validation at 375, 768, 1024, and 1400 px: NOT RUN — no local application server/database and `ui_b.py)'s browser executable path is incompatible with the available Chromium binary.
+- Browser suites `ui_b.py`, `ui_dev123.py`, `ui_fix4.py`: NOT RUN.
+- Browser responsive validation at 375, 768, 1024, and 1400 px: NOT RUN — no local application server/database and `ui_b.py`'s browser executable path is incompatible with the available Chromium binary.
 - JS/CSS lint and application-level syntax checks: NOT RUN — repository files unavailable locally.
 - Load/performance tests: NOT RUN.
 
