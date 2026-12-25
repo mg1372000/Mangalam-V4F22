@@ -54,3 +54,4 @@ k0, k1 = n["stepSigns"][0]["key"], n["stepSigns"][1]["key"]
 s, j = P(op, U + "sign", {"target": "step:0:" + k0, "secret": OPW}); ok("operator signs the operator-only step", s == 200, (s, j))
 s, j = P(sv, U + "sign", {"target": "step:0:" + k1, "secret": SPW}); ok("supervisor slot refused on an operator-only step", s == 400 and "operator only" in str(j), (s, j))
 print("TOTAL", N[0], "FAIL", F[0])
+sys.exit(1 if F[0] else 0)
