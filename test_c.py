@@ -10,7 +10,7 @@ def cl(uid, pw, change_required=True):
     assert r.status_code == 200, r.json
 
     if r.json["user"]["mustChange"] and change_required:
-        new_pw = pw + "9x"
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
         changed = c.post(
             "/api/change-password",
             json={"old": pw, "new": new_pw},
@@ -62,7 +62,7 @@ with A.db() as c_:
     cu = c_.cursor(); cu.execute("SELECT count(*) n FROM audit_log WHERE action='SIGNED ON BEHALF'"); ok("SIGNED ON BEHALF audited", cu.fetchone()["n"] >= 1)
 s, j = P(op, SG, {"target": "final:mgr", "secret": "7251", "signerId": "supervisor"}); ok("signer's role still enforced (supervisor cannot sign the manager slot)", s == 403, j)
 # ---- lockout
-P(qc, "/api/mpin/set", {"password": "qc1239x", "mpin": "3846"})
+P(qc, "/api/mpin/set", {"password": "qc123A9x", "mpin": "3846"})
 for i in range(4):
     s, j = P(op, SG, {"target": "step:2:op", "secret": "0007", "signerId": "qc"})
 ok("4 wrong tries: still 'wrong MPIN'", s == 403 and "wrong MPIN" in j["error"], j)
@@ -80,7 +80,7 @@ s, j = P(ad, "/api/users/qc/mpin-reset", {"reason": "forgot"}); ok("admin resets
 s, j = P(qc, "/api/bmr/batch/%s/sign" % b, {"target": "step:2:qc", "secret": "3846"}); ok("after reset the user must set a new MPIN", s == 403 and "MPIN_NOT_SET" in j["error"], j)
 s, j = P(ad, "/api/users/nobody/mpin-reset", {}); ok("reset of unknown user is 404", s == 404)
 ok("users list shows mpinSet", any(u["id"] == "qc" and u["mpinSet"] is False for u in G(ad, "/api/users")[1]["users"]), G(ad, "/api/users")[1])
-P(qc, "/api/mpin/set", {"password": "qc1239x", "mpin": "3846"})
+P(qc, "/api/mpin/set", {"password": "qc123A9x", "mpin": "3846"})
 # ---- BOM signature role coverage (Weighed By = operator; Checked By = supervisor)
 s, j = P(qc, SG, {"target": "bom:%s:weighed" % key, "secret": "3846"}); ok("QC cannot sign the operator Weighed By slot", s == 403, j)
 s, j = P(op, SG, {"target": "bom:%s:weighed" % key, "secret": "4827"}); ok("operator signs the Weighed By slot", s == 200 and j["extra"]["bom"][key]["weighed"]["by"] == "operator", j)
