@@ -18,7 +18,7 @@ SECTION_ORDER = [
     "areas", "column", "flaker", "clog",
     "suggestions", "overtime",
     "admin", "masterlists", "e1", "bmr", "reports", "audit_view", "health_backup", "static_pages",
-    "startup",
+    "hr", "startup",
 ]
 
 MODULES = {"core": core}
