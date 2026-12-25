@@ -17,7 +17,7 @@ From this version the program is split by section. **To change one section later
 | Column | `column.py`, `areas.py` (shared with Flaker) | `050_column.sql` | `40_column_flaker_area.js`, `60_print_column_handover.js` |
 | Flaker | `flaker.py`, `areas.py` | `060_flaker.sql` | `40_column_flaker_area.js`, `60_print_column_handover.js` |
 | Suggestions | `suggestions.py` | `070_suggestions.sql` | `50_…js`, `60_…js` |
-| Overtime | `overtime.py` | `080_overtime.sql` | `50_…js`, `60_…js` |\n| HR foundation | `hr.py` | `130_hr_foundation.sql` | HR interface pending |\n| HR organisation and shifts | `hr_org.py` | `140_hr_org_shifts.sql` | HR interface pending |\n| HR attendance | `hr_attendance.py` | `150_hr_attendance.sql` | `106_hr.js` |
+| Overtime | `overtime.py` | `080_overtime.sql` | `50_…js`, `60_…js` |\n| HR foundation | `hr.py` | `130_hr_foundation.sql` | HR interface pending |\n| HR organisation and shifts | `hr_org.py` | `140_hr_org_shifts.sql` | HR interface pending |\n| HR attendance | `hr_attendance.py` | `150_hr_attendance.sql` | `106_hr.js` |\n| HR leave | `hr_leave.py` | `160_hr_leave.sql` | HR leave UI pending |
 | MPIN e-signature, quick switch, Admin reset | `mpin.py` (+ `verify_mpin`/`sign` in `core.py`) | `100_mpin.sql` | `80_mpin.js` |
 | BMR master (versions, Admin editor, new process by copy, per-batch eBMR) | `bmr.py` | `090_bmr.sql` | `70_bmr_master.js` |
 | Admin settings | `admin.py` | – | `30_qc_reports_admin.js` |
