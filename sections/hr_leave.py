@@ -242,6 +242,11 @@ def hr_leave_decide(request_id):
         cur=conn.cursor()
         cur.execute("SELECT * FROM hr_leave_requests WHERE id=%s FOR UPDATE",(request_id,));req=cur.fetchone()
         if not req:raise ApiError("Leave request not found.",404)
+        if u["role"] not in ("admin","hr"):
+            cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s AND employment_status='Active'",(u["id"],))
+            approver_emp=cur.fetchone()
+            if not approver_emp or approver_emp["company_id"]!=req["company_id"]:
+                raise ApiError("You cannot approve leave for another company.",403)
         if req["status"]!="Pending":raise ApiError("Leave request is no longer pending.")
         cur.execute("SELECT * FROM hr_leave_request_approvals WHERE request_id=%s AND step_no=%s FOR UPDATE",(request_id,req["current_step"]))
         step=cur.fetchone()
