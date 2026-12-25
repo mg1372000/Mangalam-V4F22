@@ -9,7 +9,7 @@ URL = "http://127.0.0.1:5055/"; errs = []; N = [0]; F = [0]; DLG = []
 def ok(t, c, info=""):
     N[0] += 1
     if not c: F[0] += 1
-    print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
+    print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:1200]) if (info and not c) else ""))
 def mk(ctx):
     p = ctx.new_page(); p.on("pageerror", lambda e: errs.append(str(e))); p.on("dialog", lambda d: (DLG.append(d.message), d.accept())); return p
 def login(p, u, pw, newpw=None):
@@ -59,7 +59,7 @@ def check_widths(p, label):
                         if (r.right > rr.right + 2 && !["auto", "scroll"].includes(st.overflowX))
                             failures.push({child: el.tagName.toLowerCase(), id: el.id, cls: String(el.className).slice(0,80),
                                 right: Math.round(r.right), rootRight: Math.round(rr.right), width: Math.round(r.width),
-                                minWidth: st.minWidth, whiteSpace: st.whiteSpace, display: st.display});
+                                minWidth: st.minWidth, whiteSpace: st.whiteSpace, display: st.display, dataP: el.getAttribute("data-p"), parent: el.parentElement ? el.parentElement.tagName.toLowerCase()+"."+String(el.parentElement.className).slice(0,50) : ""});
                     });
                 }
                 return failures;
