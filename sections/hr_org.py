@@ -89,8 +89,12 @@ def hr_employee_org_set(uid):
             designation=r["name"]
         else: designation=""
         if manager:
-            cur.execute("SELECT 1 FROM hr_employees WHERE user_id=%s AND company_id=%s AND employment_status='Active'",(manager,emp["company_id"]))
-            if not cur.fetchone(): raise ApiError("Reporting manager must be an active employee of the same company.")
+            cur.execute("SELECT a.role FROM hr_employees e JOIN app_users a ON a.id=e.user_id "
+                        "WHERE e.user_id=%s AND e.company_id=%s AND e.employment_status='Active' AND a.active",(manager,emp["company_id"]))
+            manager_row=cur.fetchone()
+            if not manager_row: raise ApiError("Reporting manager must be an active employee of the same company.")
+            if manager_row["role"] not in ("manager","admin","hr"):
+                raise ApiError("The reporting employee must separately have the Manager, HR or Admin application role to approve leave.")
             if manager==uid: raise ApiError("Employee cannot report to themselves.")
             cur.execute("WITH RECURSIVE chain(user_id,reports_to_user_id) AS ("
                         "SELECT user_id,reports_to_user_id FROM hr_employees WHERE user_id=%s "
