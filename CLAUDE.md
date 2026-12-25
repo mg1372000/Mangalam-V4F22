@@ -2,11 +2,11 @@
 
 Repository: `mg1372000/Mangalam-V4F22`
 Active branch: `p0-sample-management`
-Current verified HEAD at handoff: `0c33a640ee3bed51ee943dd046ef34ead7095b6e`
+Current verified HEAD at handoff: `bd52f82c3f68a47b6402d3210d4f0944459af9bf`
 
 ## Scope
 - Work only on `p0-sample-management`.
-- Read `CLAUDE_P0_INTEGRATION_TASK.md` first. It is the active, remaining-work checklist.
+- Read `CLAUDE_P0_INTEGRATION_TASK.md` first. It is the active, remaining-work checklist; do not revive the older broad 100+ item brainstorm as open work without source evidence.
 - Do not repeat completed implementation or test-harness work unless a new failure proves it is necessary.
 - Inspect current source and fixtures before editing. Make the smallest safe change.
 - Preserve BMR history, sample/QC records, signatures, audit trails and permissions.
