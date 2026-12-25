@@ -42,6 +42,14 @@ def start(r):
     s, j = P(op, "/api/drafts/%d/start" % j["id"]); assert s == 200, j
     return j["batch"]["no"]
 nb, lg = start("R-301F"), start("R-301G")          # nb = new-workflow batch; lg is turned into an "older" batch below
+
+# Sample No. is allocated by the database and must be stable, unique and exposed by QC APIs.
+s, j = P(op, "/api/batches/" + nb + "/samples", {"sentAt": T0, "remark": "Sample No regression"})
+ok("batch sample dispatch succeeds", s == 200, (s, j))
+sample_row = q("SELECT id, sample_no FROM samples WHERE id=%s", j.get("id"))[0] if s == 200 else {}
+sample_no = sample_row.get("sample_no") or ""
+ok("new sample receives a formatted Sample No.", bool(__import__("re").fullmatch(r"SMP-\\d{8,}", sample_no)), sample_row)
+ok("Sample No. is unique", bool(sample_row) and q("SELECT count(*) AS n FROM samples WHERE sample_no=%s", sample_no)[0]["n"] == 1, sample_row)
 q("UPDATE batches SET workflow=NULL WHERE batch_no=%s", lg)   # exactly what a pre-existing batch looks like after the upgrade
 UN, UL = "/api/bmr/batch/" + nb, "/api/bmr/batch/" + lg
 md = G(op, UN)[1]["master"]["data"]
