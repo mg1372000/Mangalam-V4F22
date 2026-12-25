@@ -166,6 +166,9 @@ def delete_user(uid):
             raise ApiError("User not found.", 404)
         if t["role"] == "admin" and admin_count(cur, active_only=False) < 2:
             raise ApiError("Cannot delete the last Admin.")
+        cur.execute("SELECT 1 FROM hr_employees WHERE user_id=%s", (uid,))
+        if cur.fetchone():
+            raise ApiError("This login is linked to an HR employee record. Mark the employee Former and disable the account instead of deleting it.")
         revoke_user_sessions(cur, uid)
         cur.execute("DELETE FROM app_users WHERE id=%s", (uid,))
         audit(cur, "USER DELETED", uid)
