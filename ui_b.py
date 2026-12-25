@@ -32,13 +32,29 @@ def pdf_text(p, path):
 def sign(p, pw):
     p.wait_for_selector("#askModal:not(.hidden)"); p.fill("#ak_password", "4827"); p.click("#akOk"); p.wait_for_timeout(900)
 def check_widths(p, label):
-    original = p.evaluate("window.innerWidth")
-    for width in (375, 768, 1024, 1400):
-        p.set_viewport_size({"width": width, "height": 900})
-        p.wait_for_timeout(200)
-        overflow = p.evaluate("document.documentElement.scrollWidth > window.innerWidth + 2")
-        ok("%s viewport %dpx" % (label, width), not overflow, overflow)
-    p.set_viewport_size({"width": original, "height": 1000})
+    original = p.evaluate("() => ({width: window.innerWidth, height: window.innerHeight})")
+    try:
+        for width in (375, 768, 1024, 1400):
+            p.set_viewport_size({"width": width, "height": original["height"]})
+            p.wait_for_timeout(300)
+            overflow = p.evaluate("""() => {
+                const failures = [];
+                const check = (el, name, force = false) => {
+                    if (!el || !el.getClientRects().length) return;
+                    const style = getComputedStyle(el);
+                    if (!force && ["auto", "scroll"].includes(style.overflowX)) return;
+                    if (el.scrollWidth > el.clientWidth + 2)
+                        failures.push({element: name, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth});
+                };
+                check(document.documentElement, "documentElement", true);
+                check(document.body, "body");
+                [".page:not(.hidden)", "#samples", "#qcBody", "#areaPage", "#areaBody", "#bmrmaster", "#ebView"]
+                    .forEach(sel => document.querySelectorAll(sel).forEach(el => check(el, el.id || el.className)));
+                return failures;
+            }""")
+            ok("%s viewport %dpx" % (label, width), not overflow, overflow)
+    finally:
+        p.set_viewport_size(original)
 now = datetime.now()
 with sync_playwright() as pw:
     browser_path = os.environ.get("CHROME") or ("/usr/bin/chromium" if os.path.exists("/usr/bin/chromium") else "/usr/bin/google-chrome")
