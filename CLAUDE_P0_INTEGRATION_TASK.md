@@ -141,3 +141,39 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - Confirmed `ui_b.py` now supports the configured Chromium executable instead of requiring only `/usr/bin/google-chrome`.
 - Corrected PostgreSQL administration commands to use the configured `/tmp` Unix socket.
 - Workflow execution was explicitly skipped. Therefore all cloud jobs remain unexecuted and there are still zero newly verified cloud test results. Do not treat workflow configuration or source review as passing tests.
+
+## Additional source audit — 2026-12-25 (cloud execution skipped)
+
+### Sample dispatch entry points
+
+- `static/js/20_dashboard_batches.js` defines `sendSample()` and posts to `/api/batches/<batch>/samples`; this is the general production batch-detail dispatch action.
+- `sections/qc.py` defines that API. It requires a production role, checks process access and active batch status, rejects future timestamps, stores the remark/purpose/spec-info, and writes an audit event.
+- `static/js/75_ebmr_page.js` defines `e2Sample()` and offers a separate **Send Sample to QC** action for BMR steps. It calls the same batch API and tags the remark with the BMR step number/text.
+- `static/js/40_column_flaker_area.js` defines `aSendSample()` for Column/Flaker and posts to the separate `/api/area/samples` endpoint. The area QC page then displays receipt, result and approval queues.
+- `static/js/103_samples_page.js` is a history/filter/list view; it does not itself dispatch a sample.
+- Do not remove the Dashboard, BMR or Column/Flaker entry points yet. They represent different workflows/context, and the Column/Flaker backend route plus its authorization and batch linkage still need a complete trace. No dispatch UI was removed.
+
+### Sample No. and QC
+
+- `schema/031_sample_number.sql` adds QC fields, backfills blank Sample No. values as `SMP-` plus the zero-padded immutable sample ID, advances `sample_number_seq` to at least the existing maximum ID, sets the generated default, enforces NOT NULL and creates a unique index.
+- `sections/qc.py:sample_out` exposes `sampleNo`; `static/js/30_qc_reports_admin.js` displays it in the receipt queue and QC history.
+- Source review only: migration execution against both a fresh and legacy database, pre-existing duplicate nonblank Sample No. handling, rollback and concurrent allocation are not verified. No migration test was found in the inspected `test_sm.py` or `test_fix4.py` excerpts.
+
+### Master-list JSONB rename safety
+
+- `sections/masterlists.py` counts rows containing both old and new keys in `samples.components` or `samples.extra`; if any collision exists, it raises HTTP 409 before the rename cascade.
+- With no collision, the cascade moves the old key to the new key and removes the old key. The route's transaction boundary must be exercised in PostgreSQL to prove rollback and audit behavior under an induced failure.
+- The rename path also updates settings, BMR masters and Column/Flaker component definitions. Runtime atomicity and preservation of all legacy result values remain untested.
+
+### BMR and request-ID coverage
+
+- `sections/bmr.py` defines versioned BMR masters, per-batch data, system QC sample tables and sample-step behavior.
+- `test_sm.py` contains BMR master/step/signature coverage; `test_fix4.py` contains recorded-time correction, equipment validation and request-ID duplicate-protection checks for readings/log rows/deviations. These are test definitions, not executed results.
+- The inspected test files do not establish complete coverage for BMR history retention, all signature-role combinations, sample-number migration, or concurrent request-ID races. Those require explicit isolated database tests.
+
+### Current decision and execution boundary
+
+- User instruction: **skip cloud execution**. No GitHub Actions run was triggered.
+- No local PostgreSQL/API/browser integration tests were executed in this pass. Source inspection is not a test pass.
+- No dispatch option was removed, no production data was accessed, and no deployment or merge to `main` occurred.
+- Release remains **NOT READY** until the missing database migration, JSONB transaction, area-dispatch authorization/linkage, BMR history/signature, request-ID concurrency and responsive-browser checks are executed in an approved isolated environment.
