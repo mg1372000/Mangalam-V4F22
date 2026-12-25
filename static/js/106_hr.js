@@ -93,8 +93,9 @@ async function renderHRPage(){
  <div class="sectiontitle">Leave calendar</div><div class="formgrid"><div class="field"><label>From</label><input id="hrLeaveCalendarFrom" type="date"></div><div class="field"><label>To</label><input id="hrLeaveCalendarTo" type="date"></div></div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveCalendar()">Load leave calendar</button></div><div class="tw" id="hrLeaveCalendar"></div>
  <div class="sectiontitle">Leave report</div><div class="formgrid"><div class="field"><label>From</label><input id="hrLeaveReportFrom" type="date"></div><div class="field"><label>To</label><input id="hrLeaveReportTo" type="date"></div></div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveReport()">Run report</button></div><div class="tw" id="hrLeaveReport"></div>
  </div>
+ <div class="panel"><h3>My employee self-service</h3><div id="hrSelfProfile"></div></div>
  <div class="panel"><h3>Employee register</h3><div class="tw" id="hrEmployeeTable"></div></div>`;
- hrRenderEmployeeTable();hrLoadPending();hrLoadAttendanceRecords();hrLoadLeaveQueue();hrLoadAnnouncements();hrLoadNotifications();
+ hrRenderEmployeeTable();hrLoadPending();hrLoadAttendanceRecords();hrLoadLeaveQueue();hrLoadAnnouncements();hrLoadNotifications();hrLoadHRPersonal();
 }
 async function hrAddCompany(){
  const name=$('hrCompanyName').value.trim(),code=$('hrCompanyCode').value.trim();
@@ -173,6 +174,16 @@ async function hrSetWeeklyOffs(){
 }
 async function hrAddShift(){
  try{await api('POST','/api/hr/shifts',{companyId:$('hrOrgCompany').value,code:$('hrShiftCode').value,name:$('hrShiftName').value,start:$('hrShiftStart').value,end:$('hrShiftEnd').value,breakMinutes:$('hrShiftBreak').value});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrLoadHRPersonal(){
+ try{
+  const me=await api('GET','/api/hr/me');if(!me.employee){$('hrSelfProfile').innerHTML='<div class="sub">This account is not linked to an employee record.</div>';return}
+  const e=me.employee;
+  $('hrSelfProfile').innerHTML=`<div class="kv">${[['Employee name',e.name],['Employee ID',e.employeeNo],['Company',e.companyName+' ('+e.companyCode+')'],['Designation (job title)',e.designation],['Application role (permissions)',ROLE_LABEL[e.applicationRole]||e.applicationRole],['Department',e.department],['Joining date',e.joiningDate]].map(([k,v])=>`<div><span>${esc(k)}</span>${esc(v||'—')}</div>`).join('')}</div>`;
+  const at=await api('GET','/api/hr/attendance/mine');
+  $('hrSelfProfile').insertAdjacentHTML('beforeend',`<h3>My attendance</h3><div class="tw"><table><thead><tr><th>Date</th><th>Status</th><th>Hours</th><th>Approval</th></tr></thead><tbody>${(at.rows||[]).map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.status)}</td><td>${esc(x.hours)}</td><td>${esc(x.approvalStatus)}</td></tr>`).join('')}</tbody></table></div>`);
+  await hrLoadEmployeeSchedule(e);await hrLoadEmployeeLeave(e);await hrLoadEmployeeComms(e);
+ }catch(e){$('hrSelfProfile').textContent='Self-service unavailable: '+e.message}
 }
 async function hrLoadManagerComms(){
  try{
