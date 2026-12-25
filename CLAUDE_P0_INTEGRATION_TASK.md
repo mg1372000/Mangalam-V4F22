@@ -192,3 +192,21 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - Latest P0 head at time of report update: `bbc9415233f4960ab980d72ae31748fe08c2766d`.
 - These changes are source edits only. No PostgreSQL, browser or cloud tests were executed. Do not mark these checks as passing until `test_fix4.py` is run against a fresh isolated database.
 - P0 remains separate from `main`; no merge, deployment or production-data change was made.
+
+
+## Additional P0 regression coverage — 2026-12-25
+
+- `test_fix4.py` now covers QC JSONB rename collisions (HTTP 409, both result values preserved, master-list rename rolled back), successful collision-free rename, area dispatch authorization/invalid equipment, and parallel request-ID retries from two separate sessions (exactly one reading expected).
+- `test_sm.py` now checks BMR version history, preservation of the old master record, and that an existing batch remains pinned to the master version used when it was opened.
+- `ui_b.py` now checks the operator dashboard at 375, 768, 1024 and 1400 px for document-level horizontal overflow.
+- Existing `test_c.py` continues to cover MPIN signature rules, signer-role enforcement, Production Manager-before-QA final sign-off and audit entries.
+- Latest P0 source commit for this coverage: `6435d5f13bf9b7e46c382fb3a721f360e3cfcd19`.
+- These are test additions only; they have **not been executed**. No PostgreSQL or browser pass is claimed. Cloud execution remains skipped as instructed.
+
+### Still not proven
+
+- Successful Column sample dispatch against a real active Column batch and Flaker dispatch against a configured grade, including exact batch-number linkage.
+- Full responsive checks on the BMR editor, e-BMR, QC and area pages; the new four-width assertion currently covers the operator dashboard.
+- Runtime execution of JSONB transaction rollback, BMR version pinning, and parallel request-ID tests against isolated PostgreSQL.
+- End-to-end browser execution and all remaining API/security suites.
+
