@@ -2,7 +2,7 @@
 
 Repository: `mg1372000/Mangalam-V4F22`
 Active branch: `p0-sample-management`
-Current branch HEAD: `31a32091e2e9d6dfeeb276550bc6511e994090eb` (documentation-only reconciliation)
+Audit-start branch HEAD: `e2679f8a109a99993a525c9cf465375797f2646b` (verified from branch API)
 Latest fully tested code SHA: `c218a906e113aeee299d9200adb8955a9356d47b`
 Latest automatic CI: [P0 Cloud Verification #51805037432](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/51805037432) — all three jobs PASS.
 
@@ -66,3 +66,27 @@ Before changing code, inspect `schema/030_qc.sql`, all sample-send routes, BMR s
 
 ## Release gate
 Release remains **NOT READY** until the final historical BMR/sample/QC data, signatures, audit trails, permissions, migration compatibility and production workflow review is completed and documented. Passing automated CI alone is not production release approval.
+
+
+## P1 audit results — 2026-12-25 (source review; no code changed)
+
+### Admin process configuration — REVIEWED, remediation pending
+- Server-side `apply_cfg()` validates reactor/prefix uniqueness, batch-size relationships, temperature/pressure/ratio/yield bounds, QC component requirements, control-point mode, release-condition allowlist, required reactor statuses, A.R. regex compilation, material consumption-plan shape and session timeout minimum.
+- Config saves require Admin and a non-empty reason; changed values are written with updater/time and an audit entry. BMR master saves share this validation path.
+- Gaps: review evidence does not yet prove every UI field maps to a validated server field or that all numeric edge cases are covered. The server silently ignores unknown config keys; malformed/non-object `cfg` payload handling and finite-number/upper-bound behavior need explicit regression coverage. Cross-field validation for process-specific step dependencies, QC specifications/ranges, date/time/backdating modes, mandatory/duplicate/move-step controls and yield calculations remains unverified.
+- Next: build a field-by-field UI → API → DEFAULT_CFG/PDEF → persistence/test matrix. Add boundary tests before changing validation. Do not mark this audit complete as an implementation sign-off.
+
+### Master-data rename and collision — REVIEWED, remediation pending
+- Rename requires Admin, a non-empty reason, and rejects locked formula/fixed-BMR names. A case-insensitive target-name collision is rejected. The sample JSONB cascade explicitly rejects rows containing both old and new keys with HTTP 409; regression tests verify both values and the master name remain unchanged on conflict.
+- Successful QC/test renames rewrite historical sample JSONB keys; equipment/material renames rewrite batch/draft/BMR references and material ledger names. This means historical displays/reprints can change labels. Current audit records a summary/count and reason, not a per-record before/after snapshot.
+- Gap: duplicate detection is derived from names found in active usage scans, not the complete `master_items` inventory. An unused master-list near-duplicate can therefore be omitted from the duplicate warning. `_norm` and duplicate grouping are advisory and do not establish a canonical identity. Material-ledger rename and BMR historical-version effects need explicit evidence/tests before approving GMP history semantics.
+- Next: include all master_items names in duplicate scan; test case/whitespace/hyphen variants, simultaneous rename attempts, all reference locations, transaction rollback, and historical print/export behavior. Decide whether immutable historical labels/snapshots are required before changing cascade behavior.
+
+### Security and deployment — REVIEWED, HIGH-RISK GAPS
+- Positive controls found: password hashes use Werkzeug; initial/reset passwords require change; login locks after five failures for five minutes; MPIN is hashed, weak common values are rejected and repeated failures lock it; password/role/disable/delete changes revoke sessions; session validity is checked against PostgreSQL; API responses are no-store.
+- Critical deployment risk: `startup.py` creates known starter accounts/passwords when the user table is empty. Forced password change is helpful but does not make a publicly reachable first boot safe. Production bootstrap must use an explicit one-time secret or an out-of-band admin provisioning flow, and startup must not expose known defaults.
+- The app entry point binds to `0.0.0.0` and serves plain HTTP through Waitress. TLS termination, HSTS, CSP, frame/content-type/referrer headers and trusted-proxy configuration are not implemented in the inspected app code. Deployment must place it behind a correctly configured HTTPS reverse proxy before any non-isolated network exposure.
+- Branch API reports branch protection disabled for `p0-sample-management`; require protection and CI checks before treating this branch as a controlled release branch.
+- Not verified from repository alone: production `.env`/secret values, actual PostgreSQL role grants/least privilege, network firewall, reverse-proxy/TLS policy, backup encryption/restore, host patching and deployed runtime configuration. No production environment was accessed.
+- Next: remove default credential bootstrap for production, add deployment security headers/HTTPS enforcement strategy, verify DB grants and environment using a controlled deployment checklist, enable branch protection, and add tests for bootstrap and headers. Never print or commit secrets.
+
