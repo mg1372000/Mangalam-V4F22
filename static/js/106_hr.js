@@ -9,6 +9,8 @@ async function renderHRPage(){
   const d=await api('GET','/api/hr/me'),e=d.employee;
   if(!e){$('hrSelfProfile').innerHTML='<div class="sub">Your employee record is not linked yet. Please contact HR.</div>';return}
   $('hrSelfProfile').innerHTML=`<div class="kv">${[['Employee name',e.name],['Employee ID',e.employeeNo],['Company',e.companyName+' ('+e.companyCode+')'],['Designation (job title)',e.designation],['Application role (permissions)',ROLE_LABEL[e.applicationRole]||e.applicationRole],['Department',e.department],['Plant',e.plant],['Joining date',e.joiningDate],['Employment status',e.status],['Email',e.email],['Phone',e.phone]].map(([k,v])=>`<div><span>${esc(k)}</span>${esc(v||'—')}</div>`).join('')}</div>`;
+  const at=await api('GET','/api/hr/attendance/mine');
+  $('hrSelfProfile').insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">My attendance</h3><div class="tw"><table><thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Approval</th></tr></thead><tbody>${(at.rows||[]).map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.status)}</td><td>${esc(x.checkIn||'—')}</td><td>${esc(x.checkOut||'—')}</td><td>${esc(x.hours)}</td><td>${esc(x.approvalStatus)}</td></tr>`).join('')}</tbody></table></div>`);
   return;
  }
  const data=await Promise.all([api('GET','/api/hr/companies'),api('GET','/api/hr/employees')]);
@@ -25,8 +27,16 @@ async function renderHRPage(){
  <div class="field"><label>Existing login ID</label><input id="hrLinkLogin"></div><div class="field"><label>Company</label><select id="hrLinkCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></div>
  ${hrField('Employee full name','hrLinkName')}${hrField('Designation / job title','hrLinkDesignation')}${hrField('Department','hrLinkDepartment')}${hrField('Plant / location','hrLinkPlant')}${hrField('Email','hrLinkEmail','email')}${hrField('Phone','hrLinkPhone','tel')}${hrField('Joining date','hrLinkJoiningDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
  </div><div class="actions"><button class="btn secondary" onclick="hrLinkExisting()">Link existing login</button></div></div>
+ <div class="panel"><h3>Attendance entry</h3><div class="sub">Only HR/Admin can enter attendance. Manual and Excel entries are saved as Pending until reviewed.</div><div class="formgrid">
+ <div class="field"><label>Company</label><select id="hrAttendanceCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+ ${hrField('Employee ID','hrAttendanceEmp')}${hrField('Date','hrAttendanceDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
+ <div class="field"><label>Attendance status</label><select id="hrAttendanceStatus"><option>Present</option><option>Absent</option><option>Half Day</option><option>Leave</option><option>Weekly Off</option><option>Holiday</option></select></div>
+ ${hrField('Check-in (HH:MM)','hrAttendanceIn','time')}${hrField('Check-out (HH:MM)','hrAttendanceOut','time')}${hrField('Remarks','hrAttendanceRemarks')}
+ </div><div class="actions"><button class="btn" onclick="hrAddAttendance()">Save attendance as pending</button><button class="btn secondary" onclick="dl('/api/hr/attendance/template','Mangalam_HR_Attendance_Template.xlsx')">Download Excel template</button></div></div>
+ <div class="panel"><h3>Bulk Excel attendance upload</h3><div class="sub">.xlsx files only, up to 5 MB. Common machine headers are recognized. If a machine uses unusual headers, provide a JSON column map using canonical keys: employeeNo, userId, date, status, checkIn, checkOut, shift, remarks.</div><div class="formgrid"><div class="field"><label>Company</label><select id="hrImportCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label>Excel workbook</label><input id="hrAttendanceFile" type="file" accept=".xlsx"></div><div class="field"><label>Optional machine column mapping (JSON)</label><textarea id="hrColumnMap" rows="2" placeholder='{"employeeNo":"Badge Number","date":"Punch Date","status":"Attendance Status"}'></textarea></div></div><div class="actions"><button class="btn" onclick="hrUploadAttendance()">Upload attendance</button></div><div id="hrImportResult" class="sub"></div></div>
+ <div class="panel"><h3>Pending attendance review</h3><div class="actions"><button class="btn secondary small" onclick="hrLoadPending()">Refresh pending records</button></div><div class="tw" id="hrPendingTable"></div></div>
  <div class="panel"><h3>Employee register</h3><div class="tw" id="hrEmployeeTable"></div></div>`;
- hrRenderEmployeeTable();
+ hrRenderEmployeeTable();hrLoadPending();
 }
 async function hrAddCompany(){
  const name=$('hrCompanyName').value.trim(),code=$('hrCompanyCode').value.trim();
@@ -44,6 +54,34 @@ async function hrAddEmployee(){
   plant:$('hrPlant').value,email:$('hrEmail').value,phone:$('hrPhone').value,joiningDate:$('hrJoiningDate').value,
   applicationRole:$('hrAppRole').value};
  try{const r=await api('POST','/api/hr/employees',body);alert('Employee created. Employee ID: '+r.employeeNo+'. The employee must change the temporary password at first login.');await loadState();await renderHRPage()}catch(e){alert(e.message)}
+}
+async function hrAddAttendance(){
+ const body={companyId:$('hrAttendanceCompany').value,employeeNo:$('hrAttendanceEmp').value,date:$('hrAttendanceDate').value,
+  status:$('hrAttendanceStatus').value,checkIn:$('hrAttendanceIn').value,checkOut:$('hrAttendanceOut').value,remarks:$('hrAttendanceRemarks').value};
+ try{const r=await api('POST','/api/hr/attendance/manual',body);alert('Attendance saved as Pending. Record #'+r.id);await hrLoadPending()}catch(e){alert(e.message)}
+}
+async function hrUploadAttendance(){
+ const file=$('hrAttendanceFile').files[0];if(!file)return alert('Choose an .xlsx file.');
+ const companyId=$('hrImportCompany').value;if(!companyId)return alert('Select the company.');
+ let columnMap={};const raw=$('hrColumnMap').value.trim();if(raw){try{columnMap=JSON.parse(raw)}catch(e){return alert('Column map must be valid JSON.')}}
+ const reader=new FileReader();reader.onload=async()=>{try{
+  const contentBase64=String(reader.result).split(',')[1];
+  const r=await api('POST','/api/hr/attendance/import',{companyId,filename:file.name,contentBase64,columnMap});
+  $('hrImportResult').textContent='Import #'+r.importId+': '+r.acceptedRows+' accepted, '+r.errorRows+' errors. Valid rows are Pending Review.';
+  await hrLoadPending();
+ }catch(e){alert(e.message)}};
+ reader.onerror=()=>alert('Could not read the selected workbook.');
+ reader.readAsDataURL(file);
+}
+async function hrLoadPending(){
+ try{const company=$('hrAttendanceCompany')&&$('hrAttendanceCompany').value;const d=await api('GET','/api/hr/attendance/pending'+(company?'?companyId='+encodeURIComponent(company):''));const el=$('hrPendingTable');if(!el)return;
+ el.innerHTML=`<table><thead><tr><th>Date</th><th>Employee</th><th>Company</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Source</th><th>Actions</th></tr></thead><tbody>${(d.rows||[]).map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.name)}<div class="sub">${esc(r.employeeNo)}</div></td><td>${esc(r.company)}</td><td>${esc(r.status)}</td><td>${esc(r.checkIn||'—')}</td><td>${esc(r.checkOut||'—')}</td><td>${esc(r.hours)}</td><td>${esc(r.source)}</td><td><button class="btn small" onclick="hrReviewAttendance(${r.id},'Approve')">Approve</button> <button class="btn small warn" onclick="hrReviewAttendance(${r.id},'Reject')">Reject</button></td></tr>`).join('')||'<tr><td colspan="9">No pending attendance records.</td></tr>'}</tbody></table>`;
+ }catch(e){alert(e.message)}
+}
+async function hrReviewAttendance(id,decision){
+ const remarks=prompt('Review remarks (optional):')||'';
+ if(!confirm(decision+' this attendance record?'))return;
+ try{await api('POST','/api/hr/attendance/'+id+'/review',{decision,remarks});await hrLoadPending()}catch(e){alert(e.message)}
 }
 function hrRenderEmployeeTable(){
  const el=$('hrEmployeeTable');if(!el)return;
