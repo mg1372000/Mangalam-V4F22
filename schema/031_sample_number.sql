@@ -1,5 +1,9 @@
 -- SECTION: QC sample numbering
 -- Safe, additive and idempotent. Existing sample IDs and history are never rewritten.
+-- Columns already consumed by the QC API and rename cascade; add safely for older databases.
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT '';
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS spec_info BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS extra JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE samples ADD COLUMN IF NOT EXISTS sample_no TEXT;
 
 -- Backfill old records deterministically from their immutable numeric IDs.
@@ -15,7 +19,8 @@ SELECT setval(
     (SELECT last_value FROM sample_number_seq),
     COALESCE((SELECT MAX(id) FROM samples), 1)
   ),
-  TRUE
+  (SELECT is_called FROM sample_number_seq)
+    OR EXISTS (SELECT 1 FROM samples)
 );
 
 ALTER TABLE samples
