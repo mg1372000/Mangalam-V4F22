@@ -297,7 +297,7 @@ def hr_employee_history(uid):
 def hr_me():
     u = require()
     with db() as conn:
-        r = conn.execute("SELECT e.user_id,e.employee_no,e.full_name,e.designation,e.department,e.plant,e.email,e.phone,e.employment_status,e.joining_date,e.resignation_date,c.code AS company_code,c.name AS company_name,a.role AS application_role FROM hr_employees e JOIN hr_companies c ON c.id=e.company_id JOIN app_users a ON a.id=e.user_id WHERE e.user_id=%s", (u["id"],)).fetchone()
+        r = conn.execute("SELECT e.user_id,e.company_id,e.employee_no,e.full_name,e.designation,e.department,e.plant,e.email,e.phone,e.employment_status,e.joining_date,e.resignation_date,c.code AS company_code,c.name AS company_name,a.role AS application_role FROM hr_employees e JOIN hr_companies c ON c.id=e.company_id JOIN app_users a ON a.id=e.user_id WHERE e.user_id=%s", (u["id"],)).fetchone()
     if not r:
         return jsonify({"employee": None})
-    return jsonify({"employee": {"userId":r["user_id"],"employeeNo":r["employee_no"],"name":r["full_name"],"designation":r["designation"],"department":r["department"],"plant":r["plant"],"email":r["email"],"phone":r["phone"],"status":r["employment_status"],"joiningDate":r["joining_date"].isoformat(),"resignationDate":r["resignation_date"].isoformat() if r["resignation_date"] else None,"companyCode":r["company_code"],"companyName":r["company_name"],"applicationRole":r["application_role"]}})
+    return jsonify({"employee": {"userId":r["user_id"],"companyId":r["company_id"],"employeeNo":r["employee_no"],"name":r["full_name"],"designation":r["designation"],"department":r["department"],"plant":r["plant"],"email":r["email"],"phone":r["phone"],"status":r["employment_status"],"joiningDate":r["joining_date"].isoformat(),"resignationDate":r["resignation_date"].isoformat() if r["resignation_date"] else None,"companyCode":r["company_code"],"companyName":r["company_name"],"applicationRole":r["application_role"]}})
