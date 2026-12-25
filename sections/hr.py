@@ -9,7 +9,7 @@ from datetime import date
 from flask import jsonify, request
 from werkzeug.security import generate_password_hash
 
-from core import app, ApiError, ROLES, audit, db, pw_ok, require, revoke_user_sessions
+from core import app, ApiError, ROLES, audit, db, now_ist, pw_ok, require, revoke_user_sessions
 
 NEEDS_FROM = {}
 
@@ -102,7 +102,7 @@ def hr_employee_add():
     plant = _clean(b.get("plant"), "Plant", 100)
     email = _clean(b.get("email"), "Email", 160)
     phone = _clean(b.get("phone"), "Phone", 30)
-    joining_date = _date(b.get("joiningDate") or date.today().isoformat(), "Joining date")
+    joining_date = _date(b.get("joiningDate") or now_ist().date().isoformat(), "Joining date")
     dob = _date(b.get("dateOfBirth"), "Date of birth") if b.get("dateOfBirth") else None
     if dob and dob >= joining_date: raise ApiError("Date of birth must be before the joining date.")
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
@@ -195,7 +195,7 @@ def hr_employee_profile_set(uid):
     email = _clean(b.get("email"), "Email", 160)
     phone = _clean(b.get("phone"), "Phone", 30)
     dob = _date(b.get("dateOfBirth"), "Date of birth") if b.get("dateOfBirth") else None
-    if dob and dob >= date.today(): raise ApiError("Date of birth must be in the past.")
+    if dob and dob >= now_ist().date(): raise ApiError("Date of birth must be in the past.")
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ApiError("Email address is not valid.")
     with db() as conn:
