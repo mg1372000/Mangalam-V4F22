@@ -69,6 +69,22 @@ with sync_playwright() as pw:
         p.fill("#ak_reason", reason); p.fill("#ak_password", "4827"); p.click("#akOk"); wait(p, 2000)
 
     no = start("R-301F")
+    sent = api(p, "POST", "/api/batches/" + no + "/samples", {"sentAt": p.evaluate("nowLocal()"), "remark": "sample detail card test"})
+    assert "ERROR" not in sent, sent
+    p.evaluate("loadState()"); wait(p, 1000)
+    p.click("#nav button[data-page=samples]"); wait(p, 1200)
+    sample_link = p.locator("#smList button[data-sample-id='%d']" % sent["id"])
+    ok("sample number is a clickable link from the main Samples list", sample_link.count() == 1)
+    if sample_link.count():
+        sample_link.click(); wait(p, 400)
+        card = p.locator("#modal").inner_text()
+        ok("sample detail card shows identity, sender, status and workflow steps",
+           p.locator("#modal").is_visible() and "Sent by" in card and "Received by" in card and
+           "Result entered" in card and "QC approval" in card and "Sent" in card, card[:700])
+        p.click("#modal button:has-text('Changes / history')"); wait(p, 500)
+        ok("sample card opens the existing sample history", p.locator("#modal").is_visible() and "Changes to sample" in p.inner_text("#modal"))
+        p.click("#modal button:has-text('Close')"); wait(p, 300)
+    p.click("#nav button[data-page=batch]"); wait(p, 1000)
     step = lambda: (api(p, "GET", "/api/bmr/batch/" + no)["extra"].get("steps") or {}).get("0") or {}
     corr = lambda: api(p, "GET", "/api/bmr/batch/" + no)["extra"].get("corrections", [])
     rec = lambda k: sql("SELECT to_char(%s,'YYYY-MM-DD\"T\"HH24:MI') FROM batches WHERE batch_no='%s'" % (k, no))
