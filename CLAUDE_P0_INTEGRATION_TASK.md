@@ -157,3 +157,73 @@ List unresolved conflicts, untested cases, and questions requiring user decision
 
 #### Final recommendation
 Choose one: READY FOR REVIEW / NOT READY / BLOCKED. Explain why. Confirm explicitly that no PR was merged and no deployment or production-data change occurred.
+
+
+---
+
+## Implementation Report
+
+**Status:** BLOCKED — source reconciliation reviewed; implementation and runtime validation not completed.  
+**Date:** 2026-12-25  
+**Starting P0 commit:** `b4060d2951b074c595c368d8fe1dc43306ae5ea6` (reported as the P0 base commit by GitHub compare results).  
+**Final P0 commit(s):** Report-only commit to be recorded after this update; no application-code commit made.
+
+### Branch and commit verification
+- Repository access: confirmed for `mg1372000/Mangalam-V4F22`.
+- Assigned branch: `p0-sample-management` exists. GitHub compare identifies its current base/head commit as `b4060d2951b074c595c368d8fe1dc43306ae5ea6`.
+- Branches inspected by compare: `developer`, `security-hardening`, `security-fix-h1-m1`, `qa-fix-request-id-scope-retention`, and `ui-design`.
+- Shared ancestry: all comparisons identify `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` as the merge base for P0 and the compared work streams.
+- Developer / security-hardening: both compare as 2 commits ahead and 7 behind P0, with the same changed-file set. The QA branch is 17 commits ahead of the developer and security-hardening branch tips (compare base `025aa0c03c13d74231f1b7dde7b938cf40e8d73f`).
+- Security implementation branch: `security-fix-h1-m1` has known head `009447c581c8a7fe334c29335e02b28b05b76f17`. QA and security-fix are diverged (QA compare: 19 ahead / 10 behind); QA is not a fast-forward or a trusted replacement for the security branch.
+- QA branch versus P0: 19 commits ahead, 7 behind. Its comparison lists 26 changed paths in PR #4.
+- PR #4: open, draft, unmerged; its description explicitly says it targets `p0-sample-management` and is not authorized for merge. Changed filenames were enumerated. No review submissions or inline review threads were returned.
+- `ui-design`: one changed file, `static/css/theme.css` (97 additions, 0 deletions). Reviewed by comparison only; not integrated.
+- Exact current HEAD SHAs for every source branch and PR #4's full metadata were not exposed by the available branch/PR listing response. Do not infer them from commit ancestry.
+
+### Reconciliation
+| Area/file | P0 baseline | Source change | Action taken | Evidence/status |
+|---|---|---|---|---|
+| Sample No. migration and QC | Present | Not changed in PR #4 | Preserved; no edits | Inspected `schema/031_sample_number.sql`, `sections/qc.py`, and `static/js/30_qc_reports_admin.js`. Migration includes purpose/spec_info/extra, deterministic SMP backfill, sequence/default, NOT NULL and unique index; QC output and UI expose Sample No. |
+| JSONB rename protection | Present in P0 branch | Not changed in PR #4 | Preserved; no edits | `sections/masterlists.py` inspected; full collision-path behavioral test not run. |
+| BMR/backend | P0 baseline diverges from source | Developer/QA adds reactor-only workflow, batch correction safeguards, request-ID calls, and BMR changes | Not ported | PR #4 patches inspected for `sections/batches.py` and `sections/bmr.py`; broad shared-file and historical-data interactions need full local review and tests. |
+| Session/security | P0 baseline diverges from source | H1/M1 server enforcement, DB-backed session validity, revocation, login flow and test isolation | Not ported | PR #4 `core.py`, `sections/auth.py`, and `static/js/10_core_session.js` patches inspected. QA history does not contain the security-fix branch history; changes require deliberate reconciliation, not replacement. |
+| Request-ID/idempotency | P0 baseline diverges from source | User + batch + operation scoping and 30-day cleanup appear in QA `core.py`; schema changes also present | Not ported | Patch inspected. Full migration, uniqueness, expiry, retry, and concurrency behavior not runtime-verified. |
+| Frontend | P0 baseline diverges from source | BMR workflow, draft retention, retry and mandatory-password UI changes | Not ported | Selected JS patches inspected; no browser execution. |
+| Tests/docs | Existing baseline | QA adds/updates tests and docs | Not ported | PR #4 includes 26 paths, including `test_fix4.py`, `test_session_revocation.py`, legacy test helpers and UI tests. No tests executed in this environment. |
+
+### Files changed
+- `CLAUDE_P0_INTEGRATION_TASK.md`: appended this evidence-based status report.
+- No application source, schema, JavaScript, tests, or production files were changed.
+
+### Tests
+
+**PASSED**
+- Repository/branch existence and compare metadata retrieval.
+- PR #4 changed-filename enumeration.
+- Static source inspection of the P0 Sample No. migration, QC sample serialization/UI, and selected QA patches.
+
+**BLOCKED / NOT RUN**
+- `python -m unittest -v test_session_revocation`: NOT RUN — no checked-out local repository/runtime or Python dependency environment is available through the connected GitHub interface.
+- Developer/BMR regression suites (`test_b.py`, `test_fix4.py`): NOT RUN — no local runtime or disposable PostgreSQL database.
+- Security/legacy suites (`test_session_revocation.py`, `test_f22.py`, `test_f9.py`, `test_f11.py`, `test_f20.py`, `test_b.py`, `test_c.py`, `test_sm.py`): NOT RUN.
+- Browser/UI suites (`ui_b.py`, `ui_dev123.py`, `ui_fix4.py`): NOT RUN — no browser runtime.
+- Migration/upgrade tests: NOT RUN — no disposable PostgreSQL service.
+- Multi-process session revocation, request-ID race/expiry, and HTTP authorization tests: NOT RUN.
+- No test is claimed as passed unless actually executed; source inspection is not runtime validation.
+
+### Data integrity and regression review
+- P0 Sample No. migration, QC serialization and display fields were verified present by source inspection.
+- Master-list rename protection code remains in the P0 branch; collision and audit behavior was not executed.
+- Historical BMR records, versions, completion percentages, signatures, print output, and audit history were not runtime-tested against a migrated disposable database.
+- Permissions, cross-process session revocation, request-ID scoping/retention, and legacy-batch behavior remain unverified.
+- No production database was accessed.
+
+### Remaining risks / decisions
+1. The source branches are diverged from P0. The QA branch contains a combined-looking change set, but it is 7 commits behind P0 and diverges from `security-fix-h1-m1`; replacing shared files from QA wholesale risks losing P0-specific work.
+2. QA's commit ancestry does not include the 10 commits unique to `security-fix-h1-m1`; equivalent-looking code in QA must be reviewed against the exact security branch changes and tests before acceptance.
+3. The P0 branch has no available local checkout/runtime in this session. The connected GitHub interface can inspect and write repository files but cannot execute the required Python, browser, or PostgreSQL test commands.
+4. A safe integration requires a local Windows/Linux checkout, dependencies, and a disposable PostgreSQL instance; then port each approved patch onto P0, resolve shared-file conflicts, run the specified test matrix, and append actual results.
+5. Exact source branch tip SHAs and a complete PR #4 metadata snapshot should be captured in the local checkout before editing.
+
+### Final recommendation
+**NOT READY — BLOCKED.** Do not merge PR #4 or deploy. Implementation was intentionally not attempted because the required local runtime and disposable database are unavailable and shared-file replacement could overwrite P0 work. No PR was merged, no deployment occurred, and no production data was read or changed.
