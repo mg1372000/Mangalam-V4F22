@@ -6,6 +6,7 @@ SECTION = 'Overtime'
 VERSION = '1.0'
 
 import io
+import json
 import re
 from datetime import datetime, timedelta, timezone
 from flask import Flask, jsonify, request, send_from_directory, g, Response
@@ -29,6 +30,7 @@ NEEDS_FROM = {
     'users': ['_txt', 'assigned_to', 'hist_add', 'hist_get', 'may_review', 'mgr_depts', 'my_profile', 'scope_depts'],
     'static_pages': ['logo_bytes'],
     'auth': ['profile_out'],
+    'hr_org': ['effective_shift'],
 }
 
 OT_REASONS = ["Extra Work", "Reliever Absent", "PH (Public Holiday)", "Other"]
@@ -52,8 +54,22 @@ def ot_meta():
     with db() as conn:
         cur = conn.cursor()
         pr = profile_out(cur, g.user["id"])
+        hr_context = None
+        cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s AND employment_status='Active'",(g.user["id"],))
+        emp=cur.fetchone()
+        if emp:
+            day=now_ist().date()
+            shift=effective_shift(cur,g.user["id"],day)
+            cur.execute("SELECT id,attendance_status,approval_status,work_hours,check_in,check_out FROM hr_attendance WHERE user_id=%s AND attendance_date=%s",(g.user["id"],day))
+            att=cur.fetchone()
+            hr_context={
+                "scheduledShift":None if not shift else {"id":shift["id"],"code":shift["code"],"name":shift["name"],
+                    "start":shift["start_time"].isoformat(),"end":shift["end_time"].isoformat(),"breakMinutes":shift["break_minutes"]},
+                "attendance":None if not att else {"id":att["id"],"status":att["attendance_status"],"approvalStatus":att["approval_status"],
+                    "workHours":float(att["work_hours"]),"checkIn":out_iso(att["check_in"]),"checkOut":out_iso(att["check_out"])}
+            }
         return jsonify({"reasons": OT_REASONS, "shifts": OT_SHIFTS, "profile": pr, "assignedTo": assigned_to(cur, pr["department"]),
-                        "serverNow": out_iso(now_ist())})
+                        "hrContext":hr_context,"serverNow": out_iso(now_ist())})
 
 @app.route("/api/ot", methods=["POST"])
 def ot_submit():
@@ -97,6 +113,21 @@ def ot_submit():
                     "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                     (u["id"], pr["name"], pr["empNo"], u["id"], pr["plant"], pr["department"], pr["designation"], d, reg, ext, hrs, reason, other, details, remarks))
         oid = cur.fetchone()["id"]
+        cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s AND employment_status='Active'",(u["id"],))
+        emp=cur.fetchone()
+        if emp:
+            shift=effective_shift(cur,u["id"],d)
+            cur.execute("SELECT id,attendance_status,approval_status,work_hours,check_in,check_out FROM hr_attendance WHERE user_id=%s AND attendance_date=%s",(u["id"],d))
+            att=cur.fetchone()
+            shift_snapshot={} if not shift else {"id":shift["id"],"code":shift["code"],"name":shift["name"],
+                "start":shift["start_time"].isoformat(),"end":shift["end_time"].isoformat(),"breakMinutes":shift["break_minutes"]}
+            attendance_snapshot={} if not att else {"id":att["id"],"status":att["attendance_status"],
+                "approvalStatus":att["approval_status"],"workHours":float(att["work_hours"]),
+                "checkIn":out_iso(att["check_in"]),"checkOut":out_iso(att["check_out"])}
+            cur.execute("INSERT INTO hr_overtime_context(ot_request_id,user_id,company_id,ot_date,shift_id,attendance_id,shift_snapshot,attendance_snapshot) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb)",
+                        (oid,u["id"],emp["company_id"],d,shift["id"] if shift else None,att["id"] if att else None,
+                         json.dumps(shift_snapshot),json.dumps(attendance_snapshot)))
         hist_add(cur, "overtime", oid, "Submitted")
         audit(cur, "OT SUBMITTED", "#%d %s %s h" % (oid, d.isoformat(), hrs))
         to = assigned_to(cur, pr["department"])
@@ -154,6 +185,9 @@ def ot_detail(oid):
         d = ot_out(r)
         d["history"] = hist_get(cur, "overtime", oid)
         d["assignedTo"] = assigned_to(cur, r["department"])
+        cur.execute("SELECT shift_snapshot,attendance_snapshot,captured_at FROM hr_overtime_context WHERE ot_request_id=%s",(oid,))
+        hc=cur.fetchone()
+        d["hrContext"] = None if not hc else {"scheduledShift":hc["shift_snapshot"],"attendance":hc["attendance_snapshot"],"capturedAt":out_iso(hc["captured_at"])}
     return jsonify(d)
 
 @app.route("/api/ot/<int:oid>/decision", methods=["POST"])
