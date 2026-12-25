@@ -28,12 +28,21 @@ def _balance(cur,uid,leave_type_id,year):
 def _available(b):
     return Decimal(b["allocated"])+Decimal(b["carried_forward"])+Decimal(b["adjustment"])-Decimal(b["used"])-Decimal(b["encashed"])
 
+def _company_access(cur,u,cid):
+    cur.execute("SELECT id FROM hr_companies WHERE id=%s AND active",(cid,))
+    if not cur.fetchone():raise ApiError("Company not found or inactive.")
+    if u["role"] not in ("admin","hr"):
+        cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s AND employment_status='Active'",(u["id"],))
+        emp=cur.fetchone()
+        if not emp or emp["company_id"]!=cid:raise ApiError("Not permitted for this company.",403)
+
 @app.route("/api/hr/leave/types/<int:company_id>",methods=["GET"])
 def hr_leave_types_get(company_id):
-    require()
+    u=require()
     with db() as conn:
-        rows=conn.execute("SELECT id,code,name,paid,half_day_allowed,carry_forward_allowed,carry_forward_limit,encashment_allowed,active "
-                          "FROM hr_leave_types WHERE company_id=%s ORDER BY name",(company_id,)).fetchall()
+        cur=conn.cursor();_company_access(cur,u,company_id)
+        rows=cur.execute("SELECT id,code,name,paid,half_day_allowed,carry_forward_allowed,carry_forward_limit,encashment_allowed,active "
+                         "FROM hr_leave_types WHERE company_id=%s ORDER BY name",(company_id,)).fetchall()
     return jsonify({"types":[{"id":r["id"],"code":r["code"],"name":r["name"],"paid":r["paid"],"halfDayAllowed":r["half_day_allowed"],
         "carryForwardAllowed":r["carry_forward_allowed"],"carryForwardLimit":float(r["carry_forward_limit"]),
         "encashmentAllowed":r["encashment_allowed"],"active":r["active"]} for r in rows]})
@@ -290,12 +299,13 @@ def hr_leave_encash():
 
 @app.route("/api/hr/leave/calendar/<int:company_id>",methods=["GET"])
 def hr_leave_calendar(company_id):
-    require()
+    u=require()
     try:start=_asdate(request.args.get("from") or date.today().isoformat(),"From date");end=_asdate(request.args.get("to") or (start+timedelta(days=90)).isoformat(),"To date")
     except ApiError:raise
     if (end-start).days>366:raise ApiError("Calendar range cannot exceed 366 days.")
     with db() as conn:
-        rows=conn.execute("SELECT r.id,e.full_name,e.employee_no,t.name AS leave_type,r.start_date,r.end_date,r.days,r.status "
+        cur=conn.cursor();_company_access(cur,u,company_id)
+        rows=cur.execute("SELECT r.id,e.full_name,e.employee_no,t.name AS leave_type,r.start_date,r.end_date,r.days,r.status "
                           "FROM hr_leave_requests r JOIN hr_employees e ON e.user_id=r.user_id JOIN hr_leave_types t ON t.id=r.leave_type_id "
                           "WHERE r.company_id=%s AND r.status='Approved' AND r.start_date<=%s AND r.end_date>=%s ORDER BY r.start_date",
                           (company_id,end,start)).fetchall()
