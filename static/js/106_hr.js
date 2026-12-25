@@ -12,7 +12,7 @@ async function renderHRPage(){
   await hrLoadManagerComms();
   return;
  }
- if(ME.role==='employee'){
+ if(!['admin','hr'].includes(ME.role)){
   root.innerHTML='<div class="heading"><div><div class="eyebrow">EMPLOYEE SELF SERVICE</div><h2>My Employee Profile</h2></div></div><div class="panel" id="hrSelfProfile">Loading profile…</div>';
   const d=await api('GET','/api/hr/me'),e=d.employee;
   if(!e){$('hrSelfProfile').innerHTML='<div class="sub">Your employee record is not linked yet. Please contact HR.</div>';return}
