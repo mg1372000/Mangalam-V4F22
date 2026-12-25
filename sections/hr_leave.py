@@ -226,6 +226,8 @@ def hr_leave_queue():
             emp=cur.fetchone()
             if not emp:raise ApiError("Employee record not found.",403)
             q+=" AND r.company_id=%s";params.append(emp["company_id"])
+            if u["role"]!="manager":
+                q+=" AND a.approver_type<>'Manager'"
         q+=" ORDER BY r.submitted_at"
         cur.execute(q,params)
         rows=cur.fetchall()
@@ -251,7 +253,9 @@ def hr_leave_decide(request_id):
         cur.execute("SELECT * FROM hr_leave_request_approvals WHERE request_id=%s AND step_no=%s FOR UPDATE",(request_id,req["current_step"]))
         step=cur.fetchone()
         if not step or step["status"]!="Pending":raise ApiError("Current approval step is not pending.")
-        allowed=(u["role"]=="admin" or (step["approver_user_id"]==u["id"]) or
+        allowed=(u["role"]=="admin" or
+                 (step["approver_type"]=="User" and step["approver_user_id"]==u["id"]) or
+                 (step["approver_type"]=="Manager" and step["approver_user_id"]==u["id"] and u["role"] in ("manager","hr")) or
                  (step["approver_type"]=="Role" and step["approver_role"]==u["role"]))
         if not allowed or u["id"]==req["user_id"]:raise ApiError("You are not the assigned approver for this step.",403)
         st="Approved" if decision=="Approve" else "Rejected"
