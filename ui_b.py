@@ -65,8 +65,29 @@ with sync_playwright() as pw:
     op = mk(ctx); login(op, "operator", "operator123", "operator1239x")
     check_widths(op, "Operator dashboard")
     ok("operator does not see Master Data", not op.locator("#nav button[data-page=settings]").is_visible())
+    nav(op, "samples"); ok("Samples page is visible", op.locator("#samples").is_visible()); check_widths(op, "Samples")
+    nav(ad, "qc"); ok("QC Samples page is visible", ad.locator("#qc").is_visible()); check_widths(ad, "QC Samples")
+    nav(ad, "batch")
+    for area in ("Column", "Flaker"):
+        tab = ad.locator('#procTabs button[data-a="1"][data-p="%s"]' % area)
+        ok("%s area tab is available" % area, tab.count() == 1)
+        if tab.count():
+            tab.click()
+            ad.wait_for_function("""(area) => {
+                const eyebrow = document.querySelector("#areaEyebrow");
+                const body = document.querySelector("#areaBody");
+                return eyebrow && eyebrow.textContent.trim() === area.toUpperCase() &&
+                    body && !body.textContent.includes("Loading…");
+            }""", arg=area)
+            ok("%s area page is visible" % area, ad.locator("#areaPage").is_visible())
+            check_widths(ad, area)
+            if area == "Flaker":
+                nav(ad, "qc")
+                ok("Flaker QC page is visible", ad.locator("#areaPage").is_visible() and "Flaker QC samples" in ad.inner_text("#areaTitle"))
+                check_widths(ad, "Flaker QC")
     nav(ad, "settings"); ad.click("#mdHome button:has-text('BMR Documents')"); ad.wait_for_timeout(1500)
     ok("page title and editor shown", ad.inner_text("#pageTitle") == "BMR Master" and "Admin: edit BMR" in ad.inner_text("#bmrmaster"))
+    check_widths(ad, "BMR master editor")
     ad.select_option("#bmrmaster select >> nth=0", "Isomerisation"); ad.wait_for_timeout(500)
     ok("Isomerisation master: header, equipment, BOM, matrix visible", ad.input_value("[data-p='header.bmrNo']") == "BMR/CAM/20" and ad.input_value("[data-p='header.revision']") == "01"
        and "SF-301F" in ad.locator(".aeeq .aev").nth(2).input_value() and ad.input_value("[data-p='bom.0.name']") == "Distilled Alpha Pinene" and "Catalyst Loading Matrix" in ad.input_value("[data-p='tables.0.name']"))
@@ -93,6 +114,7 @@ with sync_playwright() as pw:
     ok("batch page shows BMR badge with revision", "BMR BMR/CAM/20-02" in ad.inner_text("#bmrBadge"), ad.inner_text("#bmrBadge"))
     ad.evaluate("e2Open(%s,1)" % json.dumps(no)); ad.wait_for_timeout(1400)
     ok("e-BMR page shows header with BMR no/revision and six tabs", "BMR/CAM/20-02" in ad.inner_text("#ebView") and ad.locator("#ebView .ebtabs button").count() >= 1, ad.inner_text("#ebView")[:200])
+    check_widths(ad, "e-BMR")
     ok("no tank / filter selection on the e-BMR any more", ad.locator("#ebView input[name^='eq_']").count() == 0)
     refused = ad.evaluate("""async()=>{try{await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'equipment',selected:{'Sparkler Filter':['SF-301F']}});return false}catch(e){return true}}""")
     ok("server refuses a filter on a new-workflow batch", refused)
