@@ -93,6 +93,10 @@ CREATE TABLE IF NOT EXISTS hr_leave_request_approvals (
 );
 CREATE INDEX IF NOT EXISTS ix_hr_leave_approval_queue ON hr_leave_request_approvals(status,approver_role,approver_user_id,request_id);
 
+ALTER TABLE hr_leave_balance_events DROP CONSTRAINT IF EXISTS hr_leave_balance_events_event_type_check;
+ALTER TABLE hr_leave_balance_events ADD CONSTRAINT hr_leave_balance_events_event_type_check
+  CHECK (event_type IN ('Allocation','Carry Forward','Adjustment','Encashment','Leave Used','Comp Off'));
+
 CREATE TABLE IF NOT EXISTS hr_leave_balance_events (
   id BIGSERIAL PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES hr_employees(user_id) ON DELETE RESTRICT,
