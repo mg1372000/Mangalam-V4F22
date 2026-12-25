@@ -12,6 +12,7 @@ on:
       - "requirements.txt"
       - "test_session_revocation.py"
       - "test_*.py"
+      - "ui_*.py"
       - "mpin_patch.py"
       - "pdefs.py"
       - "TESTING.md"
