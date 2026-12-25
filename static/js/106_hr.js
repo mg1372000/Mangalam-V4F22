@@ -95,8 +95,10 @@ async function hrAddEmployee(){
 async function hrLoadOrg(){
  const cid=$('hrOrgCompany').value;if(!cid)return;
  try{
-  const [o,h,p,sh]=await Promise.all([api('GET','/api/hr/org/'+cid),api('GET','/api/hr/holidays/'+cid),api('GET','/api/hr/policies/'+cid),api('GET','/api/hr/shifts/'+cid)]);
-  const deps=o.departments||[],des=o.designations||[],shifts=sh.shifts||[];
+  const [o,h,p,sh,chart]=await Promise.all([api('GET','/api/hr/org/'+cid),api('GET','/api/hr/holidays/'+cid),api('GET','/api/hr/policies/'+cid),api('GET','/api/hr/shifts/'+cid),api('GET','/api/hr/org-chart/'+cid)]);
+  const deps=o.departments||[],des=o.designations||[],shifts=sh.shifts||[],orgRows=chart.employees||[];
+  const orgByManager={};orgRows.forEach(e=>{const k=e.reportsTo||'';(orgByManager[k]||(orgByManager[k]=[])).push(e)});
+  const orgTree=(manager,depth=0,seen=[])=>(orgByManager[manager]||[]).map(e=>{if(seen.includes(e.userId))return '';return '<div style="padding-left:'+(depth*18)+'px">• '+esc(e.name)+' — '+esc(e.designation||'')+' <span class="sub">('+esc(e.department||'')+')</span></div>'+orgTree(e.userId,depth+1,seen.concat(e.userId))}).join('');
   const options=(items,ph)=>'<option value="">'+ph+'</option>'+items.map(x=>`<option value="${x.id}">${esc(x.name||x.code)}</option>`).join('');
   $('hrOrgContent').innerHTML=`<div class="formgrid">
    <div class="field"><label>Add department</label><input id="hrDeptName"><button class="btn small" onclick="hrAddDepartment()">Add department</button></div>
@@ -112,6 +114,7 @@ async function hrLoadOrg(){
   </div>
   <div class="sectiontitle">Department hierarchy</div><div class="sub">${deps.map(x=>esc(x.name)+(x.parentId?' (sub-department)':'')).join(' · ')||'No departments yet.'}</div>
   <div class="sectiontitle">Designations</div><div class="sub">${des.map(x=>esc(x.name)).join(' · ')||'No designations yet.'}</div>
+  <div class="sectiontitle">Organisation chart</div><div class="sub">${orgTree('')||'No reporting relationships assigned.'}</div>
   <div class="sectiontitle">Company holidays</div><div class="sub">${(h.holidays||[]).map(x=>esc(x.date)+' — '+esc(x.name)).join(' · ')||'No holidays configured.'}</div>
   <div class="sectiontitle">Policies</div><div class="sub">${(p.policies||[]).map(x=>esc(x.title)+(x.ackRequired?' (acknowledgement required)':'')).join(' · ')||'No active policies.'}</div>
   <div class="sectiontitle">Shift definitions</div><div class="sub">${shifts.map(x=>esc(x.code)+' — '+esc(x.name)+' ('+esc(x.start)+'–'+esc(x.end)+')').join(' · ')||'No shifts configured.'}</div>`;
