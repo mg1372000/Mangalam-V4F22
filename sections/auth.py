@@ -82,7 +82,9 @@ def login():
             audit(cur, "LOGIN FAILED", "Wrong password: " + uid, user=uid, role=u["role"])
             conn.commit()
             raise generic
-        if u["role"] in ("employee", "hr"):
+        cur.execute("SELECT 1 FROM hr_employees WHERE user_id=%s", (uid,))
+        is_hr_employee = bool(cur.fetchone()) or u["role"] in ("employee", "hr")
+        if is_hr_employee:
             cidrs = [x.strip() for x in os.getenv("HR_ALLOWED_CIDRS", "").split(",") if x.strip()]
             if not cidrs:
                 raise ApiError("Employee login is disabled until HR_ALLOWED_CIDRS is configured for the company network.", 503)
