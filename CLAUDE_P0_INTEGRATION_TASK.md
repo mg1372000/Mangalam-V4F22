@@ -525,3 +525,133 @@ Known maintained/recent suites referenced by the task and PR changes include `te
 - No production database was accessed. No deployment occurred. No PR was merged. `main` was not modified. Work and commits were confined to `p0-sample-management`.
 
 **Final recommendation: NOT READY.** The source-level defects above were corrected and a focused regression test was added, but no application test, migration test, browser test, or full regression suite could be executed. Do not release or deploy until the blocked test matrix is run against a local checkout and disposable PostgreSQL database, the remaining browser helpers are corrected, and all failures are resolved with exact evidence.
+
+
+---
+
+## Follow-up M1 helper and environment verification — 2026-12-25
+
+**Status:** PARTIAL IMPLEMENTATION; runtime validation BLOCKED.  
+**Starting P0 HEAD:** `e6debaede04f80e89eafe657894a03af19307807` (previous audit's final HEAD).  
+**Code-fix commits on P0:**
+- `c1e72bb2262ffddd2d8dd2b69eb6d602fd8f033c` — `ui_b.py`: after mandatory password change, wait for the explicit reauthentication message, sign in with the replacement password, and wait for a session with `mustChange == false`.
+- `c0e8d7cdf9260f6885b54dd50ee9d240d240d9e6` — `ui_dev123.py`: same M1 reauthentication flow plus an explicit assertion that the new session is not in mandatory-change state.
+- `24c2578e07557a65c04bc5eab5648b85a0e6d268` — `ui_fix4.py`: same M1 reauthentication flow plus an explicit assertion that the new session is not in mandatory-change state.
+
+The three files were fetched again after writes. Their current blob SHAs are respectively:
+- `ui_b.py`: `f530753159cda40f32c98e54b048695fa602bebd`
+- `ui_dev123.py`: `1250f8be6552104dc962af6252f0228c92b7a0a9`
+- `ui_fix4.py`: `29a59b21d9bcb632f2566cfdfffd653965e6fd6d`
+
+The browser helpers now reflect the client behavior in `static/js/10_core_session.js`: a successful password change clears the old token and calls `showLogin(...)`; the browser tests now complete a new login instead of continuing on the revoked token. These are source-level changes only; none of the browser tests has executed.
+
+### Refreshed branch comparison (against P0 HEAD `24c2578e07557a65c04bc5eab5648b85a0e6d268`)
+
+The branch search returned exactly these nine repository branches. Each compare was run as `compare_commits(base=<branch>, head=p0-sample-management)`; all returned `behind_by=0`, meaning no source branch has commits missing from P0.
+
+| Branch | Branch tip SHA (compare base) | P0 ahead by | P0 behind by |
+|---|---|---:|---:|
+| `main` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 50 | 0 |
+| `data-fixes` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 50 | 0 |
+| `developer` | `025aa0c03c13d74231f1b7dde7b938cf40e8d73f` | 48 | 0 |
+| `security-hardening` | `025aa0c03c13d74231f1b7dde7b938cf40e8d73f` | 48 | 0 |
+| `security-fix-h1-m1` | `009447c581c8a7fe334c29335e02b28b05b76f17` | 40 | 0 |
+| `auditor` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 50 | 0 |
+| `qa-fix-request-id-scope-retention` | `f9059aa175f130ae78d2d9f1001c911890744f55` | 31 | 0 |
+| `ui-design` | `ecc16fafbc90085dc3a47d522c776ab5ae162625` | 49 | 0 |
+| `p0-sample-management` | `24c2578e07557a65c04bc5eab5648b85a0e6d268` | — | — |
+
+P0 was separately compared against `24c2578e07557a65c04bc5eab5648b85a0e6d268`; GitHub returned `identical`, ahead 0 / behind 0. The comparisons show that all eight non-P0 branch tips are ancestors of P0. This is branch-tip ancestry evidence; it is not a local working-tree diff or a substitute for runtime validation.
+
+PR state was refreshed:
+- PR #3: closed and merged into P0; merge SHA `73083231e5f32dabefe25c24228c585f3c3b41f2`.
+- PR #4: closed and merged into P0; merge SHA `5ce96b894efbd5c492ffdca4b1ec54fa9f1d295d`.
+- PR #5: closed and merged into P0; merge SHA `214b543eb2dd6a892ffb136bbd3cdea2e3af504c`.
+- `main` remains at `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062`; all new commits in this follow-up were written to `p0-sample-management` only.
+
+### Test inventory recovered from `TESTING.md`
+
+The 277-line `TESTING.md` was fetched at blob `51544b108bfb0ce52dae5624737c64bd4704b7ef`. The test-related Python filenames referenced by that document include:
+
+- API / integration: `test_b.py`, `test_c.py`, `test_c2.py`, `test_cf.py`, `test_clog.py`, `test_d1.py`, `test_d2.py`, `test_f2.py`, `test_f9.py`, `test_f11.py`, `test_f20.py`, `test_f22.py`, `test_p2.py`, `test_p3.py`, `test_s3.py`, `test_new.py`, `test_new3.py`.
+- Security / compatibility additions also present on P0: `test_fix4.py`, `test_session_revocation.py`, `test_sm.py`.
+- Browser: `ui_b.py`, `ui_c.py`, `ui_c2.py`, `ui_c3.py`, `ui_cf.py`, `ui_clog.py`, `ui_d1.py`, `ui_d2.py`, `ui_dev123.py`, `ui_f1.py`, `ui_f20.py`, `ui_f22.py`, `ui_p2.py`, `ui_p3.py`, `ui_s2.py`, `ui_s3.py`, `ui_fix4.py`.
+- Upgrade / migration: `upgrade_cf.py`, `upgrade_p2.py`, `upgrade_p3.py`; the F22 Dehydrogenation upgrade is also referenced in the document.
+- Supporting test tooling referenced by the document: `runsrv.sh`, `loadtest.py`, `mpin_patch.py`.
+
+The document explicitly identifies `ui_cf.py`, `ui_p2.py`, `ui_s2.py), and older `test_new.py` / `test_new3.py) as legacy or obsolete in their historical contexts. `ui_s3.py` is described as a walkthrough that prints information rather than a counted assertion suite. Historical test totals in `TESTING.md` are developer-reported historical results, not results from this follow-up.
+
+**Inventory limitation:** the GitHub connector exposed file fetch and branch comparison, but not a complete P0 repository tree or local checkout. Therefore this is the complete test inventory named by `TESTING.md) plus the security helpers independently fetched; I cannot certify that no additional test-named file exists outside that documented inventory.
+
+### Environment setup diagnosis and exact command results
+
+Repository checkout attempt:
+```sh
+git clone --depth 1 --branch p0-sample-management https://github.com/mg1372000/Mangalam-V4F22.git /tmp/Mangalam-V4F22
+```
+Result: FAILED — `Could not resolve host: github.com`. No checkout was created.
+
+Environment:
+- `python --version` → `Python 3.13.5`.
+- `node --version` → `v22.16.0` (from prior environment inspection).
+- `command -v chromium` → `/usr/bin/chromium`.
+- `command -v google-chrome` → no result; exit 1.
+- Playwright is installed: `python -m pip show playwright` → version `1.57.0`.
+- `python -m pip show Flask psycopg waitress playwright` → Flask, psycopg and waitress not installed; Playwright 1.57.0 installed.
+- `psql --version`, `postgres --version), and `docker --version` → command not found (exit 127 for each).
+- The repository's `runsrv.sh` expects PostgreSQL 16 client binaries under `/usr/lib/postgresql/16/bin/psql`, a test role `pgtest`, port `5433), and disposable database `cfui`; none of the PostgreSQL executables are available here.
+- A fetch attempt for root `requirements.txt` did not return file content; no canonical dependency manifest was verified. `ui_b.py` still hardcodes `/usr/bin/google-chrome`, while this environment exposes only `/usr/bin/chromium`; this browser-launch compatibility issue remains open. `ui_dev123.py` supports the `CHROME` environment variable.
+
+Dependency setup attempt:
+```sh
+python -m pip install Flask 'psycopg[binary]' waitress
+```
+Result: FAILED — pip could not resolve the package index host (temporary DNS failure); Flask could not be installed. No database service or application server was started.
+
+### Commands attempted and execution outcomes
+
+| Exact command | Outcome | Classification |
+|---|---|---|
+| `git clone --depth 1 --branch p0-sample-management https://github.com/mg1372000/Mangalam-V4F22.git /tmp/Mangalam-V4F22` | DNS resolution failed; no checkout | BLOCKED |
+| `python -m pip install Flask 'psycopg[binary]' waitress` | DNS resolution failed; packages unavailable | BLOCKED |
+| `python -m unittest -v test_session_revocation` | `ModuleNotFoundError: No module named 'test_session_revocation'` | BLOCKED — repository absent |
+| `python ui_b.py` | file not found in current working directory | BLOCKED — repository absent |
+| `python ui_dev123.py` | file not found in current working directory | BLOCKED — repository absent |
+| `python ui_fix4.py` | file not found in current working directory | BLOCKED — repository absent |
+| `python -m compileall -q .` | scanned the container root, not the repository; failed on unrelated system-package syntax/encoding errors and inaccessible proc paths | INVALID AS PROJECT CHECK; no P0 files compiled |
+| `node --check static/js/10_core_session.js` | file not found because no checkout exists | BLOCKED |
+| `psql --version` / `postgres --version` / `docker --version` | commands unavailable | BLOCKED |
+
+**Project tests passed in this follow-up: 0. Project test assertions reached: 0.** The unittest import error is not a failing project assertion; the test module was not found. No migration, integration, or browser test has been run.
+
+### Required test matrix — status
+
+- Unit/API suites: NOT RUN — no checkout and no Flask/psycopg dependencies.
+- Session revocation unit tests: NOT RUN — module not present in the runtime.
+- Fresh PostgreSQL migration: NOT RUN — no PostgreSQL server/client.
+- Legacy-database upgrade, migration re-run/idempotency, rollback, Sample No. backfill/sequence/uniqueness/concurrency: NOT RUN.
+- JSONB rename collision and audit behavior: NOT RUN.
+- Sample dispatch route/permissions across Reactor, Column, Flaker, Dashboard and BMR: NOT RUN.
+- BMR version/correction/signature/print/history and legacy workflow regression: NOT RUN.
+- Request-ID scope, retry, expiry, and concurrency: NOT RUN.
+- Cross-process session and password-change HTTP tests: NOT RUN.
+- Browser suites `ui_b.py`, `ui_dev123.py`, `ui_fix4.py): NOT RUN.
+- Browser responsive validation at 375, 768, 1024, and 1400 px: NOT RUN — no local application server/database and `ui_b.py)'s browser executable path is incompatible with the available Chromium binary.
+- JS/CSS lint and application-level syntax checks: NOT RUN — repository files unavailable locally.
+- Load/performance tests: NOT RUN.
+
+### Data safety and remaining defects / blockers
+
+- No production database was accessed or modified. No PostgreSQL database was created, because no server executable was available.
+- No PR was merged and no deployment occurred.
+- M1 helper source changes are committed, but they are unexecuted and require browser validation.
+- The `ui_b.py` Chrome executable path remains a test-environment defect; it should be changed to respect `CHROME` or discover Chromium before that test can run in this container.
+- There is no verified dependency lock/requirements manifest from the files available through this connector.
+- A complete local tree, network/DNS access to GitHub and package indexes, Flask/psycopg/waitress, PostgreSQL 16, and a disposable test database are required to proceed.
+- Responsive tests must exercise the actual app at each requested width; opening a blank Chromium page would not count as browser validation.
+
+### Final recommendation
+
+**NOT READY.** The M1 browser test helpers were corrected and committed, and all non-P0 branch tips were confirmed as ancestors of P0. However, no application test was executed, no disposable PostgreSQL database could be provisioned, and no browser viewport was tested. The result is not sufficient for release review. Do not deploy or merge. Preserve P0 as the working integration branch and resume runtime validation only after the repository and disposable test infrastructure are available.
+
+**P0 code-fix HEAD at the time of this report:** `24c2578e07557a65c04bc5eab5648b85a0e6d268`. This Markdown report is a separate report-only commit; refresh branch comparisons once more after that commit to capture its final P0 SHA.
