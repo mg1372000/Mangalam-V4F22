@@ -2,6 +2,7 @@
 
 **Repository:** `mg1372000/Mangalam-V4F22`  
 **Branch:** `p0-sample-management`  
+**Current branch HEAD:** `31a32091e2e9d6dfeeb276550bc6511e994090eb` (documentation-only update)
 **Latest fully tested code SHA:** `c218a906e113aeee299d9200adb8955a9356d47b`  
 **Latest automatic CI:** [P0 Cloud Verification #51805037432](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/51805037432)  
 **CI result:** ALL THREE JOBS PASS  
@@ -42,6 +43,21 @@ The browser suites verify responsive layouts at 375/768/1024/1400 px for Operato
 - Sample number and A.R. links open a detail card with sender/receiver, status, QC result, workflow timestamps and existing sample history. No new schema or open-event audit field was added.
 - Approved Stage F6 system masters intentionally have no BOM signature slots; stale BOM-signing targets are rejected. Admin-configured BOM-signature capability remains separate.
 - CI failure detection was corrected so successful test labels such as `B1 failed save` are not mistaken for failed assertions.
+
+## Remaining P1 / P2 register
+
+- [ ] Implement and test sample cooldown and valid QC-result reuse rules; first reconcile exact matching key, HH:MM scope, tank association, override permission/reason and audit behavior.
+- [ ] Verify all sample lifecycle transitions and status timestamps across reactor, Column, Flaker and BMR-originated samples, including pending, received, result, approved and rejected states.
+- [ ] Review BMR/BOM material-consumption linkage, standard-vs-actual quantities, duplicate entry prevention and historical reconciliation.
+- [ ] Review Admin process configuration: backdating limits, date/time modes, step dependencies, QC tests/specifications/ranges, rich-text instructions, mandatory/duplicate/move-step controls and yield calculations.
+- [ ] Review master-data rename/collision handling and historical references before any consolidation or cleanup.
+- [ ] Complete security/deployment configuration review: default credentials, MPIN/password protections, throttling/lockout, HTTPS/security headers, DB least privilege, dynamic SQL identifiers and production settings.
+- [ ] Complete migration/upgrade compatibility and final historical-data/audit/permission review; record evidence and known limitations.
+- [ ] Reconcile outstanding shared-file and open-PR changes independently before any merge.
+- [ ] Keep this checklist and `CLAUDE.md` synchronized; move items to Completed only after source evidence and tests confirm them.
+
+## URL convention
+Use a literal forward slash `/` as the path separator in ordinary URLs. Example: `https://github.com/owner/repo/blob/branch/folder/file`. Do not use backslashes or encode path separators as `%2F` when constructing normal repository/page URLs.
 
 ## Working constraints
 
