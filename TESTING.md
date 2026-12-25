@@ -271,3 +271,38 @@ Correction: pencil icon instead of Correct button; correction cards collapsed be
 - Source batches table (QC IBO/Camphor/Xylene, operator sign per row, total 8000–12000 kg); readings with operator sign and total reaction time; IBO rounds + highlighted Table 2 under steps 7 and 11; xylene block under step 13; yield worksheet (A, B, yield, NLT 75 %).
 - Only the operator signs source/catalyst/reading rows. Tests: test_f22.py (21), ui_f22.py (14); test_b, test_f2, test_s3 expectations updated.
 - Note: the double-click guard ignores a second click on the same button within 700 ms (tests wait 1 s).
+
+
+# HR branch implementation status (hr-analysis)
+
+The HR modules and schemas have been added on `hr-analysis`. **No HR runtime, PostgreSQL migration, API, or browser test has been executed yet.** Do not treat this section as a passing test report.
+
+## Required isolated test environment
+
+- Use a disposable PostgreSQL 16 database, never the plant/production database.
+- Install the packages in `requirements.txt` (including `openpyxl`).
+- Set `DB_NAME` to a dedicated HR test database and configure the usual DB connection variables.
+- For Flask test-client employee login only, set `HR_ALLOWED_CIDRS=127.0.0.1/32,::1/128`. This is test-only; use the actual approved company LAN CIDRs for deployment.
+- Run the schema initialisation twice and verify that all HR migrations are idempotent.
+
+## Required HR API and database checks
+
+1. Company creation limit (maximum five), separate employee number sequences per company, and one current company per employee.
+2. Create a new employee login and link an existing production login without changing its application role or designation.
+3. Verify designation changes never grant permissions; role changes never alter designation.
+4. Verify former-employee status disables the login and revokes sessions; rejoining reactivates it and forces a password change while retaining employment history.
+5. Verify employee and HR roles cannot access production APIs except the existing overtime endpoints; verify employee self-service is restricted to its own data.
+6. Verify department/sub-department, designation and reporting-manager company boundaries; reject reporting cycles.
+7. Verify shift assignment, overnight shifts, rotations, weekly offs and company holidays.
+8. Verify manual attendance and Excel import are HR/Admin-only; imported rows remain Pending; malformed/duplicate rows are reported; common attendance-machine headers and explicit column maps work.
+9. Verify HR/Admin correction resets attendance to Pending and requires a fresh review; managers cannot enter, correct or approve attendance.
+10. Verify leave types and allocations are company-specific; configurable Manager/Role/User approval steps are enforced in order; balances are checked again at final approval.
+11. Verify half-day, Comp Off, carry-forward, encashment, leave calendar and reports.
+12. Verify company-specific and cross-company announcements, department/plant targeting, announcement/policy acknowledgement, in-app notifications and birthday/work-anniversary reminders.
+13. Verify overtime requests retain the previous calculation, request, approval/rejection and audit behaviour; HR shift/attendance context is advisory and stored separately.
+
+## Required browser checks
+
+Run the HR, employee self-service, manager dashboard and existing overtime screens in Chrome at **375, 768, 1024 and 1400 px**. Check for JavaScript errors, horizontal overflow, role-specific navigation, employee-only data, attendance upload/review, leave application/approval and cross-company announcements.
+
+Record exact commands, database name, commit SHA, pass/fail counts and any skipped checks here only after actually running them.
