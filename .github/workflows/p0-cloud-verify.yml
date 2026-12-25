@@ -93,7 +93,7 @@ jobs:
           sudo sed -i "s/^#\\?unix_socket_directories = .*/unix_socket_directories = '\\/tmp'/" /etc/postgresql/16/main/postgresql.conf
           echo "local all all trust" | sudo tee /etc/postgresql/16/main/pg_hba.conf
           sudo pg_ctlcluster 16 main restart
-          sudo -u postgres psql -p 5433 -c "CREATE ROLE pgtest WITH LOGIN SUPERUSER;"
+          sudo -u postgres psql -h /tmp -p 5433 -c "CREATE ROLE pgtest WITH LOGIN SUPERUSER;"
           pg_isready -h /tmp -p 5433 -U pgtest
 
       - name: Run isolated PostgreSQL API suites
@@ -135,7 +135,7 @@ jobs:
         if: failure()
         run: |
           sudo journalctl -u postgresql --no-pager -n 200
-          sudo -u postgres psql -p 5433 -c "\\l" || true
+          sudo -u postgres psql -h /tmp -p 5433 -c "\\l" || true
 
   browser-regression:
     name: Chromium browser regression suites
