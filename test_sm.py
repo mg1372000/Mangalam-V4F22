@@ -74,3 +74,4 @@ ok("older BMR master version remains unchanged in database", old_after["version"
 ok("BMR versions API exposes both historical and current versions", {old_master["id"], new_master["id"]}.issubset({v["id"] for v in history}), [v.get("id") for v in history])
 ok("existing batch remains pinned to its original master after an edit", pinned_after == pinned_before == old_master["id"], pinned_after)
 print("TOTAL", N[0], "FAIL", F[0])
+sys.exit(1 if F[0] else 0)
