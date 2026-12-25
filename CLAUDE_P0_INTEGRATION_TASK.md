@@ -210,3 +210,11 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - Runtime execution of JSONB transaction rollback, BMR version pinning, and parallel request-ID tests against isolated PostgreSQL.
 - End-to-end browser execution and all remaining API/security suites.
 
+
+
+## Follow-up code checkpoint — 2026-12-25
+
+- Added Flaker active-grade dispatch and stored batch-link assertions to `test_fix4.py`.
+- Added BMR BOM role assertions to `test_c.py` for Operator and Supervisor slots.
+- Latest P0 HEAD: `ec513cfa6d0f147d301c5016ee1672014f0aee2e`.
+- Tests are source additions only and have not been executed. Cloud execution remains skipped. Column success against a running Column batch and responsive checks outside the dashboard remain pending.
