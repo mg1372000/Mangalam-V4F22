@@ -31,6 +31,7 @@ def proc(p, name):
 
 
 def new_form(p):
+    p.wait_for_function("() => [...document.querySelectorAll('.modalbg')].every(m => !m.getClientRects().length)", timeout=15000)
     p.click("#ebList button:has-text('New Batch')"); wait(p, 1000)
 
 
@@ -63,8 +64,9 @@ with sync_playwright() as pw:
     ok("M1: password change revokes old session and re-login establishes a non-mandatory session", p.evaluate("ME.mustChange") is False)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
         p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "4827"); p.fill("#mpNew2", "4827"); p.click("#modalBody button.btn")
-        p.wait_for_function("() => ['#modal','#askModal'].every(sel => { const m=document.querySelector(sel); return !m || getComputedStyle(m).display === 'none' || m.classList.contains('hidden'); })", timeout=10000)
-        wait(p, 300)
+        p.wait_for_function("() => !document.querySelector('#mpOld') || !document.querySelector('#mpOld').getClientRects().length", timeout=10000)
+        p.wait_for_function("() => [...document.querySelectorAll('.modalbg')].every(m => !m.getClientRects().length)", timeout=15000)
+        wait(p, 800)
 
     print("--- Task 1: create / edit / view / resume")
     batches = {}
