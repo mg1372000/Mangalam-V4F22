@@ -90,3 +90,13 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - No production database was accessed or modified; no deployment occurred.
 
 **Final recommendation: NOT READY.** Branch consolidation and source-level corrections are recorded, but no project runtime test has passed in this environment.
+
+## Cloud test environment setup — 2026-12-25
+
+- Cloud runner selected: GitHub-hosted Actions runner `ubuntu-24.04`; no separate VM or production connection is required.
+- Repository checked: public, not archived or disabled; default branch is `main`; P0 is `p0-sample-management`.
+- Dependency manifest verified: `requirements.txt` includes Flask, psycopg[binary], python-dotenv, waitress, openpyxl, reportlab and Pillow.
+- Initial workflow added on P0: `.github/workflows/p0-cloud-verify.yml` (commit `ed6d6e8a22ee0369dd4fd2be18955d1c44d676db`). It installs requirements, compiles `app.py`, `core.py`, `sections/`, and runs database-independent `test_session_revocation`.
+- Trigger verification: no Actions run was returned for the workflow commit. The workflow file exists on P0, but P0 is not the default branch. GitHub's manual `workflow_dispatch` requires the workflow file on the default branch; do not merge this workflow to `main` without separate approval. A normal authenticated Git push to P0 should trigger the configured push event; API-created commits may not trigger Actions.
+- Initial cloud workflow is deliberately limited to DB-independent checks. PostgreSQL/API/migration and browser jobs must be added only after the test harness is adapted to a disposable CI database and the actual browser commands are confirmed. Existing integration scripts hardcode the local socket `/tmp`, port `5433`, and role `pgtest`; a hosted PostgreSQL service container will not satisfy those settings without adaptation.
+- No cloud test result is claimed yet. The workflow is committed but has not executed. No production secrets, database, or deployment target are configured.
