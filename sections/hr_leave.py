@@ -132,6 +132,10 @@ def hr_leave_allocate():
 def _leave_days(cur,uid,cid,start,end,half):
     if half:
         if start!=end:raise ApiError("Half-day leave must be for a single date.")
+        cur.execute("SELECT weekday FROM hr_employee_weekly_offs WHERE user_id=%s",(uid,))
+        if start.weekday() in {r["weekday"] for r in cur.fetchall()}:raise ApiError("Half-day leave cannot be requested on a weekly off.")
+        cur.execute("SELECT 1 FROM hr_company_holidays WHERE company_id=%s AND holiday_date=%s",(cid,start))
+        if cur.fetchone():raise ApiError("Half-day leave cannot be requested on a company holiday.")
         return Decimal("0.5")
     cur.execute("SELECT weekday FROM hr_employee_weekly_offs WHERE user_id=%s",(uid,))
     offs={r["weekday"] for r in cur.fetchall()}
@@ -236,6 +240,9 @@ def hr_leave_decide(request_id):
             if cur.fetchone()["n"]==0:
                 cur.execute("UPDATE hr_leave_requests SET status='Approved',decided_at=now() WHERE id=%s",(request_id,))
                 year=req["start_date"].year
+                balance=_balance(cur,req["user_id"],req["leave_type_id"],year)
+                if not balance or _available(balance)<Decimal(req["days"]):
+                    raise ApiError("Leave balance is no longer sufficient. HR must adjust the balance before final approval.")
                 cur.execute("UPDATE hr_leave_balances SET used=used+%s,updated_by=%s,updated_at=now() WHERE user_id=%s AND leave_type_id=%s AND leave_year=%s",
                             (req["days"],u["id"],req["user_id"],req["leave_type_id"],year))
                 cur.execute("INSERT INTO hr_leave_balance_events(user_id,leave_type_id,leave_year,event_type,amount,remarks,recorded_by) "
