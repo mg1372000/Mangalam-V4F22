@@ -132,4 +132,7 @@ tr.oos td{background:#fff3f3}td.red,.red{color:#b42323;font-weight:700}input.red
 @media(max-width:600px){
  #bmrmaster .panel{min-width:0;max-width:100%;box-sizing:border-box}
  #bmrmaster input:not([type=checkbox]),#bmrmaster select,#bmrmaster textarea{min-width:0;max-width:100%;box-sizing:border-box}
+ #bmrmaster .aelim{display:flex;flex-wrap:wrap;min-width:0;max-width:100%}
+ #bmrmaster .aelim label{min-width:0;max-width:100%;flex:1 1 100%}
+ #bmrmaster .aelim select{min-width:0;width:100%;max-width:100%;white-space:normal}
 }
