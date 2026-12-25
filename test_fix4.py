@@ -32,7 +32,7 @@ def q(sql, *a):
     with A.db() as conn:
         cur = conn.cursor(); cur.execute(sql, a)
         return cur.fetchall() if cur.description else None
-ad, op = cl("admin", "admin123"), cl("operator", "operator123")
+ad, op, qc = cl("admin", "admin123"), cl("operator", "operator123"), cl("qc", "qc123")
 OPW = "operator1239x"
 now = A.now_ist(); T0 = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
 body = lambda r: {"reactor": r, "operator": "operator", "shift": "A", "startAt": T0, "checklistDone": True,
@@ -69,6 +69,23 @@ renamed_row = q("SELECT components FROM samples WHERE id=%s", j["id"])[0]["compo
 ok("JSONB rename succeeds when there is no key collision", s == 200 and rj.get("ok") is True, (s, rj))
 ok("successful rename preserves the old result under the new key", renamed_row.get(rename_new) == 12 and rename_old not in renamed_row, renamed_row)
 ok("successful rename updates the master-list name", bool(q("SELECT 1 FROM master_items WHERE kind='qc' AND name=%s", rename_new)) and not q("SELECT 1 FROM master_items WHERE kind='qc' AND name=%s", rename_old))
+
+# Column/Flaker sample dispatch is production-only and must reject invalid equipment/linkage.
+before_area_samples = q("SELECT count(*) AS n FROM samples WHERE area IN ('Column','Flaker')")[0]["n"]
+s, rj = P(qc, "/api/area/samples", {"area": "Flaker", "equip": "P0 missing grade", "sentAt": T0})
+ok("QC role cannot dispatch an area sample", s == 403, (s, rj))
+s, rj = P(op, "/api/area/samples", {"area": "Unknown", "equip": "x", "sentAt": T0})
+ok("unknown area is rejected", s == 400, (s, rj))
+s, rj = P(op, "/api/area/samples", {"area": "Flaker", "equip": "P0 missing grade", "sentAt": T0})
+ok("Flaker dispatch rejects an unconfigured grade", s == 400, (s, rj))
+column_data = G(op, "/api/area/data?area=Column")[1]
+idle_column = next((c for c in column_data.get("columns", []) if c.get("active") and not c.get("active_batch")), None)
+if idle_column:
+    s, rj = P(op, "/api/area/samples", {"area": "Column", "equip": idle_column["name"], "sentAt": T0})
+    ok("Column dispatch requires an active batch on the selected column", s == 400 and "Start a batch" in rj.get("error", ""), (s, rj))
+else:
+    ok("Column active-batch rejection fixture available", False, "No active idle Column fixture returned by /api/area/data")
+ok("rejected area dispatches do not create sample rows", q("SELECT count(*) AS n FROM samples WHERE area IN ('Column','Flaker')")[0]["n"] == before_area_samples)
 q("UPDATE batches SET workflow=NULL WHERE batch_no=%s", lg)   # exactly what a pre-existing batch looks like after the upgrade
 UN, UL = "/api/bmr/batch/" + nb, "/api/bmr/batch/" + lg
 md = G(op, UN)[1]["master"]["data"]
