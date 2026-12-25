@@ -3,6 +3,7 @@ Object.keys(PAGES).forEach(r=>{if(!PAGES[r].includes('samples')){const i=PAGES[r
 let SMF={proc:'',status:'',q:''};
 const SM_AREA_CACHE={};
 const smProcOf=s=>s.area||procOf(s.no);
+const smAreaAllowed=area=>!(ME&&ME.role==='operator'&&Array.isArray(ME.procs)&&ME.procs.length&&!ME.procs.includes(area));
 async function smAreaData(area,force=false){
  if(!force&&SM_AREA_CACHE[area])return SM_AREA_CACHE[area];
  try{SM_AREA_CACHE[area]=await api('GET','/api/area/data?area='+encodeURIComponent(area))}
@@ -26,7 +27,7 @@ async function renderSampleSendForm(force=false){
  const d=await smAreaData(area,force),items=smAreaOptions(area,d);
  if(source.value!==area)return;
  $('smAreaEquip').innerHTML='<option value="">Select '+(area==='Column'?'Column':'Flaker grade')+'</option>'+items.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+(x.detail?' · '+esc(x.detail):'')+'</option>').join('');
- btn.disabled=!items.length;
+ btn.disabled=!items.length||!$('smAreaEquip').value;
  $('smAreaEquip').onchange=()=>{btn.disabled=!$('smAreaEquip').value};
  hint.textContent=d&&d.error?d.error:items.length?'Only active and eligible equipment is listed.':'No eligible '+(area==='Column'?'running Column':'active Flaker grade')+' is available.';
  const opt=source.querySelector('option[value="'+area+'"]');if(opt&&d&&d.error)opt.disabled=true;
@@ -53,6 +54,7 @@ function renderSamples(){const host=$('smList');if(!host)return;
  if(isR(PROD)&&!$('smProc')){const f=document.createElement('div');f.id='smProcField';f.className='field';f.innerHTML='<label>Process</label><select id="smProc"></select>';pp.querySelector('.formgrid').insertBefore(f,pp.querySelector('.formgrid').firstChild);$('smProc').onchange=()=>{PROC=$('smProc').value;fillSelects()}}
  if($('smProc')){$('smProc').innerHTML=DB.procs.map(p=>'<option '+(p===PROC?'selected':'')+'>'+esc(p)+'</option>').join('')}
  if($('smSource')&&!$('smSource').dataset.w){$('smSource').dataset.w='1';$('smSource').onchange=()=>renderSampleSendForm(true);$('smBatch').onchange=()=>renderSampleSendForm()}
+ if($('smSource'))['Column','Flaker'].forEach(a=>{const o=$('smSource').querySelector('option[value="'+a+'"]');if(o)o.disabled=!smAreaAllowed(a)})
  renderSampleSendForm();
  const fl=$('smFilters');if(!fl.dataset.b){fl.dataset.b='1';fl.innerHTML=`<div class="field"><label>Process / area</label><select id="smFP"></select></div><div class="field"><label>Status</label><select id="smFS"><option value="">All</option>${sts.map(x=>`<option>${x}</option>`).join('')}</select></div><div class="field"><label>Search</label><input id="smFQ" placeholder="Batch / A.R. / remark…" autocomplete="off"></div>`;
   $('smFP').onchange=()=>{SMF.proc=$('smFP').value;renderSamples()};$('smFS').onchange=()=>{SMF.status=$('smFS').value;renderSamples()};$('smFQ').oninput=()=>{SMF.q=$('smFQ').value;renderSamples()}}
