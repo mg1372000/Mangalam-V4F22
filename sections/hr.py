@@ -217,12 +217,14 @@ def hr_employee_resign(uid):
     remarks = _clean(b.get("remarks"), "Remarks", 500)
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT company_id,employee_no,designation,department,joining_date,employment_status FROM hr_employees WHERE user_id=%s FOR UPDATE", (uid,))
+        cur.execute("SELECT e.company_id,e.employee_no,e.designation,e.department,e.joining_date,e.employment_status,a.role AS application_role FROM hr_employees e JOIN app_users a ON a.id=e.user_id WHERE e.user_id=%s FOR UPDATE OF e,a", (uid,))
         emp = cur.fetchone()
         if not emp:
             raise ApiError("Employee not found.", 404)
         if emp["employment_status"] != "Active":
             raise ApiError("Employee is already marked Former.")
+        if emp["application_role"]=="admin" and u["role"]!="admin":
+            raise ApiError("Only an Admin can mark an Admin account as Former.",403)
         if end_date < emp["joining_date"]:
             raise ApiError("Resignation date cannot be before the current joining date.")
         cur.execute("UPDATE hr_employees SET employment_status='Former',resignation_date=%s,updated_at=now() WHERE user_id=%s",
@@ -253,13 +255,15 @@ def hr_employee_rejoin(uid):
     department = _clean(b.get("department"), "Department", 100)
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT company_id,employee_no,designation,department,joining_date,resignation_date,employment_status "
-                    "FROM hr_employees WHERE user_id=%s FOR UPDATE", (uid,))
+        cur.execute("SELECT e.company_id,e.employee_no,e.designation,e.department,e.joining_date,e.resignation_date,e.employment_status,a.role AS application_role "
+                    "FROM hr_employees e JOIN app_users a ON a.id=e.user_id WHERE e.user_id=%s FOR UPDATE OF e,a", (uid,))
         emp = cur.fetchone()
         if not emp:
             raise ApiError("Employee not found.", 404)
         if emp["employment_status"] != "Former":
             raise ApiError("Only a Former employee can be rejoined.")
+        if emp["application_role"]=="admin" and u["role"]!="admin":
+            raise ApiError("Only an Admin can reactivate an Admin account.",403)
         if emp["resignation_date"] and start_date <= emp["resignation_date"]:
             raise ApiError("Rejoining date must be after the previous resignation date.")
         cur.execute("SELECT code FROM hr_companies WHERE id=%s AND active", (company_id,))
