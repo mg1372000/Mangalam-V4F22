@@ -243,3 +243,14 @@ A previous `compileall` attempt scanned the container root rather than the repos
 5. Run final API/security regression review, then report release readiness. No merge/deploy without approval.
 
 Current boundary: no cloud workflow, no production database, no merge to main, no deployment. All newly added regression tests remain unexecuted until an isolated local environment is available.
+
+
+## P0 coding checkpoint — regression exit status — 2026-12-25
+
+- Fixed the BMR master suite `test_sm.py` to exit non-zero whenever any assertion fails.
+- Added the same explicit failure exit behavior to `test_b.py`, `test_f22.py`, `test_f9.py`, `test_f11.py`, `test_f20.py` and `test_c.py`.
+- This makes direct local runs and CI fail reliably on assertion failures instead of relying only on parsing printed output.
+- Commits: `700c08f` (test_sm), `28f24a1` (test_b), `ffce92a` (test_f22), `85dd56f` (test_f9), `3e1ed89` (test_f11), `0a1b25d` (test_f20), `0187919` (test_c).
+- These suites were not executed. This is a test-harness reliability fix, not a test pass.
+- Responsive viewport helper expansion was attempted but GitHub blocked the source-file write; `ui_b.py` remains unchanged. Responsive coverage outside the dashboard is still pending.
+- Cloud execution remains skipped. No merge, deployment, or production database access.
