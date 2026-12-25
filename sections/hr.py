@@ -191,7 +191,7 @@ def hr_employee_profile_set(uid):
         raise ApiError("Email address is not valid.")
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("UPDATE hr_employees SET full_name=%s,designation=%s,department=%s,plant=%s,email=%s,phone=%s,updated_at=now() "
+        cur.execute("UPDATE hr_employees SET full_name=%s,designation=%s,department=%s,plant=%s,email=%s,phone=%s,department_id=NULL,designation_id=NULL,updated_at=now() "
                     "WHERE user_id=%s", (name,designation,department,plant,email,phone,uid))
         if not cur.rowcount:
             raise ApiError("Employee not found.", 404)
