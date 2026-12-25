@@ -286,10 +286,19 @@ def user_profile_set(uid):
     with db() as conn:
         cur = conn.cursor()
         prof = clean_profile(cur, b)
+        cur.execute("SELECT employee_no FROM hr_employees WHERE user_id=%s",(uid,))
+        hr_emp=cur.fetchone()
+        if hr_emp:
+            if prof["empNo"] and prof["empNo"]!=hr_emp["employee_no"]:
+                raise ApiError("Employee ID is generated and managed by the HR company sequence; it cannot be edited here.")
+            prof["empNo"]=hr_emp["employee_no"]
         cur.execute("UPDATE app_users SET emp_name=%s, emp_no=%s, designation=%s, plant=%s, department=%s, email=%s WHERE id=%s",
                     (prof["name"], prof["empNo"], prof["designation"], prof["plant"], prof["department"], prof["email"], uid))
         if cur.rowcount == 0:
             raise ApiError("User not found.", 404)
+        if hr_emp:
+            cur.execute("UPDATE hr_employees SET full_name=%s,designation=%s,department=%s,plant=%s,email=%s,department_id=NULL,designation_id=NULL,updated_at=now() WHERE user_id=%s",
+                        (prof["name"],prof["designation"],prof["department"],prof["plant"],prof["email"],uid))
         _USERS.pop(uid, None)
         audit(cur, "USER PROFILE", "%s: %s / %s / %s / %s" % (uid, prof["name"], prof["empNo"], prof["department"], prof["designation"]))
     return jsonify({"ok": True})
