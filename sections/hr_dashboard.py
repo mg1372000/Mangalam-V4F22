@@ -4,8 +4,6 @@
 from datetime import date
 from flask import jsonify
 from core import app, ApiError, db, now_ist, require
-from hr_org import effective_shift
-
 NEEDS_FROM = {"hr_org":["effective_shift"]}
 
 @app.route("/api/hr/manager/dashboard",methods=["GET"])
