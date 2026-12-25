@@ -81,6 +81,13 @@ class SessionUidTests(unittest.TestCase):
         with patch.object(core, "db", return_value=self._db({"uid": "operator", "seen": now})):
             self.assertEqual(core._session_uid("token-1", 15), "operator")
 
+    def test_newer_database_activity_from_another_worker_refreshes_cached_idle_time(self):
+        now = time.time()
+        core._SESS["token-1"] = ["operator", now - 16 * 60, now]
+        with patch.object(core, "db", return_value=self._db({"uid": "operator", "seen": now - 5})):
+            self.assertEqual(core._session_uid("token-1", 15), "operator")
+        self.assertGreaterEqual(core._SESS["token-1"][1], now - 5)
+
     def test_deleted_database_row_invalidates_cached_token(self):
         now = time.time()
         core._SESS["token-1"] = ["operator", now, now]
