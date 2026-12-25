@@ -63,7 +63,7 @@ with sync_playwright() as pw:
     ok("M1: password change revokes old session and re-login establishes a non-mandatory session", p.evaluate("ME.mustChange") is False)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
         p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "4827"); p.fill("#mpNew2", "4827"); p.click("#modalBody button.btn")
-        p.wait_for_function("() => { const m=document.querySelector('#modal'); return !m || getComputedStyle(m).display === 'none' || m.classList.contains('hidden'); }", timeout=10000)
+        p.wait_for_function("() => ['#modal','#askModal'].every(sel => { const m=document.querySelector(sel); return !m || getComputedStyle(m).display === 'none' || m.classList.contains('hidden'); })", timeout=10000)
         wait(p, 300)
 
     print("--- Task 1: create / edit / view / resume")
