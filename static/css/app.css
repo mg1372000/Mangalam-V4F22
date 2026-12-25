@@ -128,14 +128,3 @@ tr.oos td{background:#fff3f3}td.red,.red{color:#b42323;font-weight:700}input.red
 .cltab,.cltab2{table-layout:auto!important;min-width:900px}.cltab th,.cltab2 th{white-space:nowrap;vertical-align:bottom}.cltab td,.cltab2 td{vertical-align:middle}.cltab td:first-child{white-space:nowrap}
 .clin{width:86px!important;min-width:70px}.clrm{min-width:130px}
 
-/* BMR master editor: allow equipment-group inputs and editor cards to wrap on phones. */
-@media(max-width:600px){
- #bmrmaster,.page #bmrmaster{min-width:0;max-width:100%;box-sizing:border-box}
- #bmrmaster .panel{min-width:0;max-width:100%;box-sizing:border-box}
- #bmrmaster *{min-width:0}
- #bmrmaster .panel>div[style*="display:flex"]{min-width:0;flex-wrap:wrap}
- #bmrmaster .panel>div[style*="display:flex"]>input{flex:1 1 150px;min-width:0;width:auto!important}
- #bmrmaster .grid3{grid-template-columns:minmax(0,1fr)}
- #bmrmaster .field{min-width:0;max-width:100%}
- #bmrmaster .tw{max-width:100%;overflow-x:auto}
-}
