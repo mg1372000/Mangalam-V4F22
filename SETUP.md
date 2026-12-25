@@ -312,3 +312,8 @@ A.R. pattern, component total tolerance, reading interval (0 = overdue alert off
 
 ## Upgrading from the Stage 1 / Update 2 files
 Replace `app.py`, add `pdefs.py`, replace `schema.sql` and the html file, restart. The tables are upgraded in place (new columns / tables only). Existing Esterification batches, QC results and users are kept.
+
+
+## HR employee login network restriction
+
+HR and employee accounts, including existing production logins linked to an HR employee record, are restricted at sign-in by the `HR_ALLOWED_CIDRS` environment variable. Set it to the approved company LAN CIDR range(s), comma-separated (for example, `192.168.10.0/24,10.20.0.0/16`). Do not copy this example unless it matches the actual company network. The application checks the direct client IP and does not trust an unverified `X-Forwarded-For` header. If the variable is empty, HR/employee login fails closed with HTTP 503.
