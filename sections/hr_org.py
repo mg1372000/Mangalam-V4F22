@@ -92,6 +92,11 @@ def hr_employee_org_set(uid):
             cur.execute("SELECT 1 FROM hr_employees WHERE user_id=%s AND company_id=%s AND employment_status='Active'",(manager,emp["company_id"]))
             if not cur.fetchone(): raise ApiError("Reporting manager must be an active employee of the same company.")
             if manager==uid: raise ApiError("Employee cannot report to themselves.")
+            cur.execute("WITH RECURSIVE chain(user_id,reports_to_user_id) AS ("
+                        "SELECT user_id,reports_to_user_id FROM hr_employees WHERE user_id=%s "
+                        "UNION ALL SELECT e.user_id,e.reports_to_user_id FROM hr_employees e JOIN chain c ON e.user_id=c.reports_to_user_id) "
+                        "SELECT 1 FROM chain WHERE user_id=%s",(manager,uid))
+            if cur.fetchone():raise ApiError("This reporting assignment would create an organisation-chart cycle.")
         cur.execute("UPDATE hr_employees SET department_id=%s,designation_id=%s,reports_to_user_id=%s,department=%s,designation=%s,updated_at=now() WHERE user_id=%s",
                     (int(dep) if dep else None,int(des) if des else None,manager,department,designation,uid))
         cur.execute("UPDATE app_users SET department=%s,designation=%s WHERE id=%s",(department,designation,uid))
