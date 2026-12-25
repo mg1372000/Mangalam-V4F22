@@ -100,3 +100,24 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - Trigger verification: no Actions run was returned for the workflow commit. The workflow file exists on P0, but P0 is not the default branch. GitHub's manual `workflow_dispatch` requires the workflow file on the default branch; do not merge this workflow to `main` without separate approval. A normal authenticated Git push to P0 should trigger the configured push event; API-created commits may not trigger Actions.
 - Initial cloud workflow is deliberately limited to DB-independent checks. PostgreSQL/API/migration and browser jobs must be added only after the test harness is adapted to a disposable CI database and the actual browser commands are confirmed. Existing integration scripts hardcode the local socket `/tmp`, port `5433`, and role `pgtest`; a hosted PostgreSQL service container will not satisfy those settings without adaptation.
 - No cloud test result is claimed yet. The workflow is committed but has not executed. No production secrets, database, or deployment target are configured.
+
+
+## PostgreSQL 16 cloud test setup — implementation committed, not executed
+
+- Added a dedicated `postgres-regression` GitHub Actions job to `.github/workflows/p0-cloud-verify.yml`.
+- Runner: GitHub-hosted `ubuntu-24.04`; installs PostgreSQL 16 and the repository's `requirements.txt`.
+- Disposable DB configuration matches the legacy integration scripts: Unix socket `/tmp`, port `5433`, role `pgtest`. The runner is ephemeral; the role is a CI-only superuser and has no production access.
+- Each API suite receives a newly created, isolated database through `TDB`; databases are dropped/recreated before each suite:
+  - `test_fix4.py`
+  - `test_b.py`
+  - `test_f22.py`
+  - `test_f9.py`
+  - `test_f11.py`
+  - `test_f20.py`
+  - `test_c.py`
+  - `test_sm.py`
+- The job fails on a non-zero script exit or any printed `FAIL` result. This is necessary because some legacy scripts report failures in their output without consistently returning a failing exit code.
+- Workflow path filters now include `test_*.py`, `mpin_patch.py`, `pdefs.py` and `TESTING.md`, so changes to the tested suites can trigger the job.
+- PostgreSQL cloud setup is **configured in source but not run**. No cloud test execution was requested in this step; no result is claimed.
+- Browser test setup remains pending. Next implement Playwright/Chromium installation, application startup on port 5055, browser executable configuration and isolated database handling for `ui_b.py`, `ui_dev123.py` and `ui_fix4.py`.
+- Keep the workflow and all fixes on `p0-sample-management`; do not merge to `main`, deploy, or connect to production.
