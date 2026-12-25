@@ -147,7 +147,7 @@ def hr_employee_link_existing():
     email = _clean(b.get("email"), "Email", 160)
     phone = _clean(b.get("phone"), "Phone", 30)
     joining_date = _date(b.get("joiningDate") or date.today().isoformat(), "Joining date")
-    if email and not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email):
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ApiError("Email address is not valid.")
     with db() as conn:
         cur = conn.cursor()
