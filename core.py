@@ -568,7 +568,7 @@ def hr_role_scope_guard():
     u = g.get("user")
     if not u or u.get("role") not in ("hr", "employee") or not request.path.startswith("/api/"):
         return
-    allowed = request.path.startswith("/api/hr/") or request.path in ("/api/me", "/api/logout", "/api/change-password")
+    allowed = request.path.startswith("/api/hr/") or request.path == "/api/ot" or request.path.startswith("/api/ot/") or request.path in ("/api/me", "/api/logout", "/api/change-password")
     if not allowed:
         raise ApiError("This account is restricted to HR self-service and HR functions.", 403)
 
