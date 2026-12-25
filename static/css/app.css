@@ -128,3 +128,8 @@ tr.oos td{background:#fff3f3}td.red,.red{color:#b42323;font-weight:700}input.red
 .cltab,.cltab2{table-layout:auto!important;min-width:900px}.cltab th,.cltab2 th{white-space:nowrap;vertical-align:bottom}.cltab td,.cltab2 td{vertical-align:middle}.cltab td:first-child{white-space:nowrap}
 .clin{width:86px!important;min-width:70px}.clrm{min-width:130px}
 
+/* Keep BMR master editor controls within the phone-width card. */
+@media(max-width:600px){
+ #bmrmaster .panel{min-width:0;max-width:100%;box-sizing:border-box}
+ #bmrmaster input:not([type=checkbox]),#bmrmaster select,#bmrmaster textarea{min-width:0;max-width:100%;box-sizing:border-box}
+}
