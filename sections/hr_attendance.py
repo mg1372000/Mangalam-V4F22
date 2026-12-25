@@ -100,8 +100,16 @@ def _insert(cur,company_id,uid,day,status,cin,cout,shift_id,source,entered_by,re
     else:
         shift=effective_shift(cur,uid,day)
         shift_id=shift["id"] if shift else None
-    cur.execute("SELECT 1 FROM hr_attendance WHERE user_id=%s AND attendance_date=%s",(uid,day))
-    if cur.fetchone():raise ApiError("Attendance already exists for this employee and date.")
+    cur.execute("SELECT id,approval_status FROM hr_attendance WHERE user_id=%s AND attendance_date=%s FOR UPDATE",(uid,day))
+    existing=cur.fetchone()
+    if existing:
+        if existing["approval_status"]!="Rejected":
+            raise ApiError("Attendance already exists for this employee and date.")
+        cur.execute("UPDATE hr_attendance SET company_id=%s,shift_id=%s,check_in=%s,check_out=%s,attendance_status=%s,work_hours=%s,"
+                    "source=%s,approval_status='Pending',import_id=%s,remarks=%s,entered_by=%s,entered_at=now(),reviewed_by=NULL,reviewed_at=NULL,review_remarks='' "
+                    "WHERE id=%s",
+                    (company_id,shift_id,cin,cout,status,_work_hours(cin,cout),"Excel" if import_id else source,import_id,remarks,entered_by,existing["id"]))
+        return existing["id"]
     cur.execute("INSERT INTO hr_attendance(user_id,company_id,attendance_date,shift_id,check_in,check_out,attendance_status,work_hours,source,approval_status,import_id,remarks,entered_by) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'Pending',%s,%s,%s) RETURNING id",
                 (uid,company_id,day,shift_id,cin,cout,status,_work_hours(cin,cout),"Excel" if import_id else source,import_id,remarks,entered_by))
