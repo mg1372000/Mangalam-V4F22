@@ -189,7 +189,7 @@ QCOP = {"qc", "qc_supervisor", "admin"}             # QC Operator and above
 
 QCSUP = {"qc_supervisor", "admin"}                  # QC Supervisor
 
-ROLES = {"admin", "operator", "supervisor", "qc", "qc_supervisor", "manager", "qa"}
+ROLES = {"admin", "hr", "employee", "operator", "supervisor", "qc", "qc_supervisor", "manager", "qa"}
 
 MAT_TYPES = {"Receipt", "Issue", "Consumption", "Return", "Adjustment (+)", "Adjustment (−)"}
 
