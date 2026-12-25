@@ -562,6 +562,16 @@ def load_session_user():
               "procs": [x for x in (u["processes"] or "").split(",") if x in ALL_ACCESS],
               "viewOnly": [x for x in (u["view_only"] or "").split(",") if x in ALL_ACCESS]}
 
+@app.before_request
+def hr_role_scope_guard():
+    """HR-only and employee-only accounts must not reach production APIs."""
+    u = g.get("user")
+    if not u or u.get("role") not in ("hr", "employee") or not request.path.startswith("/api/"):
+        return
+    allowed = request.path.startswith("/api/hr/") or request.path in ("/api/me", "/api/logout", "/api/change-password")
+    if not allowed:
+        raise ApiError("This account is restricted to HR self-service and HR functions.", 403)
+
 _CFG_TMO = [15.0]
 
 _VO_BATCH = re.compile(r"^/api/(?:batches|bmr/batch)/(.+)/(?:readings|yield|action|release|samples|entry|patch|sign-all|sign)$")
