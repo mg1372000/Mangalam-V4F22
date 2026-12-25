@@ -227,3 +227,27 @@ Choose one: READY FOR REVIEW / NOT READY / BLOCKED. Explain why. Confirm explici
 
 ### Final recommendation
 **NOT READY — BLOCKED.** Do not merge PR #4 or deploy. Implementation was intentionally not attempted because the required local runtime and disposable database are unavailable and shared-file replacement could overwrite P0 work. No PR was merged, no deployment occurred, and no production data was read or changed.
+
+
+---
+
+## Integration status update — 2026-12-25
+
+This dated update supersedes the earlier pre-integration restrictions in this task file.
+
+**Integration into `p0-sample-management`: COMPLETED for the non-UI branches listed below.**
+
+- PR #4 merged: `qa-fix-request-id-scope-retention` → `p0-sample-management`.
+  - Merge commit: `5ce96b894efbd5c492ffdca4b1ec54fa9f1d295d`.
+- PR #5 merged: `security-fix-h1-m1` → `p0-sample-management`.
+  - Merge commit: `214b543eb2dd6a892ffb136bbd3cdea2e3af504c`.
+- Both PRs target P0, not main.
+- Post-merge branch comparisons show zero commits ahead for `main`, `data-fixes`, `developer`, `security-hardening`, `security-fix-h1-m1`, `auditor`, and `qa-fix-request-id-scope-retention` relative to P0.
+- `ui-design` remains intentionally separate: it has one unique commit and has not been integrated.
+- The P0 branch retains its own earlier Sample Management commits; the merges were merge commits, not a reset/replacement of P0.
+
+**Important validation qualification:** GitHub merge success and branch comparison prove source integration, not application correctness. Runtime tests, disposable PostgreSQL migration/upgrade checks, browser tests, and the full regression suite have NOT been independently run in this environment. Do not mark the release or P0 work fully verified until those checks are completed and their exact commands/results are recorded.
+
+### Required next action for Claude
+
+Do a post-merge audit on the latest `p0-sample-management` tip. Verify all merged code against the preservation and safety checklist above, run the tests in a disposable environment, fix any regressions on P0 only, and update this report with evidence. Do not merge UI or deploy.
