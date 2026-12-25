@@ -27,6 +27,8 @@ async function renderHRPage(){
  <div class="field"><label>Existing login ID</label><input id="hrLinkLogin"></div><div class="field"><label>Company</label><select id="hrLinkCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></div>
  ${hrField('Employee full name','hrLinkName')}${hrField('Designation / job title','hrLinkDesignation')}${hrField('Department','hrLinkDepartment')}${hrField('Plant / location','hrLinkPlant')}${hrField('Email','hrLinkEmail','email')}${hrField('Phone','hrLinkPhone','tel')}${hrField('Joining date','hrLinkJoiningDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
  </div><div class="actions"><button class="btn secondary" onclick="hrLinkExisting()">Link existing login</button></div></div>
+ <div class="panel"><h3>Organisation, holidays, policies and shifts</h3><div class="field"><label>Company</label><select id="hrOrgCompany" onchange="hrLoadOrg()"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></div>
+ <div id="hrOrgContent" class="sub">Select a company to manage its departments, designations, holidays, policies and shifts.</div></div>
  <div class="panel"><h3>Attendance entry</h3><div class="sub">Only HR/Admin can enter attendance. Manual and Excel entries are saved as Pending until reviewed.</div><div class="formgrid">
  <div class="field"><label>Company</label><select id="hrAttendanceCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
  ${hrField('Employee ID','hrAttendanceEmp')}${hrField('Date','hrAttendanceDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
@@ -54,6 +56,43 @@ async function hrAddEmployee(){
   plant:$('hrPlant').value,email:$('hrEmail').value,phone:$('hrPhone').value,joiningDate:$('hrJoiningDate').value,
   applicationRole:$('hrAppRole').value};
  try{const r=await api('POST','/api/hr/employees',body);alert('Employee created. Employee ID: '+r.employeeNo+'. The employee must change the temporary password at first login.');await loadState();await renderHRPage()}catch(e){alert(e.message)}
+}
+async function hrLoadOrg(){
+ const cid=$('hrOrgCompany').value;if(!cid)return;
+ try{
+  const [o,h,p,sh]=await Promise.all([api('GET','/api/hr/org/'+cid),api('GET','/api/hr/holidays/'+cid),api('GET','/api/hr/policies/'+cid),api('GET','/api/hr/shifts/'+cid)]);
+  const deps=o.departments||[],des=o.designations||[],shifts=sh.shifts||[];
+  const options=(items,ph)=>'<option value="">'+ph+'</option>'+items.map(x=>`<option value="${x.id}">${esc(x.name||x.code)}</option>`).join('');
+  $('hrOrgContent').innerHTML=`<div class="formgrid">
+   <div class="field"><label>Add department</label><input id="hrDeptName"><button class="btn small" onclick="hrAddDepartment()">Add department</button></div>
+   <div class="field"><label>Add sub-department under</label><select id="hrSubParent">${options(deps.filter(x=>!x.parentId),'Select parent department')}</select><input id="hrSubName" placeholder="Sub-department name"><button class="btn small" onclick="hrAddDepartment(true)">Add sub-department</button></div>
+   <div class="field"><label>Add designation</label><input id="hrDesName"><button class="btn small" onclick="hrAddDesignation()">Add designation</button></div>
+   <div class="field"><label>Add company holiday</label><input id="hrHolidayName" placeholder="Holiday name"><input id="hrHolidayDate" type="date"><select id="hrHolidayType"><option>Public</option><option>Company</option><option>Optional</option></select><button class="btn small" onclick="hrAddHoliday()">Add holiday</button></div>
+   <div class="field"><label>Add company policy</label><input id="hrPolicyTitle" placeholder="Policy title"><textarea id="hrPolicyBody" rows="2" placeholder="Policy text"></textarea><input id="hrPolicyFrom" type="date"><label><input id="hrPolicyAck" type="checkbox"> Acknowledgement required</label><button class="btn small" onclick="hrAddPolicy()">Publish policy</button></div>
+   <div class="field"><label>Add shift</label><input id="hrShiftCode" placeholder="Code"><input id="hrShiftName" placeholder="Shift name"><input id="hrShiftStart" type="time"><input id="hrShiftEnd" type="time"><input id="hrShiftBreak" type="number" min="0" max="720" value="0" placeholder="Break minutes"><button class="btn small" onclick="hrAddShift()">Add shift</button></div>
+  </div>
+  <div class="sectiontitle">Department hierarchy</div><div class="sub">${deps.map(x=>esc(x.name)+(x.parentId?' (sub-department)':'')).join(' · ')||'No departments yet.'}</div>
+  <div class="sectiontitle">Designations</div><div class="sub">${des.map(x=>esc(x.name)).join(' · ')||'No designations yet.'}</div>
+  <div class="sectiontitle">Company holidays</div><div class="sub">${(h.holidays||[]).map(x=>esc(x.date)+' — '+esc(x.name)).join(' · ')||'No holidays configured.'}</div>
+  <div class="sectiontitle">Policies</div><div class="sub">${(p.policies||[]).map(x=>esc(x.title)+(x.ackRequired?' (acknowledgement required)':'')).join(' · ')||'No active policies.'}</div>
+  <div class="sectiontitle">Shift definitions</div><div class="sub">${shifts.map(x=>esc(x.code)+' — '+esc(x.name)+' ('+esc(x.start)+'–'+esc(x.end)+')').join(' · ')||'No shifts configured.'}</div>`;
+ }catch(e){alert(e.message)}
+}
+async function hrAddDepartment(sub=false){
+ const cid=$('hrOrgCompany').value,name=$(sub?'hrSubName':'hrDeptName').value.trim(),parentId=sub?$('hrSubParent').value:null;
+ try{await api('POST','/api/hr/departments',{companyId:cid,name,parentId});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrAddDesignation(){
+ try{await api('POST','/api/hr/designations',{companyId:$('hrOrgCompany').value,name:$('hrDesName').value});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrAddHoliday(){
+ try{await api('POST','/api/hr/holidays',{companyId:$('hrOrgCompany').value,name:$('hrHolidayName').value,date:$('hrHolidayDate').value,type:$('hrHolidayType').value});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrAddPolicy(){
+ try{await api('POST','/api/hr/policies',{companyId:$('hrOrgCompany').value,title:$('hrPolicyTitle').value,body:$('hrPolicyBody').value,effectiveFrom:$('hrPolicyFrom').value,ackRequired:$('hrPolicyAck').checked});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrAddShift(){
+ try{await api('POST','/api/hr/shifts',{companyId:$('hrOrgCompany').value,code:$('hrShiftCode').value,name:$('hrShiftName').value,start:$('hrShiftStart').value,end:$('hrShiftEnd').value,breakMinutes:$('hrShiftBreak').value});await hrLoadOrg()}catch(e){alert(e.message)}
 }
 async function hrAddAttendance(){
  const body={companyId:$('hrAttendanceCompany').value,employeeNo:$('hrAttendanceEmp').value,date:$('hrAttendanceDate').value,
