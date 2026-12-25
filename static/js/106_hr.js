@@ -297,7 +297,7 @@ async function hrRejoin(uid){
  const remarks=prompt('Remarks (optional):')||'';
  try{await api('POST','/api/hr/employees/'+encodeURIComponent(uid)+'/rejoin',{companyId:company,joiningDate,designation:e.designation,department:e.department,remarks});await renderHRPage()}catch(err){alert(err.message)}
 }
-PAGES.hr=['hr'];PAGES.employee=['hr'];
+PAGES.hr=['hr','overtime'];PAGES.employee=['hr','overtime'];
 const _hrRenderNewPage=renderNewPage;
 renderNewPage=function(p){if(p==='hr'){renderHRPage().catch(e=>alert(e.message));return}_hrRenderNewPage(p)};
 const _hrShowPage=showPage;
