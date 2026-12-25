@@ -218,8 +218,9 @@ def hr_employee_resign(uid):
             raise ApiError("Resignation date cannot be before the current joining date.")
         cur.execute("UPDATE hr_employees SET employment_status='Former',resignation_date=%s,updated_at=now() WHERE user_id=%s",
                     (end_date,uid))
-        cur.execute("UPDATE hr_shift_assignments SET effective_to=%s WHERE user_id=%s AND (effective_to IS NULL OR effective_to>%s)",
-                    (end_date,uid,end_date))
+        cur.execute("UPDATE hr_shift_assignments SET effective_to=%s WHERE user_id=%s AND effective_from<=%s AND (effective_to IS NULL OR effective_to>%s)",
+                    (end_date,uid,end_date,end_date))
+        cur.execute("DELETE FROM hr_shift_assignments WHERE user_id=%s AND effective_from>%s",(uid,end_date))
         cur.execute("DELETE FROM hr_employee_rotations WHERE user_id=%s",(uid,))
         cur.execute("INSERT INTO hr_employment_history(user_id,company_id,employee_no,event_type,event_date,designation,department,remarks,recorded_by) "
                     "VALUES (%s,%s,%s,'RESIGNED',%s,%s,%s,%s,%s)",
