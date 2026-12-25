@@ -232,3 +232,14 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - `test_fix4.py` now creates its own active Flaker grade and month code before testing successful Flaker sample dispatch; it also creates and starts its own Column batch before checking sample-to-batch linkage.
 - Latest P0 code commit: `1e0e4b0f373935b490c3e54abea2752d0cda7060`.
 - These regression tests have not been executed. Cloud execution remains skipped.
+
+
+## Remaining P0 work — refreshed 2026-12-25
+
+1. Expand responsive viewport coverage to BMR master editor, e-BMR, Samples, Column, Flaker and Flaker QC. Dashboard currently has 375/768/1024/1400px coverage only.
+2. Review the newly added JSONB rename, area dispatch, BMR history/signature and concurrent request-ID tests for fixture validity and cleanup.
+3. Execute the isolated PostgreSQL suite locally; record exact commands, environment and pass/fail output. Do not use cloud workflows.
+4. Execute browser suites locally and fix verified layout or JavaScript failures.
+5. Run final API/security regression review, then report release readiness. No merge/deploy without approval.
+
+Current boundary: no cloud workflow, no production database, no merge to main, no deployment. All newly added regression tests remain unexecuted until an isolated local environment is available.
