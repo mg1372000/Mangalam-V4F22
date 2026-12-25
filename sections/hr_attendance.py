@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from flask import jsonify, request, send_file
 from openpyxl import Workbook, load_workbook
 
-from core import app, ApiError, audit, db, require
+from core import app, ApiError, audit, db, now_ist, require
 NEEDS_FROM = {"hr_org": ["effective_shift"]}
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -120,7 +120,7 @@ def hr_attendance_template():
     _hr()
     wb=Workbook();ws=wb.active;ws.title="Attendance"
     ws.append(["Employee ID","Login ID","Date","Status","Check In","Check Out","Shift Code","Remarks"])
-    ws.append(["COMPANY-00001","",date.today().isoformat(),"Present","07:00","15:00","A","Example row — replace or delete"])
+    ws.append(["COMPANY-00001","",now_ist().date().isoformat(),"Present","07:00","15:00","A","Example row — replace or delete"])
     ws.freeze_panes="A2";ws.auto_filter.ref="A1:H2"
     for col,width in {"A":20,"B":20,"C":16,"D":18,"E":14,"F":14,"G":16,"H":40}.items():ws.column_dimensions[col].width=width
     bio=io.BytesIO();wb.save(bio);bio.seek(0)
