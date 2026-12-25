@@ -12,9 +12,7 @@ from flask import jsonify, request, send_file
 from openpyxl import Workbook, load_workbook
 
 from core import app, ApiError, audit, db, require
-from hr_org import effective_shift
-
-NEEDS_FROM = {}
+NEEDS_FROM = {"hr_org": ["effective_shift"]}
 
 IST = ZoneInfo("Asia/Kolkata")
 STATUSES = {"Present","Absent","Half Day","Leave","Weekly Off","Holiday"}
@@ -32,6 +30,8 @@ def _time(v,label):
     if v in (None,""):return None
     if isinstance(v,datetime):return v.time().replace(tzinfo=None)
     if isinstance(v,time):return v.replace(tzinfo=None)
+    if isinstance(v,(int,float)) and 0<=float(v)<1:
+        return (datetime.min+timedelta(seconds=round(float(v)*86400))).time()
     raw=str(v).strip()
     for fmt in ("%H:%M","%H:%M:%S"):
         try:return datetime.strptime(raw,fmt).time()
