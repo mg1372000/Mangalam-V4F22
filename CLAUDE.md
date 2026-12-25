@@ -2,7 +2,7 @@
 
 Repository: `mg1372000/Mangalam-V4F22`
 Active branch: `p0-sample-management`
-Current branch HEAD: `29a3f328100132a2078041f3cc0b33fb566d18b4` (documentation-only reconciliation)
+Current branch HEAD: `31a32091e2e9d6dfeeb276550bc6511e994090eb` (documentation-only reconciliation)
 Latest fully tested code SHA: `c218a906e113aeee299d9200adb8955a9356d47b`
 Latest automatic CI: [P0 Cloud Verification #51805037432](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/51805037432) — all three jobs PASS.
 
@@ -16,6 +16,7 @@ Latest automatic CI: [P0 Cloud Verification #51805037432](https://github.com/mg1
 - Use disposable PostgreSQL databases only. Never access or mutate production data.
 - Do not merge, deploy, run production migrations or manually dispatch cloud workflows without explicit user approval. Automatic branch CI is allowed.
 - Do not weaken application authorization or tests to obtain a pass.
+- In URLs, use the literal forward slash `/` as the path separator (for example, `https://github.com/owner/repo/blob/branch/folder/file`). Do not replace path separators with backslashes or encode `/` as `%2F` when constructing ordinary repository/page URLs.
 
 ## Required workflow
 1. Verify branch and HEAD.
