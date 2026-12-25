@@ -5,6 +5,7 @@
   4 duplicate protection for add-entries (readings, log rows, deviations) via request ID
 Run with a fresh database:  TDB=<dbname> python3 test_fix4.py"""
 import os, sys, json
+from concurrent.futures import ThreadPoolExecutor
 os.environ.update(DB_HOST="/tmp", DB_PORT="5433", DB_USER="pgtest", DB_NAME=os.environ.get("TDB", "fix4"), SECRET_KEY="x")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mpin_patch
@@ -154,6 +155,17 @@ R = lambda rid, t=150: P(op, "/api/batches/%s/readings" % nb, {"temp": t, "p2": 
 c0 = cnt(); s, j = R("rid-a"); ok("reading saved", s == 200 and cnt() == c0 + 1, j)
 s, j = R("rid-a"); ok("same request ID sent again (reply was lost): not stored twice, reported as OK", s == 200 and cnt() == c0 + 1 and j.get("duplicate") is True, j)
 s, j = R("rid-b"); ok("a new request ID is a new reading", s == 200 and cnt() == c0 + 2, j)
+# Parallel retries from separate browser sessions must persist one reading only.
+op2 = cl("operator", OPW)
+parallel_count = cnt()
+def parallel_send(client):
+    response = client.post("/api/batches/%s/readings" % nb, json={"temp": 151, "p2": 100, "at": now.strftime("%Y-%m-%dT%H:%M"), "rid": "rid-parallel"})
+    return response.status_code, response.json
+with ThreadPoolExecutor(max_workers=2) as pool:
+    parallel_results = list(pool.map(parallel_send, (op, op2)))
+ok("parallel duplicate callers both receive success", all(code == 200 for code, _ in parallel_results), parallel_results)
+ok("parallel duplicate request persists one reading", cnt() == parallel_count + 1, (cnt(), parallel_count))
+ok("one parallel caller receives duplicate confirmation", sum(1 for _, result in parallel_results if result.get("duplicate") is True) == 1, parallel_results)
 s, j = R(None); ok("request without an ID behaves as before", s == 200 and cnt() == c0 + 3, j)
 s, j = P(op, UL.replace("/bmr/batch/", "/batches/") + "/readings", {"temp": 150, "p2": 100, "rid": "rid-a"}); ok("an ID used for another batch is refused", s == 409, j)
 lt = next((t for t in md["tables"] if t["kind"] == "log"), None)
