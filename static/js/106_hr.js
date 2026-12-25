@@ -97,6 +97,10 @@ async function hrLoadOrg(){
    <div class="field"><label>Add company holiday</label><input id="hrHolidayName" placeholder="Holiday name"><input id="hrHolidayDate" type="date"><select id="hrHolidayType"><option>Public</option><option>Company</option><option>Optional</option></select><button class="btn small" onclick="hrAddHoliday()">Add holiday</button></div>
    <div class="field"><label>Add company policy</label><input id="hrPolicyTitle" placeholder="Policy title"><textarea id="hrPolicyBody" rows="2" placeholder="Policy text"></textarea><input id="hrPolicyFrom" type="date"><label><input id="hrPolicyAck" type="checkbox"> Acknowledgement required</label><button class="btn small" onclick="hrAddPolicy()">Publish policy</button></div>
    <div class="field"><label>Add shift</label><input id="hrShiftCode" placeholder="Code"><input id="hrShiftName" placeholder="Shift name"><input id="hrShiftStart" type="time"><input id="hrShiftEnd" type="time"><input id="hrShiftBreak" type="number" min="0" max="720" value="0" placeholder="Break minutes"><button class="btn small" onclick="hrAddShift()">Add shift</button></div>
+   <div class="field"><label>Assign employee organisation</label><input id="hrOrgEmployee" placeholder="Employee login ID"><select id="hrOrgDepartment">${options(deps,'Department')}</select><select id="hrOrgDesignation">${options(des,'Designation')}</select><select id="hrOrgManager">${options(HR_EMPLOYEES.filter(e=>e.status==='Active'&&e.companyId===Number(cid)).map(e=>({id:e.userId,name:e.name+' ('+e.employeeNo+')'})),'Reporting manager')}</select><button class="btn small" onclick="hrAssignOrganisation()">Save employee organisation</button></div>
+   <div class="field"><label>Assign employee shift</label><input id="hrShiftEmployee" placeholder="Employee login ID"><select id="hrShiftSelect">${options(shifts,'Shift')}</select><input id="hrShiftFrom" type="date"><input id="hrShiftTo" type="date"><button class="btn small" onclick="hrAssignShift()">Assign shift</button></div>
+   <div class="field"><label>Create shift rotation</label><input id="hrRotationName" placeholder="Rotation name"><textarea id="hrRotationSteps" rows="2" placeholder='[{"shiftId":1,"days":7},{"shiftId":2,"days":7}]'></textarea><button class="btn small" onclick="hrAddRotation()">Create rotation</button></div>
+   <div class="field"><label>Assign rotation / weekly offs</label><input id="hrRotationEmployee" placeholder="Employee login ID"><input id="hrRotationId" type="number" placeholder="Rotation ID"><input id="hrRotationStart" type="date"><button class="btn small" onclick="hrAssignRotation()">Assign rotation</button><input id="hrWeeklyDays" placeholder="Weekly off days 0–6, comma separated"><button class="btn small" onclick="hrSetWeeklyOffs()">Save weekly offs</button></div>
   </div>
   <div class="sectiontitle">Department hierarchy</div><div class="sub">${deps.map(x=>esc(x.name)+(x.parentId?' (sub-department)':'')).join(' · ')||'No departments yet.'}</div>
   <div class="sectiontitle">Designations</div><div class="sub">${des.map(x=>esc(x.name)).join(' · ')||'No designations yet.'}</div>
@@ -117,6 +121,23 @@ async function hrAddHoliday(){
 }
 async function hrAddPolicy(){
  try{await api('POST','/api/hr/policies',{companyId:$('hrOrgCompany').value,title:$('hrPolicyTitle').value,body:$('hrPolicyBody').value,effectiveFrom:$('hrPolicyFrom').value,ackRequired:$('hrPolicyAck').checked});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrAssignOrganisation(){
+ try{await api('POST','/api/hr/employees/'+encodeURIComponent($('hrOrgEmployee').value)+'/organisation',{departmentId:$('hrOrgDepartment').value,designationId:$('hrOrgDesignation').value,reportsToUserId:$('hrOrgManager').value});alert('Employee organisation updated.')}catch(e){alert(e.message)}
+}
+async function hrAssignShift(){
+ try{await api('POST','/api/hr/shifts/assign',{userId:$('hrShiftEmployee').value,shiftId:$('hrShiftSelect').value,effectiveFrom:$('hrShiftFrom').value,effectiveTo:$('hrShiftTo').value});alert('Shift assigned.')}catch(e){alert(e.message)}
+}
+async function hrAddRotation(){
+ let steps;try{steps=JSON.parse($('hrRotationSteps').value)}catch(e){return alert('Rotation steps must be valid JSON.')}
+ try{const r=await api('POST','/api/hr/shift-rotations',{companyId:$('hrOrgCompany').value,name:$('hrRotationName').value,steps});$('hrRotationId').value=r.id;alert('Rotation created. ID: '+r.id)}catch(e){alert(e.message)}
+}
+async function hrAssignRotation(){
+ try{await api('POST','/api/hr/shift-rotations/assign',{userId:$('hrRotationEmployee').value,patternId:$('hrRotationId').value,startDate:$('hrRotationStart').value});alert('Rotation assigned.')}catch(e){alert(e.message)}
+}
+async function hrSetWeeklyOffs(){
+ const raw=$('hrWeeklyDays').value.trim(),weekdays=raw?raw.split(',').map(x=>Number(x.trim())):[];
+ try{await api('POST','/api/hr/weekly-offs',{userId:$('hrRotationEmployee').value,weekdays});alert('Weekly offs saved.')}catch(e){alert(e.message)}
 }
 async function hrAddShift(){
  try{await api('POST','/api/hr/shifts',{companyId:$('hrOrgCompany').value,code:$('hrShiftCode').value,name:$('hrShiftName').value,start:$('hrShiftStart').value,end:$('hrShiftEnd').value,breakMinutes:$('hrShiftBreak').value});await hrLoadOrg()}catch(e){alert(e.message)}
