@@ -322,7 +322,24 @@ async function hrReviewAttendance(id,decision){
 }
 function hrRenderEmployeeTable(){
  const el=$('hrEmployeeTable');if(!el)return;
- el.innerHTML=`<table><thead><tr><th>Employee ID</th><th>Name</th><th>Company</th><th>Designation</th><th>Department</th><th>Status</th><th>Actions</th></tr></thead><tbody>${HR_EMPLOYEES.map(e=>`<tr><td>${esc(e.employeeNo)}</td><td>${esc(e.name)}<div class="sub">${esc(e.userId)}</div></td><td>${esc(e.companyName)}</td><td>${esc(e.designation||'—')}</td><td>${esc(e.department||'—')}</td><td>${e.status==='Active'?'<span class="pill g">Active</span>':'<span class="pill r">Former</span>'}</td><td><button class="btn small secondary" onclick="hrHistory('${esc(e.userId)}')">History</button> ${e.status==='Active'?'<button class="btn small warn" onclick="hrResign(\''+esc(e.userId)+'\')">Mark former</button>':'<button class="btn small secondary" onclick="hrRejoin(\''+esc(e.userId)+'\')">Rejoin</button>'}</td></tr>`).join('')}</tbody></table>`;
+ el.innerHTML=`<table><thead><tr><th>Employee ID</th><th>Name</th><th>Company</th><th>Designation</th><th>Department</th><th>Status</th><th>Actions</th></tr></thead><tbody>${HR_EMPLOYEES.map(e=>`<tr><td>${esc(e.employeeNo)}</td><td>${esc(e.name)}<div class="sub">${esc(e.userId)}</div></td><td>${esc(e.companyName)}</td><td>${esc(e.designation||'—')}</td><td>${esc(e.department||'—')}</td><td>${e.status==='Active'?'<span class="pill g">Active</span>':'<span class="pill r">Former</span>'}</td><td><button class="btn small secondary" onclick="hrEditEmployee('${esc(e.userId)}')">Edit</button> <button class="btn small secondary" onclick="hrHistory('${esc(e.userId)}')">History</button> ${e.status==='Active'?'<button class="btn small warn" onclick="hrResign(\''+esc(e.userId)+'\')">Mark former</button>':'<button class="btn small secondary" onclick="hrRejoin(\''+esc(e.userId)+'\')">Rejoin</button>'}</td></tr>`).join('')}</tbody></table>`;
+}
+async function hrEditEmployee(uid){
+ const e=HR_EMPLOYEES.find(x=>x.userId===uid);if(!e)return;
+ openModal(`<h3>Edit employee profile · ${esc(uid)}</h3><div class="sub">This edits job and personal profile fields only. Employee ID and application role are managed separately.</div><div class="formgrid">
+ <div class="field"><label>Employee name</label><input id="hrEditName" value="${esc(e.name)}"></div>
+ <div class="field"><label>Date of birth</label><input id="hrEditDob" type="date" value="${esc(e.dateOfBirth||'')}"></div>
+ <div class="field"><label>Designation / job title</label><input id="hrEditDesignation" value="${esc(e.designation||'')}"></div>
+ <div class="field"><label>Department</label><input id="hrEditDepartment" value="${esc(e.department||'')}"></div>
+ <div class="field"><label>Plant / location</label><input id="hrEditPlant" value="${esc(e.plant||'')}"></div>
+ <div class="field"><label>Email</label><input id="hrEditEmail" value="${esc(e.email||'')}"></div>
+ <div class="field"><label>Phone</label><input id="hrEditPhone" value="${esc(e.phone||'')}"></div></div>
+ <div class="actions"><button class="btn" onclick="hrSaveEmployeeProfile('${esc(uid)}')">Save profile</button><button class="btn secondary" onclick="closeModal()">Cancel</button></div>`)
+}
+async function hrSaveEmployeeProfile(uid){
+ try{await api('POST','/api/hr/employees/'+encodeURIComponent(uid)+'/profile',{name:$('hrEditName').value,dateOfBirth:$('hrEditDob').value,
+  designation:$('hrEditDesignation').value,department:$('hrEditDepartment').value,plant:$('hrEditPlant').value,email:$('hrEditEmail').value,phone:$('hrEditPhone').value});
+ closeModal();await renderHRPage()}catch(e){alert(e.message)}
 }
 async function hrHistory(uid){
  try{const d=await api('GET','/api/hr/employees/'+encodeURIComponent(uid)+'/history');
