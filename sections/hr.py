@@ -192,6 +192,7 @@ def hr_employee_profile_set(uid):
     email = _clean(b.get("email"), "Email", 160)
     phone = _clean(b.get("phone"), "Phone", 30)
     dob = _date(b.get("dateOfBirth"), "Date of birth") if b.get("dateOfBirth") else None
+    if dob and dob >= date.today(): raise ApiError("Date of birth must be in the past.")
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ApiError("Email address is not valid.")
     with db() as conn:
