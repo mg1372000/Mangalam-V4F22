@@ -5,10 +5,11 @@ function hrField(label,id,type='text',extra=''){return `<div class="field"><labe
 async function renderHRPage(){
  const root=$('hr'); if(!root)return;
  if(ME.role==='manager'){
-  root.innerHTML='<div class="heading"><div><div class="eyebrow">TEAM OVERVIEW</div><h2>Manager HR Dashboard</h2><div class="sub">Read-only attendance and shift visibility for your direct reports. Attendance entry and corrections remain HR/Admin-only.</div></div></div><div class="panel" id="hrManagerDashboard">Loading team…</div><div class="panel"><h3>Leave approvals assigned to you</h3><div class="tw" id="hrManagerLeaveQueue"></div></div>';
+  root.innerHTML='<div class="heading"><div><div class="eyebrow">TEAM OVERVIEW</div><h2>Manager HR Dashboard</h2><div class="sub">Read-only attendance and shift visibility for your direct reports. Attendance entry and corrections remain HR/Admin-only.</div></div></div><div class="panel" id="hrManagerDashboard">Loading team…</div><div class="panel"><h3>Leave approvals assigned to you</h3><div class="tw" id="hrManagerLeaveQueue"></div></div><div class="panel"><h3>Company announcements</h3><div id="hrManagerAnnouncements"></div><div class="sectiontitle">In-app notifications</div><div id="hrNotificationList"></div></div>';
   const [dash,queue]=await Promise.all([api('GET','/api/hr/manager/dashboard'),api('GET','/api/hr/leave/queue')]);
   $('hrManagerDashboard').innerHTML=`<div class="kpis"><div class="kpi"><div class="label">DIRECT REPORTS</div><strong>${dash.teamCount}</strong></div><div class="kpi"><div class="label">PENDING LEAVE APPROVALS</div><strong>${dash.pendingLeaveApprovals}</strong></div></div><div class="tw"><table><thead><tr><th>Employee</th><th>Designation</th><th>Department</th><th>Shift</th><th>Attendance</th></tr></thead><tbody>${dash.team.map(e=>`<tr><td>${esc(e.name)}<div class="sub">${esc(e.employeeNo)}</div></td><td>${esc(e.designation||'—')}</td><td>${esc(e.department||'—')}</td><td>${e.shift?esc(e.shift.name+' ('+e.shift.code+') '+e.shift.start+'–'+e.shift.end):'—'}</td><td>${e.attendance?esc(e.attendance.status+' / '+e.attendance.approvalStatus+' / '+e.attendance.hours+' h'):'No record'}</td></tr>`).join('')||'<tr><td colspan="5">No active direct reports assigned.</td></tr>'}</tbody></table></div>`;
   $('hrManagerLeaveQueue').innerHTML=`<table><thead><tr><th>Employee</th><th>Leave type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Actions</th></tr></thead><tbody>${(queue.requests||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.leaveType)}</td><td>${esc(x.startDate)} – ${esc(x.endDate)}</td><td>${esc(x.days)}</td><td>${esc(x.reason)}</td><td><button class="btn small" onclick="hrDecideLeave(${x.id},'Approve')">Approve</button> <button class="btn small warn" onclick="hrDecideLeave(${x.id},'Reject')">Reject</button></td></tr>`).join('')||'<tr><td colspan="6">No leave approvals assigned.</td></tr>'}</tbody></table>`;
+  await hrLoadManagerComms();
   return;
  }
  if(ME.role==='employee'){
@@ -163,6 +164,13 @@ async function hrSetWeeklyOffs(){
 }
 async function hrAddShift(){
  try{await api('POST','/api/hr/shifts',{companyId:$('hrOrgCompany').value,code:$('hrShiftCode').value,name:$('hrShiftName').value,start:$('hrShiftStart').value,end:$('hrShiftEnd').value,breakMinutes:$('hrShiftBreak').value});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrLoadManagerComms(){
+ try{
+  const [me,ann,not]=await Promise.all([api('GET','/api/hr/me'),api('GET','/api/hr/announcements'),api('GET','/api/hr/notifications')]);
+  $('hrManagerAnnouncements').innerHTML=(ann.announcements||[]).map(a=>`<div class="panel"><strong>${esc(a.title)}</strong><p>${esc(a.body)}</p>${a.ackRequired?(a.acknowledged?'<span class="pill g">Acknowledged</span>':'<button class="btn small" onclick="hrAckAnnouncement('+a.id+')">Acknowledge</button>'):''}</div>`).join('')||'<div class="sub">No announcements.</div>';
+  await hrRenderNotifications(not.notifications||[]);
+ }catch(e){$('hrManagerAnnouncements').textContent='Announcements unavailable: '+e.message}
 }
 async function hrLoadEmployeeSchedule(e){
  try{
