@@ -187,7 +187,7 @@ with ThreadPoolExecutor(max_workers=2) as pool:
 ok("parallel duplicate callers both receive success", all(code == 200 for code, _ in parallel_results), parallel_results)
 ok("parallel duplicate request persists one reading", cnt() == parallel_count + 1, (cnt(), parallel_count))
 ok("one parallel caller receives duplicate confirmation", sum(1 for _, result in parallel_results if result.get("duplicate") is True) == 1, parallel_results)
-s, j = R(None); ok("request without an ID behaves as before", s == 200 and cnt() == c0 + 3, j)
+s, j = R(None); ok("request without an ID behaves as before", s == 200 and cnt() == c0 + 4, j)
 s, j = P(op, UL.replace("/bmr/batch/", "/batches/") + "/readings", {"temp": 150, "p2": 100, "rid": "rid-a"}); ok("an ID used for another batch is refused", s == 409, j)
 lt = next((t for t in md["tables"] if t["kind"] == "log"), None)
 if lt:
