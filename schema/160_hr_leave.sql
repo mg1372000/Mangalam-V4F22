@@ -98,9 +98,18 @@ CREATE TABLE IF NOT EXISTS hr_leave_balance_events (
   user_id TEXT NOT NULL REFERENCES hr_employees(user_id) ON DELETE RESTRICT,
   leave_type_id BIGINT NOT NULL REFERENCES hr_leave_types(id) ON DELETE RESTRICT,
   leave_year INTEGER NOT NULL,
-  event_type TEXT NOT NULL CHECK (event_type IN ('Allocation','Carry Forward','Adjustment','Encashment','Leave Used')),
+  event_type TEXT NOT NULL CHECK (event_type IN ('Allocation','Carry Forward','Adjustment','Encashment','Leave Used','Comp Off')),
   amount NUMERIC(7,2) NOT NULL,
   remarks TEXT NOT NULL DEFAULT '',
   recorded_by TEXT NOT NULL,
   recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE OR REPLACE FUNCTION hr_leave_events_immutable() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'HR leave balance events are append-only'; END; $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS hr_leave_events_no_change ON hr_leave_balance_events;
+CREATE TRIGGER hr_leave_events_no_change BEFORE UPDATE OR DELETE ON hr_leave_balance_events
+  FOR EACH ROW EXECUTE FUNCTION hr_leave_events_immutable();
+DROP TRIGGER IF EXISTS hr_leave_events_no_truncate ON hr_leave_balance_events;
+CREATE TRIGGER hr_leave_events_no_truncate BEFORE TRUNCATE ON hr_leave_balance_events
+  FOR EACH STATEMENT EXECUTE FUNCTION hr_leave_events_immutable();
