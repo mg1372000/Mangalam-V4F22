@@ -11,12 +11,12 @@ Admin menu → **BMR Master**. Choose the process, edit, press **Save as new ver
 5. Catalyst & log tables: reference tables (like the catalyst matrix) and log tables (like the TiO2 consumption log) with your own columns; readings and QC tables come from the system.
 6. Limits and constants: temperature / second parameter limits, QC timing, CCP limit, tank calibration, density, yield limits, reactors, tanks, catalysts, prefix.
 7. Breakdown categories (12 from the sample) and the deviation log on/off.
-8. Signature slots: who signs (Operator, Supervisor, QC, QA, Production Manager) for each BOM line, each step and the final sign-off.
+8. Signature slots: Admin can configure roles for steps and final sign-off, and may configure BOM sign-off where required. The current approved F6 system masters intentionally have no BOM signature slots; do not add them as a default. Step signatures and the Production Manager → QA final sign-off remain controlled by the master.
 
 ## Versions
 Every save is a new version (reason, signer, time, audit trail). **Version history** (button at the top of the editor) shows the current version first, with older versions collapsed under **Historical versions**; you can load an old version into the editor and save it as the newest. New batches always use the current version. No version is deleted. A batch keeps the version that was latest when it was created. The BMR number and revision are shown on the batch page, the batch detail, the eBMR and the printed BMR.
 
-## Batch side
+**Current approved-master note:** Stage F6 sets `bomSigns` to an empty list for all four approved system masters because the approved screens have no BOM sign-off column. A BOM signing request against these masters must be rejected as an unknown slot. Admin-configured BOM sign-off is a separate configuration capability, not the default behavior.\n\n## Batch side
 Batch detail → **eBMR (5 steps)**: 1 Equipment & pre-start-up · 2 Bill of materials (A.R. no., Weighed by / Checked by) · 3 Operations (step signatures) · 4 Catalyst & process logs · 5 Yield, breakdown, deviations and final sign-off. Rows are never deleted: a wrong log row or deviation is struck through with a reason. **Print BMR** now includes all of this.
 
 ## New process by copy
