@@ -226,7 +226,7 @@ def hr_leave_queue():
             emp=cur.fetchone()
             if not emp:raise ApiError("Employee record not found.",403)
             q+=" AND r.company_id=%s";params.append(emp["company_id"])
-            if u["role"]!="manager":
+            if u["role"] not in ("manager","hr"):
                 q+=" AND a.approver_type<>'Manager'"
         q+=" ORDER BY r.submitted_at"
         cur.execute(q,params)
