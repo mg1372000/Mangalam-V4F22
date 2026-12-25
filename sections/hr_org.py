@@ -198,6 +198,9 @@ def hr_shift_assign():
         cur.execute("SELECT e.company_id,s.company_id AS shift_company FROM hr_employees e JOIN hr_shifts s ON s.id=%s WHERE e.user_id=%s AND e.employment_status='Active'",(sid,uid))
         r=cur.fetchone()
         if not r or r["company_id"]!=r["shift_company"]:raise ApiError("Shift and employee must belong to the same company.")
+        cur.execute("SELECT 1 FROM hr_shift_assignments WHERE user_id=%s AND effective_from<=COALESCE(%s,DATE '9999-12-31') "
+                    "AND COALESCE(effective_to,DATE '9999-12-31')>=%s",(uid,end,start))
+        if cur.fetchone(): raise ApiError("This employee already has a shift assignment overlapping those dates.")
         cur.execute("INSERT INTO hr_shift_assignments(user_id,shift_id,effective_from,effective_to,assigned_by) VALUES (%s,%s,%s,%s,%s)",
                     (uid,sid,start,end,u["id"]))
         audit(cur,"HR SHIFT ASSIGNED","%s / shift %s / %s"%(uid,sid,start.isoformat()))
@@ -238,3 +241,89 @@ def hr_my_shift():
     return jsonify({"shift":None if not r else {"id":r["id"],"code":r["code"],"name":r["name"],
         "start":r["start_time"].isoformat(),"end":r["end_time"].isoformat(),"breakMinutes":r["break_minutes"],
         "crossesMidnight":r["crosses_midnight"]}})
+
+@app.route("/api/hr/shift-rotations",methods=["POST"])
+def hr_rotation_add():
+    u=_hr();b=request.get_json(silent=True) or {}
+    name=_txt(b.get("name"),"Rotation name",100);steps=b.get("steps")
+    if not isinstance(steps,list) or not steps:raise ApiError("Add at least one shift step.")
+    with db() as conn:
+        cur=conn.cursor();company=_company(cur,b.get("companyId"))
+        checked=[]
+        for item in steps:
+            try:sid=int(item.get("shiftId"));days=int(item.get("days"))
+            except (TypeError,ValueError):raise ApiError("Each rotation step needs a valid shift and number of days.")
+            if days<1 or days>365:raise ApiError("Rotation step days must be between 1 and 365.")
+            cur.execute("SELECT 1 FROM hr_shifts WHERE id=%s AND company_id=%s AND active",(sid,company["id"]))
+            if not cur.fetchone():raise ApiError("Every rotation shift must belong to the selected company.")
+            checked.append((sid,days))
+        cur.execute("INSERT INTO hr_shift_rotation_patterns(company_id,name,created_by) VALUES (%s,%s,%s) RETURNING id",
+                    (company["id"],name,u["id"]))
+        pid=cur.fetchone()["id"]
+        for n,(sid,days) in enumerate(checked,1):
+            cur.execute("INSERT INTO hr_shift_rotation_steps(pattern_id,step_no,shift_id,days_count) VALUES (%s,%s,%s,%s)",
+                        (pid,n,sid,days))
+        audit(cur,"HR SHIFT ROTATION ADDED","%s / %d steps"%(name,len(checked)))
+    return jsonify({"ok":True,"id":pid}),201
+
+@app.route("/api/hr/shift-rotations/assign",methods=["POST"])
+def hr_rotation_assign():
+    u=_hr();b=request.get_json(silent=True) or {}
+    uid=_txt(b.get("userId"),"Employee login",30)
+    try:pid=int(b.get("patternId"));start=date.fromisoformat(str(b.get("startDate")))
+    except (TypeError,ValueError):raise ApiError("Choose a rotation and valid start date.")
+    with db() as conn:
+        cur=conn.cursor()
+        cur.execute("SELECT e.company_id,p.company_id AS pattern_company FROM hr_employees e JOIN hr_shift_rotation_patterns p ON p.id=%s "
+                    "WHERE e.user_id=%s AND e.employment_status='Active' AND p.active",(pid,uid))
+        r=cur.fetchone()
+        if not r or r["company_id"]!=r["pattern_company"]:raise ApiError("Employee and rotation must belong to the same company.")
+        cur.execute("INSERT INTO hr_employee_rotations(user_id,pattern_id,start_date,assigned_by) VALUES (%s,%s,%s,%s) "
+                    "ON CONFLICT(user_id) DO UPDATE SET pattern_id=EXCLUDED.pattern_id,start_date=EXCLUDED.start_date,assigned_by=EXCLUDED.assigned_by,created_at=now()",
+                    (uid,pid,start,u["id"]))
+        audit(cur,"HR SHIFT ROTATION ASSIGNED","%s / pattern %s / %s"%(uid,pid,start.isoformat()))
+    return jsonify({"ok":True})
+
+@app.route("/api/hr/weekly-offs",methods=["POST"])
+def hr_weekly_offs_set():
+    u=_hr();b=request.get_json(silent=True) or {};uid=_txt(b.get("userId"),"Employee login",30)
+    days=b.get("weekdays")
+    if not isinstance(days,list) or any(not isinstance(x,int) or x<0 or x>6 for x in days):
+        raise ApiError("Weekdays must be a list of integers from 0 (Monday) to 6 (Sunday).")
+    with db() as conn:
+        cur=conn.cursor()
+        cur.execute("SELECT 1 FROM hr_employees WHERE user_id=%s AND employment_status='Active'",(uid,))
+        if not cur.fetchone():raise ApiError("Active employee not found.",404)
+        cur.execute("DELETE FROM hr_employee_weekly_offs WHERE user_id=%s",(uid,))
+        for day in sorted(set(days)):
+            cur.execute("INSERT INTO hr_employee_weekly_offs(user_id,weekday) VALUES (%s,%s)",(uid,day))
+        audit(cur,"HR WEEKLY OFFS SET","%s / %s"%(uid,",".join(map(str,sorted(set(days))))))
+    return jsonify({"ok":True})
+
+@app.route("/api/hr/employees/<uid>/schedule",methods=["GET"])
+def hr_employee_schedule(uid):
+    u=require()
+    if u["role"] not in ("admin","hr") and u["id"]!=uid:raise ApiError("Not permitted.",403)
+    try:
+        start=date.fromisoformat(request.args.get("from") or date.today().isoformat())
+        end=date.fromisoformat(request.args.get("to") or start.isoformat())
+    except ValueError:raise ApiError("Schedule dates must be YYYY-MM-DD.")
+    if (end-start).days<0 or (end-start).days>92:raise ApiError("Schedule range must be 0–92 days.")
+    with db() as conn:
+        cur=conn.cursor()
+        cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s",(uid,));emp=cur.fetchone()
+        if not emp:raise ApiError("Employee not found.",404)
+        cur.execute("SELECT weekday FROM hr_employee_weekly_offs WHERE user_id=%s",(uid,))
+        offs={r["weekday"] for r in cur.fetchall()}
+        cur.execute("SELECT holiday_date,name FROM hr_company_holidays WHERE company_id=%s AND holiday_date BETWEEN %s AND %s",
+                    (emp["company_id"],start,end))
+        holidays={r["holiday_date"].isoformat():r["name"] for r in cur.fetchall()}
+        rows=[];day=start
+        while day<=end:
+            shift=effective_shift(cur,uid,day)
+            rows.append({"date":day.isoformat(),"weeklyOff":day.weekday() in offs,"holiday":holidays.get(day.isoformat()),
+                "shift":None if not shift else {"id":shift["id"],"code":shift["code"],"name":shift["name"],
+                "start":shift["start_time"].isoformat(),"end":shift["end_time"].isoformat(),"breakMinutes":shift["break_minutes"],
+                "crossesMidnight":shift["crosses_midnight"]}})
+            day=day.fromordinal(day.toordinal()+1)
+    return jsonify({"schedule":rows})
