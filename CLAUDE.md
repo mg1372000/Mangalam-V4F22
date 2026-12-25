@@ -2,7 +2,7 @@
 
 Repository: `mg1372000/Mangalam-V4F22`
 Active branch: `p0-sample-management`
-Current verified branch HEAD at handoff: `7fe876b829588ef3931e062f672fd0355f6e072a` (code under CI: `c81cd5d29e5feb251a4f67f83694d11d0f9d3efe`)
+Current verified branch HEAD at handoff: `eecbf9fb4a66c4492f5a6ac9d0c88556c207dd86` (code under CI: `1e9b8ff96c174ab89e0fe78961e7799bc24ed0d8`)
 
 ## Scope
 - Work only on `p0-sample-management`.
