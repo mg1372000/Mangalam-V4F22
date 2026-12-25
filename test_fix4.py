@@ -48,7 +48,7 @@ s, j = P(op, "/api/batches/" + nb + "/samples", {"sentAt": T0, "remark": "Sample
 ok("batch sample dispatch succeeds", s == 200, (s, j))
 sample_row = q("SELECT id, sample_no FROM samples WHERE id=%s", j.get("id"))[0] if s == 200 else {}
 sample_no = sample_row.get("sample_no") or ""
-ok("new sample receives a formatted Sample No.", bool(__import__("re").fullmatch(r"SMP-\\d{8,}", sample_no)), sample_row)
+ok("new sample receives a formatted Sample No.", bool(__import__("re").fullmatch(r"SMP-\d{8,}", sample_no)), sample_row)
 ok("Sample No. is unique", bool(sample_row) and q("SELECT count(*) AS n FROM samples WHERE sample_no=%s", sample_no)[0]["n"] == 1, sample_row)
 q("UPDATE batches SET workflow=NULL WHERE batch_no=%s", lg)   # exactly what a pre-existing batch looks like after the upgrade
 UN, UL = "/api/bmr/batch/" + nb, "/api/bmr/batch/" + lg
