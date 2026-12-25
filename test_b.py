@@ -5,8 +5,22 @@ import mpin_patch
 import app as A
 N = [0]; F = [0]
 def cl(uid, pw):
-    c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: c.post("/api/change-password", json={"old": pw, "new": pw + "9x"})
+    c = A.app.test_client()
+    r = c.post("/api/login", json={"id": uid, "password": pw})
+    assert r.status_code == 200, r.json
+
+    if r.json["user"]["mustChange"]:
+        new_pw = pw + "9x"
+        changed = c.post(
+            "/api/change-password",
+            json={"old": pw, "new": new_pw},
+        )
+        assert changed.status_code == 200, changed.json
+
+        r = c.post("/api/login", json={"id": uid, "password": new_pw})
+        assert r.status_code == 200, r.json
+        assert not r.json["user"]["mustChange"], r.json
+
     return c
 def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else {}); return r.status_code, r.json
 G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
@@ -59,8 +73,10 @@ s, j2 = P(op, "/api/drafts", {"payload": iso_b2, "process": "Isomerisation"}); s
 s, r2 = G(op, "/api/bmr/batch/" + b2); ok("new batch uses latest v4 (BMR/CAM/20-02)", r2["master"]["version"] == 9 and r2["master"]["bmrNo"] == "BMR/CAM/20-02", r2["master"])
 s, j = G(ad, "/api/audit"); ok("audit has BMR MASTER entry with reason", any(a.get("action") == "BMR MASTER" and "revision 02 test" in a.get("detail", "") for a in (j.get("rows") or j.get("items") or j if isinstance(j, list) else [])) or "BMR MASTER" in json.dumps(j))
 # per-batch entries
-s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "equipment", "selected": {"Reactor": ["R-301G"], "Sparkler Filter": ["SF-301F", "BAD"]}})
-ok("equipment selection keeps only master items", s == 200 and j["extra"]["equipment"]["Sparkler Filter"] == ["SF-301F"] and j["extra"]["equipment"]["Reactor"] == ["R-301G"], j)
+s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "equipment", "selected": {"Reactor": ["R-301G", "BAD"]}})
+ok("equipment selection keeps only master items (reactor)", s == 200 and j["extra"]["equipment"]["Reactor"] == ["R-301G"], j)
+s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "equipment", "selected": {"Reactor": ["R-301G"], "Sparkler Filter": ["SF-301F"]}})
+ok("new-workflow batch: tank / filter selection is refused by the server (see test_fix4.py)", s == 409, j)
 key = r2["master"]["data"]["bom"][0]["key"]
 s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "bomAr", "key": key, "ar": "INP/2612/001"}); ok("BOM A.R. saved", s == 200 and j["extra"]["bom"][key]["ar"] == "INP/2612/001", j)
 s, j = P(op, "/api/bmr/batch/%s/sign" % b2, {"target": "step:0:op", "secret": "bad"}); ok("sign with wrong password refused", s == 403, j)

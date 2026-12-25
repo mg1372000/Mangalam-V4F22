@@ -24,6 +24,7 @@ from core import (
     PROD,
     QCOP,
     SUP,
+    req_seen,
     _page_args,
     allowed_procs,
     audit,
@@ -304,6 +305,7 @@ def validate_batch(cfg, b, process=PROCESS, need_start=True, src_total=None, who
     v["quantity"] = qty
     return v
 
+WORKFLOW_NOW = "reactor-only-1"      # persisted on every batch created by Start Batch; older batches keep NULL
 COLS = [c for _, c, _ in BATCH_MAP] + ["quantity", "inputs"]
 
 def get_batch(cur, no, lock=True):
@@ -471,6 +473,7 @@ def start_batch(did):
         except UniqueViolation:
             conn.rollback()
             raise ApiError("This reactor already has an active batch.", 409)
+        cur.execute("UPDATE batches SET workflow=%s WHERE batch_no=%s", (WORKFLOW_NOW, no))
         cur.execute("DELETE FROM drafts WHERE id=%s", (did,))
         audit(cur, "BATCH STARTED", "%s · %s · %s kg (from draft #%s)" % (no, reactor, "%g" % v["batch_size"], did))
         overlap_record(cur, u, no, reactor, clashes, ov_rmk)
@@ -484,7 +487,11 @@ def save_batch():
     u = require(PROD)
     return _save_batch(u, request.get_json() or {})
 
-def _save_batch(u, b):
+TIME_KEYS = ("reactionStart", "reactionEnd", "settleStart", "settleEnd")
+
+def _save_batch(u, b, corrected=False, after=None):
+    """corrected=True only from the BMR patch route after reason + MPIN were verified for changes of recorded times;
+    after(cur) runs in the same transaction (used to write the numbered correction + audit atomically with the change)."""
     no = str(b.get("no") or "").strip()
     if not no:
         raise ApiError("Create a draft and use Start Batch to begin a new batch.")
@@ -527,6 +534,8 @@ def _save_batch(u, b):
                 o_s = "" if old is None else (("%g" % float(old)) if isinstance(old, Decimal) else str(old))
                 n_s = "" if new is None else (("%g" % new) if isinstance(new, float) else str(new))
             if o_s != n_s:
+                if jk in TIME_KEYS and o_s and not corrected:
+                    raise ApiError("%s is already recorded. Changing it needs a correction with reason and MPIN (BMR page)." % jk, 409)
                 changes.append("%s: '%s' → '%s'" % (jk, o_s[:60], n_s[:60]))
         old_in, new_in = existing["inputs"] or {}, json.loads(v["inputs"])
         for k_ in sorted(set(old_in) | set(new_in)):
@@ -548,6 +557,8 @@ def _save_batch(u, b):
         sync_consumption(cur, no, u["id"])
         if changes:
             recalc_yield(cur, cfg, no)
+        if after:
+            after(cur)
         saved = fetch_batches(cur, no)[0]
     return jsonify({"batch": saved})
 
@@ -566,6 +577,8 @@ def add_reading(no):
         cfg = get_cfg(cur, bt["process"])
         if bt["status"] not in ("Running", "Hold"):
             raise ApiError("Readings can be added only while the batch is Running or on Hold.")
+        if req_seen(cur, b.get("rid"), no, "temperature-reading"):
+            return jsonify({"ok": True, "outOfRange": False, "duplicate": True})     # already saved earlier; only the reply was lost
         use_p2 = bool(cfg["pLabel"])
         p2 = None
         if use_p2:

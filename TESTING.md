@@ -271,3 +271,6 @@ Correction: pencil icon instead of Correct button; correction cards collapsed be
 - Source batches table (QC IBO/Camphor/Xylene, operator sign per row, total 8000–12000 kg); readings with operator sign and total reaction time; IBO rounds + highlighted Table 2 under steps 7 and 11; xylene block under step 13; yield worksheet (A, B, yield, NLT 75 %).
 - Only the operator signs source/catalyst/reading rows. Tests: test_f22.py (21), ui_f22.py (14); test_b, test_f2, test_s3 expectations updated.
 - Note: the double-click guard ignores a second click on the same button within 700 ms (tests wait 1 s).
+
+## Start/Edit page, version history, saving, calendar icon
+`ui_dev123.py` (Playwright, 58 checks). Needs the app running on 127.0.0.1:5055 with a fresh database; set `CHROME` to use a specific Chromium build. Run: `python3 ui_dev123.py`

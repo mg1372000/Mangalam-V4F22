@@ -139,3 +139,5 @@ CREATE TABLE IF NOT EXISTS batch_sources (
 CREATE INDEX IF NOT EXISTS ix_sources_src ON batch_sources (src_batch);
 CREATE INDEX IF NOT EXISTS ix_batches_reactor ON batches (reactor, start_at);
 ALTER TABLE batches ADD COLUMN IF NOT EXISTS overlap_remark TEXT NOT NULL DEFAULT '';
+-- Workflow the batch was created under. NULL = batches that existed before the reactor-only start workflow (left exactly as they were); 'reactor-only-1' = set by Start Batch.
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS workflow TEXT;

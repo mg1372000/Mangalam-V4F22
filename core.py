@@ -419,6 +419,40 @@ def sign(cur, u, b, roles=None):
         audit(cur, "SIGNED ON BEHALF", "%s signed with their own MPIN; entered by %s" % (sid, u["id"]))
     return out
 
+def req_seen(cur, rid, no, operation):
+    """Recognise retries only within the same user, batch and entry operation.
+
+    Drafts expire after 7 days, so IDs are retained for 30 days (including a
+    generous retry grace period). Cleanup runs transactionally with the next
+    add-entry request; the indexed delete is bounded to expired rows.
+    """
+    rid = str(rid or "").strip()[:80]
+    if not rid:
+        return False
+    u = g.get("user") or {}
+    uid = str(u.get("id") or "")
+    op = str(operation or "").strip()[:40]
+    if not op:
+        raise ApiError("Invalid request operation.", 400)
+    cur.execute("DELETE FROM request_ids WHERE created_at < now() - interval '30 days'")
+    cur.execute(
+        "INSERT INTO request_ids (req_id, batch_no, user_id, operation) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+        (rid, no, uid, op),
+    )
+    if cur.rowcount:
+        return False
+    cur.execute("SELECT batch_no, user_id, operation FROM request_ids WHERE req_id=%s", (rid,))
+    r = cur.fetchone()
+    if not r:
+        raise ApiError("Request ID could not be verified; retry with a new request ID.", 409)
+    if r["batch_no"] != no:
+        raise ApiError("Request ID already used for another batch.", 409)
+    if (r.get("user_id") or "") != uid:
+        raise ApiError("Request ID already used by another user.", 409)
+    if (r.get("operation") or "legacy") != op:
+        raise ApiError("Request ID already used for another entry operation.", 409)
+    return True
+
 def shift_of(d):
     h = d.astimezone(IST).hour
     return "A" if 7 <= h < 15 else ("B" if 15 <= h < 23 else "C")
@@ -509,12 +543,20 @@ def revoke_user_sessions(cur, uid):
 
 def _session_uid(token, tmo):
     now = datetime.now(timezone.utc).timestamp()
+    # The database is authoritative: never authorize from the process-local cache alone.
+    # This lookup also closes the cross-process revocation race after the deleting
+    # transaction commits. A request already authenticated before that commit may finish.
+    with db() as conn:
+        r = conn.execute(
+            "SELECT uid, extract(epoch FROM last_seen) AS seen FROM app_sessions WHERE token=%s",
+            (token,),
+        ).fetchone()
+    if not r:
+        _SESS.pop(token, None)
+        return None
+
     s_ = _SESS.get(token)
-    if not s_:
-        with db() as conn:
-            r = conn.execute("SELECT uid, extract(epoch FROM last_seen) AS seen FROM app_sessions WHERE token=%s", (token,)).fetchone()
-        if not r:
-            return None
+    if not s_ or s_[0] != r["uid"]:
         s_ = _SESS[token] = [r["uid"], float(r["seen"]), float(r["seen"])]
     if now - s_[1] > tmo * 60:
         _drop_token(token)
@@ -561,6 +603,26 @@ def load_session_user():
     g.user = {"id": u["id"], "role": u["role"], "mustChange": u["must_change"],
               "procs": [x for x in (u["processes"] or "").split(",") if x in ALL_ACCESS],
               "viewOnly": [x for x in (u["view_only"] or "").split(",") if x in ALL_ACCESS]}
+
+    # Enforce first-login / reset password changes for every authenticated API route.
+    # Read this flag from PostgreSQL on each request rather than the short-lived user
+    # cache, so a password reset/change takes effect immediately in this process.
+    with db() as conn:
+        state = conn.execute("SELECT must_change FROM app_users WHERE id=%s", (uid,)).fetchone()
+    must_change = bool(state and state["must_change"])
+    g.user["mustChange"] = must_change
+    if must_change:
+        allowed = (
+            (request.path == "/api/me" and request.method == "GET") or
+            (request.path == "/api/change-password" and request.method == "POST") or
+            (request.path == "/api/logout" and request.method == "POST")
+        )
+        if not allowed:
+            raise ApiError(
+                "You must change your password before using Mangalam.",
+                403,
+                {"code": "PASSWORD_CHANGE_REQUIRED"},
+            )
 
 _CFG_TMO = [15.0]
 
