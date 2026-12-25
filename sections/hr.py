@@ -154,5 +154,89 @@ def hr_employee_profile_set(uid):
     return jsonify({"ok": True})
 
 @app.route("/api/hr/employees/<uid>/resign", methods=["POST"])
-def hr_employee_resign():
-    pass
+def hr_employee_resign(uid):
+    u = _hr_user()
+    b = request.get_json(silent=True) or {}
+    end_date = _date(b.get("resignationDate"), "Resignation date")
+    remarks = _clean(b.get("remarks"), "Remarks", 500)
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT company_id,employee_no,designation,department,joining_date,employment_status FROM hr_employees WHERE user_id=%s FOR UPDATE", (uid,))
+        emp = cur.fetchone()
+        if not emp:
+            raise ApiError("Employee not found.", 404)
+        if emp["employment_status"] != "Active":
+            raise ApiError("Employee is already marked Former.")
+        if end_date < emp["joining_date"]:
+            raise ApiError("Resignation date cannot be before the current joining date.")
+        cur.execute("UPDATE hr_employees SET employment_status='Former',resignation_date=%s,updated_at=now() WHERE user_id=%s",
+                    (end_date,uid))
+        cur.execute("INSERT INTO hr_employment_history(user_id,company_id,employee_no,event_type,event_date,designation,department,remarks,recorded_by) "
+                    "VALUES (%s,%s,%s,'RESIGNED',%s,%s,%s,%s,%s)",
+                    (uid,emp["company_id"],emp["employee_no"],end_date,emp["designation"],emp["department"],remarks,u["id"]))
+        audit(cur, "HR EMPLOYEE RESIGNED", "%s / %s / %s" % (uid,emp["employee_no"],end_date.isoformat()))
+    return jsonify({"ok": True, "status": "Former"})
+
+@app.route("/api/hr/employees/<uid>/rejoin", methods=["POST"])
+def hr_employee_rejoin(uid):
+    u = _hr_user()
+    b = request.get_json(silent=True) or {}
+    start_date = _date(b.get("joiningDate"), "Rejoining date")
+    remarks = _clean(b.get("remarks"), "Remarks", 500)
+    try:
+        company_id = int(b.get("companyId"))
+    except (TypeError, ValueError):
+        raise ApiError("Select a valid company.")
+    designation = _clean(b.get("designation"), "Designation", 100)
+    department = _clean(b.get("department"), "Department", 100)
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT company_id,employee_no,designation,department,joining_date,resignation_date,employment_status "
+                    "FROM hr_employees WHERE user_id=%s FOR UPDATE", (uid,))
+        emp = cur.fetchone()
+        if not emp:
+            raise ApiError("Employee not found.", 404)
+        if emp["employment_status"] != "Former":
+            raise ApiError("Only a Former employee can be rejoined.")
+        if emp["resignation_date"] and start_date <= emp["resignation_date"]:
+            raise ApiError("Rejoining date must be after the previous resignation date.")
+        cur.execute("SELECT code FROM hr_companies WHERE id=%s AND active", (company_id,))
+        company = cur.fetchone()
+        if not company:
+            raise ApiError("Company not found or inactive.")
+        employee_no = emp["employee_no"]
+        event_type = "REJOINED"
+        if company_id != emp["company_id"]:
+            cur.execute("INSERT INTO hr_employee_id_sequences(company_id,last_no) VALUES (%s,0) ON CONFLICT (company_id) DO NOTHING",
+                        (company_id,))
+            cur.execute("UPDATE hr_employee_id_sequences SET last_no=last_no+1 WHERE company_id=%s RETURNING last_no",
+                        (company_id,))
+            seq = cur.fetchone()["last_no"]
+            employee_no = "%s-%05d" % (company["code"],seq)
+            event_type = "COMPANY_CHANGED"
+        cur.execute("UPDATE hr_employees SET company_id=%s,employee_no=%s,designation=%s,department=%s,"
+                    "employment_status='Active',joining_date=%s,resignation_date=NULL,updated_at=now() WHERE user_id=%s",
+                    (company_id,employee_no,designation,department,start_date,uid))
+        cur.execute("UPDATE app_users SET designation=%s,department=%s WHERE id=%s",(designation,department,uid))
+        cur.execute("INSERT INTO hr_employment_history(user_id,company_id,employee_no,event_type,event_date,designation,department,remarks,recorded_by) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (uid,company_id,employee_no,event_type,start_date,designation,department,remarks,u["id"]))
+        audit(cur, "HR EMPLOYEE REJOINED", "%s / %s / company %s" % (uid,employee_no,company["code"]))
+    return jsonify({"ok": True, "employeeNo": employee_no, "status": "Active"})
+
+@app.route("/api/hr/employees/<uid>/history", methods=["GET"])
+def hr_employee_history(uid):
+    _hr_user()
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT h.id,h.employee_no,h.event_type,h.event_date,h.designation,h.department,h.remarks,h.recorded_by,"
+            "c.code AS company_code,c.name AS company_name,h.recorded_at "
+            "FROM hr_employment_history h JOIN hr_companies c ON c.id=h.company_id "
+            "WHERE h.user_id=%s ORDER BY h.event_date,h.id", (uid,)
+        ).fetchall()
+    return jsonify({"history": [{
+        "id":r["id"],"employeeNo":r["employee_no"],"event":r["event_type"],"date":r["event_date"].isoformat(),
+        "designation":r["designation"],"department":r["department"],"remarks":r["remarks"],
+        "recordedBy":r["recorded_by"],"companyCode":r["company_code"],"companyName":r["company_name"],
+        "recordedAt":r["recorded_at"].isoformat()
+    } for r in rows]})
