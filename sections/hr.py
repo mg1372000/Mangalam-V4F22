@@ -1,0 +1,158 @@
+# SECTION: HR foundation
+# VERSION: 1.0
+# OWNS: Company master, employee master, individual employee accounts and immutable employment history.
+SECTION = "HR foundation"
+VERSION = "1.0"
+
+import re
+from datetime import date
+from flask import jsonify, request
+from werkzeug.security import generate_password_hash
+
+from core import app, ApiError, ROLES, audit, db, pw_ok, require
+
+NEEDS_FROM = {}
+
+def _clean(value, label, limit=120, required=False):
+    value = " ".join(str(value or "").split())
+    if required and not value:
+        raise ApiError("%s is required." % label)
+    if len(value) > limit:
+        raise ApiError("%s must be %d characters or fewer." % (label, limit))
+    return value
+
+def _date(value, label):
+    try:
+        return date.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        raise ApiError("%s must be a valid date (YYYY-MM-DD)." % label)
+
+def _hr_user():
+    return require({"admin", "hr"})
+
+def _company_out(r):
+    return {"id": r["id"], "code": r["code"], "name": r["name"], "active": r["active"]}
+
+@app.route("/api/hr/companies", methods=["GET"])
+def hr_companies_get():
+    _hr_user()
+    with db() as conn:
+        rows = conn.execute("SELECT id,code,name,active FROM hr_companies ORDER BY name").fetchall()
+    return jsonify({"companies": [_company_out(r) for r in rows]})
+
+@app.route("/api/hr/companies", methods=["POST"])
+def hr_companies_add():
+    u = _hr_user()
+    b = request.get_json(silent=True) or {}
+    code = _clean(b.get("code"), "Company code", 12, True).upper()
+    name = _clean(b.get("name"), "Company name", 120, True)
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{1,11}", code):
+        raise ApiError("Company code must be 2–12 letters, digits, hyphens or underscores.")
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("INSERT INTO hr_companies(code,name,created_by) VALUES (%s,%s,%s) RETURNING id,code,name,active",
+                    (code, name, u["id"]))
+        row = cur.fetchone()
+        cur.execute("INSERT INTO hr_employee_id_sequences(company_id,last_no) VALUES (%s,0)", (row["id"],))
+        audit(cur, "HR COMPANY ADDED", "%s (%s)" % (name, code))
+    return jsonify({"ok": True, "company": _company_out(row)}), 201
+
+@app.route("/api/hr/employees", methods=["GET"])
+def hr_employees_get():
+    _hr_user()
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT e.user_id,e.company_id,c.code AS company_code,c.name AS company_name,e.employee_no,e.full_name,"
+            "e.designation,e.department,e.plant,e.email,e.phone,e.employment_status,e.joining_date,e.resignation_date "
+            "FROM hr_employees e JOIN hr_companies c ON c.id=e.company_id "
+            "ORDER BY c.name,e.full_name"
+        ).fetchall()
+    return jsonify({"employees": [{
+        "userId": r["user_id"], "companyId": r["company_id"], "companyCode": r["company_code"],
+        "companyName": r["company_name"], "employeeNo": r["employee_no"], "name": r["full_name"],
+        "designation": r["designation"], "department": r["department"], "plant": r["plant"],
+        "email": r["email"], "phone": r["phone"], "status": r["employment_status"],
+        "joiningDate": r["joining_date"].isoformat(), "resignationDate": r["resignation_date"].isoformat() if r["resignation_date"] else None
+    } for r in rows]})
+
+@app.route("/api/hr/employees", methods=["POST"])
+def hr_employee_add():
+    u = _hr_user()
+    b = request.get_json(silent=True) or {}
+    uid = _clean(b.get("userId"), "Login ID", 30, True)
+    password = b.get("temporaryPassword", "")
+    role = b.get("applicationRole") or "employee"
+    if not re.fullmatch(r"[A-Za-z0-9._-]{3,30}", uid):
+        raise ApiError("Login ID must be 3–30 letters, digits, dots, underscores or hyphens.")
+    if not pw_ok(password):
+        raise ApiError("Temporary password must be 8+ characters with letters and digits.")
+    if role not in (ROLES - {"admin", "hr"}):
+        raise ApiError("Invalid application role. HR cannot grant Admin or HR permissions.")
+    company_id = b.get("companyId")
+    try:
+        company_id = int(company_id)
+    except (TypeError, ValueError):
+        raise ApiError("Select a valid company.")
+    name = _clean(b.get("name"), "Employee name", 120, True)
+    designation = _clean(b.get("designation"), "Designation", 100)
+    department = _clean(b.get("department"), "Department", 100)
+    plant = _clean(b.get("plant"), "Plant", 100)
+    email = _clean(b.get("email"), "Email", 160)
+    phone = _clean(b.get("phone"), "Phone", 30)
+    joining_date = _date(b.get("joiningDate") or date.today().isoformat(), "Joining date")
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ApiError("Email address is not valid.")
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM hr_companies WHERE id=%s AND active", (company_id,))
+        if not cur.fetchone():
+            raise ApiError("Company not found or inactive.")
+        cur.execute("SELECT 1 FROM app_users WHERE id=%s", (uid,))
+        if cur.fetchone():
+            raise ApiError("Login ID already exists.")
+        cur.execute("INSERT INTO app_users(id,role,pw_hash,must_change,emp_name,designation,plant,department,email) "
+                    "VALUES (%s,%s,%s,TRUE,%s,%s,%s,%s,%s)",
+                    (uid, role, generate_password_hash(password), name, designation, plant, department, email))
+        cur.execute("INSERT INTO hr_employee_id_sequences(company_id,last_no) VALUES (%s,0) ON CONFLICT (company_id) DO NOTHING",
+                    (company_id,))
+        cur.execute("UPDATE hr_employee_id_sequences SET last_no=last_no+1 WHERE company_id=%s RETURNING last_no",
+                    (company_id,))
+        seq = cur.fetchone()["last_no"]
+        cur.execute("SELECT code FROM hr_companies WHERE id=%s", (company_id,))
+        code = cur.fetchone()["code"]
+        employee_no = "%s-%05d" % (code, seq)
+        cur.execute("INSERT INTO hr_employees(user_id,company_id,employee_no,full_name,designation,department,plant,email,phone,joining_date,created_by) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (uid,company_id,employee_no,name,designation,department,plant,email,phone,joining_date,u["id"]))
+        cur.execute("INSERT INTO hr_employment_history(user_id,company_id,employee_no,event_type,event_date,designation,department,recorded_by) "
+                    "VALUES (%s,%s,%s,'JOINED',%s,%s,%s,%s)",
+                    (uid,company_id,employee_no,joining_date,designation,department,u["id"]))
+        audit(cur, "HR EMPLOYEE ADDED", "%s / %s / company %s / app role %s" % (name, employee_no, code, role))
+    return jsonify({"ok": True, "userId": uid, "employeeNo": employee_no, "applicationRole": role}), 201
+
+@app.route("/api/hr/employees/<uid>/profile", methods=["POST"])
+def hr_employee_profile_set(uid):
+    u = _hr_user()
+    b = request.get_json(silent=True) or {}
+    name = _clean(b.get("name"), "Employee name", 120, True)
+    designation = _clean(b.get("designation"), "Designation", 100)
+    department = _clean(b.get("department"), "Department", 100)
+    plant = _clean(b.get("plant"), "Plant", 100)
+    email = _clean(b.get("email"), "Email", 160)
+    phone = _clean(b.get("phone"), "Phone", 30)
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ApiError("Email address is not valid.")
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE hr_employees SET full_name=%s,designation=%s,department=%s,plant=%s,email=%s,phone=%s,updated_at=now() "
+                    "WHERE user_id=%s", (name,designation,department,plant,email,phone,uid))
+        if not cur.rowcount:
+            raise ApiError("Employee not found.", 404)
+        cur.execute("UPDATE app_users SET emp_name=%s,designation=%s,department=%s,plant=%s,email=%s WHERE id=%s",
+                    (name,designation,department,plant,email,uid))
+        audit(cur, "HR EMPLOYEE PROFILE", "%s: %s / %s" % (uid,name,designation))
+    return jsonify({"ok": True})
+
+@app.route("/api/hr/employees/<uid>/resign", methods=["POST"])
+def hr_employee_resign():
+    pass
