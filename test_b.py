@@ -117,3 +117,4 @@ import subprocess
 rc = subprocess.run([sys.executable, "-c", "import app as A; print('Camphor Test' in A.PROC_NAMES and 'Camphor Test' in A.pdefs.PDEF and 'Camphor Test' in A.ALL_ACCESS)"], capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(__file__)))
 ok("new process kept after restart (registry reload)", rc.stdout.strip().endswith("True"), rc.stdout + rc.stderr[-200:])
 print("\nB TOTAL %d  FAILED %d" % (N[0], F[0]))
+sys.exit(1 if F[0] else 0)
