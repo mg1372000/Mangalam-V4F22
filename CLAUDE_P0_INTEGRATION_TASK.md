@@ -251,3 +251,123 @@ This dated update supersedes the earlier pre-integration restrictions in this ta
 ### Required next action for Claude
 
 Do a post-merge audit on the latest `p0-sample-management` tip. Verify all merged code against the preservation and safety checklist above, run the tests in a disposable environment, fix any regressions on P0 only, and update this report with evidence. Do not merge UI or deploy.
+
+
+---
+
+## Final consolidated P0 verification assignment — 2026-12-25
+
+**This section supersedes earlier branch-boundary and no-merge instructions above. Follow this latest assignment.**
+
+### Current repository state to verify independently
+
+The project owner has authorized consolidation of all branch code into `p0-sample-management`.
+
+Reported merges:
+- PR #4 — QA/developer/BMR integration → P0; merge commit `5ce96b894efbd5c492ffdca4b1ec54fa9f1d295d`.
+- PR #5 — security H1/M1 → P0; merge commit `214b543eb2dd6a892ffb136bbd3cdea2e3af504c`.
+- PR #3 — responsive UI changes from `ui-design` → P0; merge commit `73083231e5f32dabefe25c24228c585f3c3b41f2`.
+
+The latest GitHub comparison reported zero commits ahead for every other branch against P0:
+`main`, `data-fixes`, `developer`, `security-hardening`, `security-fix-h1-m1`, `auditor`, `qa-fix-request-id-scope-retention`, and `ui-design`.
+
+These are reported facts to verify from live GitHub. Do not assume them blindly. Confirm all branch names, current tips, merge commits, PR states, and compare results yourself. Do not reset or force-push any branch.
+
+### Assignment
+
+Act as an independent senior engineer, QA lead, security reviewer, and release auditor. Verify that **all code from every repository branch is represented in P0**, and that the consolidated application is correct. Review source code and execute the complete feasible test suite. Do not stop at a GitHub merge/compare check or a superficial code review.
+
+Work only on `p0-sample-management`. Fix defects found there, add regression tests, and commit fixes to that branch. Do not merge into `main`, deploy, or touch production data.
+
+### 1. Branch and source completeness audit
+
+1. Fetch the latest repository state and record the P0 starting SHA.
+2. Enumerate every remote branch; do not rely only on the list in this file.
+3. Compare every branch against P0. Record each branch's tip SHA, ahead/behind counts, and unique commits/files if any.
+4. Verify PRs #3, #4, and #5 are merged into P0 and their merge SHAs are present in P0 history.
+5. Inspect the full diff and commit history of all branches, including `auditor`. Confirm no code, tests, migrations, documentation, or configuration change was omitted.
+6. Check for unmerged commits, deleted files, conflicting versions, accidental duplicate implementations, and source files that differ despite zero ahead commits.
+7. Confirm `main` has not been modified by this assignment.
+8. If any branch has unique work missing from P0, report it and integrate it into P0 only after reviewing conflicts and preserving existing P0 behavior. Do not skip a branch.
+
+### 2. Mandatory code review areas
+
+- Sample No. generation, deterministic historical backfill, uniqueness, sequence/default behavior, and QC display/API mapping.
+- `samples.components` and `samples.extra` JSONB rename collision protection, rollback safety, and audit trail.
+- All sample creation and dispatch entry points: Sample Management, column samples, flaker, dashboard, BMR, and any alternate frontend routes. Confirm there is no duplicate or unsafe send path.
+- Sample number consistency across creation, list/detail views, reports, BMR, QC, and historical records.
+- BMR creation/editing, version history, workflow state, calculations, signatures, print/export, correction reasons and MPIN enforcement.
+- Reactor-only rules for new batches and compatibility with legacy batches.
+- Request-ID/idempotency scoping, uniqueness, retries, concurrency, and retention/expiry cleanup.
+- Authentication, session validity/revocation across multiple processes, password changes, authorization, CSRF, and frontend session handling.
+- Every shared file changed by developer, QA, and security work; specifically inspect `core.py`, `sections/auth.py`, `sections/batches.py`, `sections/bmr.py`, `schema/020_batches.sql`, `schema/090_bmr.sql`, and `static/js/10_core_session.js`.
+- UI/CSS integration from PR #3: selector correctness, specificity, responsive behavior, overflow, navigation, modals, forms, tables, and regressions at mobile/tablet/desktop sizes.
+- All other permissions, audit logging, data retention, error handling, and backward compatibility.
+
+### 3. Required test execution
+
+First inspect the repository's actual test configuration and enumerate **all** test files, test commands, migrations, and CI workflows. Run the canonical project test command and every relevant test file. At minimum, locate and run the existing suites/helpers where present, including:
+- `test_session_revocation.py`
+- `test_f22.py`, `test_f9.py`, `test_f11.py`, `test_f20.py`
+- `test_b.py`, `test_c.py`, `test_sm.py`, `test_fix4.py`
+- `ui_b.py`, `ui_dev123.py`, `ui_fix4.py`
+
+Do not assume these are the complete suite: discover and run every additional maintained test.
+
+Execute and report:
+1. Python syntax/compile and lint/type checks configured by the repository.
+2. Full unit and integration/API test suites.
+3. Fresh database migration from an empty disposable PostgreSQL database.
+4. Upgrade migration from a representative prior schema with seeded legacy data.
+5. Migration re-run/idempotency and rollback/transaction behavior where supported.
+6. Sample No. backfill, sequence continuation, concurrent creation, uniqueness, and historical mapping.
+7. JSONB collision cases: old key only, new key only, both keys with equal values, both keys with conflicting values, null/missing keys, rollback, and audit record.
+8. Sample-send workflows from every frontend/backend entry point and role/permission combinations.
+9. BMR create/edit/correct/version/signature/print/history and legacy-batch regression cases.
+10. Request-ID duplicate/retry/concurrent requests, scope isolation across users/batches/operations, and expiry/retention cleanup.
+11. Session revocation/password change across separate app workers/processes and unauthorized/expired session cases.
+12. Browser end-to-end tests and responsive visual/interaction checks at 375px, 768px, 1024px, and 1400px (or the project's defined breakpoints).
+13. Static asset loading, JavaScript syntax, CSS parsing, selector impact, and console/network errors.
+14. Full regression run after all fixes.
+
+Use a disposable local/test database only. Never connect tests to production. Never run destructive test scripts without inspecting their effects and confirming the target is disposable. Do not fabricate test results or mark unexecuted checks as passed.
+
+### 4. Fix and commit
+
+- Fix all confirmed P0 regressions and security/data-integrity defects.
+- Add focused regression tests for every defect fixed.
+- Keep changes scoped to P0; do not rewrite unrelated code.
+- Re-run the affected tests and then the full suite.
+- Inspect the final diff for secrets, debug code, test artifacts, unrelated changes, and accidental data/schema loss.
+- Commit fixes to `p0-sample-management` with clear messages. Do not force-push.
+
+### 5. Required report in this same file
+
+Append a new dated **Final Verification Report** to this file. Include:
+
+- P0 starting and final commit SHAs.
+- Complete list of every branch and its tip SHA, ahead/behind counts against P0.
+- PR #3/#4/#5 merge status and merge SHAs.
+- A branch-by-branch and commit-by-commit completeness result.
+- Full changed-file inventory and reconciliation notes.
+- Exact environment versions, dependency setup, database version, and test database setup.
+- Every test command exactly as run, result, duration if available, and relevant output/failed test names.
+- Separate totals for PASSED, FAILED, BLOCKED, and NOT RUN.
+- Migration/upgrade and seeded historical-data results.
+- Browser/device viewport results and screenshots/artifacts where available.
+- Security findings, severity, fix commit, and retest evidence.
+- Known limitations and remaining risks.
+- A clear final decision: **READY FOR RELEASE REVIEW** or **NOT READY**.
+
+A test is PASSED only when actually executed successfully. A code read, GitHub merge, static inspection, or branch comparison is not a substitute for runtime testing.
+
+### 6. Stop conditions and boundaries
+
+- Do not deploy or merge into `main`.
+- Do not access, alter, or test against production data.
+- Do not change repository visibility, secrets, or branch protection.
+- Do not force-push or rewrite history.
+- If credentials, dependencies, database access, or browser infrastructure are missing, report the exact blocker and complete all other checks that can safely run.
+- Do not ask the owner to repeat instructions already stated here. Ask only when a genuine business-rule or data-integrity decision is required.
+
+**Start now. Verify the latest P0 branch, perform the full audit and test matrix, fix issues on P0, and update this file with evidence.**
