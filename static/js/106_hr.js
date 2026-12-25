@@ -11,6 +11,7 @@ async function renderHRPage(){
   $('hrSelfProfile').innerHTML=`<div class="kv">${[['Employee name',e.name],['Employee ID',e.employeeNo],['Company',e.companyName+' ('+e.companyCode+')'],['Designation (job title)',e.designation],['Application role (permissions)',ROLE_LABEL[e.applicationRole]||e.applicationRole],['Department',e.department],['Plant',e.plant],['Joining date',e.joiningDate],['Employment status',e.status],['Email',e.email],['Phone',e.phone]].map(([k,v])=>`<div><span>${esc(k)}</span>${esc(v||'—')}</div>`).join('')}</div>`;
   const at=await api('GET','/api/hr/attendance/mine');
   $('hrSelfProfile').insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">My attendance</h3><div class="tw"><table><thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Approval</th></tr></thead><tbody>${(at.rows||[]).map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.status)}</td><td>${esc(x.checkIn||'—')}</td><td>${esc(x.checkOut||'—')}</td><td>${esc(x.hours)}</td><td>${esc(x.approvalStatus)}</td></tr>`).join('')}</tbody></table></div>`);
+  await hrLoadEmployeeLeave(e);
   return;
  }
  const data=await Promise.all([api('GET','/api/hr/companies'),api('GET','/api/hr/employees')]);
@@ -37,8 +38,25 @@ async function renderHRPage(){
  </div><div class="actions"><button class="btn" onclick="hrAddAttendance()">Save attendance as pending</button><button class="btn secondary" onclick="dl('/api/hr/attendance/template','Mangalam_HR_Attendance_Template.xlsx')">Download Excel template</button></div></div>
  <div class="panel"><h3>Bulk Excel attendance upload</h3><div class="sub">.xlsx files only, up to 5 MB. Common machine headers are recognized. If a machine uses unusual headers, provide a JSON column map using canonical keys: employeeNo, userId, date, status, checkIn, checkOut, shift, remarks.</div><div class="formgrid"><div class="field"><label>Company</label><select id="hrImportCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label>Excel workbook</label><input id="hrAttendanceFile" type="file" accept=".xlsx"></div><div class="field"><label>Optional machine column mapping (JSON)</label><textarea id="hrColumnMap" rows="2" placeholder='{"employeeNo":"Badge Number","date":"Punch Date","status":"Attendance Status"}'></textarea></div></div><div class="actions"><button class="btn" onclick="hrUploadAttendance()">Upload attendance</button></div><div id="hrImportResult" class="sub"></div></div>
  <div class="panel"><h3>Pending attendance review</h3><div class="actions"><button class="btn secondary small" onclick="hrLoadPending()">Refresh pending records</button></div><div class="tw" id="hrPendingTable"></div></div>
+ <div class="panel"><h3>Leave management</h3><div class="sub">Company-specific leave types, annual allocations and configurable sequential approval workflow.</div><div class="formgrid">
+ <div class="field"><label>Leave type code</label><input id="hrLeaveCode"></div><div class="field"><label>Leave type name</label><input id="hrLeaveName"></div>
+ <div class="field"><label><input id="hrLeavePaid" type="checkbox" checked> Paid leave</label><label><input id="hrLeaveHalf" type="checkbox" checked> Half-day allowed</label></div>
+ <div class="field"><label><input id="hrLeaveCarry" type="checkbox"> Carry-forward allowed</label><input id="hrLeaveCarryLimit" type="number" min="0" step="0.5" value="0" placeholder="Carry-forward limit"></div>
+ <div class="field"><label><input id="hrLeaveEncash" type="checkbox"> Encashment allowed</label><button class="btn small" onclick="hrAddLeaveType()">Add leave type</button></div>
+ </div>
+ <div class="sectiontitle">Default approval workflow</div><div class="formgrid">
+ <div class="field"><label>Workflow name</label><input id="hrWorkflowName" value="Standard Leave Approval"></div>
+ <div class="field"><label>Steps (JSON)</label><textarea id="hrWorkflowSteps" rows="3">[{"type":"Manager"},{"type":"Role","role":"hr"}]</textarea></div>
+ <div class="field"><label><input id="hrWorkflowDefault" type="checkbox" checked> Set as default workflow</label><button class="btn small" onclick="hrAddLeaveWorkflow()">Save workflow</button></div>
+ </div>
+ <div class="sectiontitle">Leave allocation</div><div class="formgrid">
+ ${hrField('Employee login ID','hrLeaveUser')}${hrField('Leave type ID','hrLeaveTypeId','number')}${hrField('Year','hrLeaveYear','number',`value="${new Date().getFullYear()}"`)}${hrField('Allocated days','hrLeaveAllocation','number','min="0" step="0.5"')}
+ </div><div class="actions"><button class="btn" onclick="hrAllocateLeave()">Save allocation</button></div>
+ <div class="sectiontitle">Pending approval queue</div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveQueue()">Refresh leave queue</button></div><div class="tw" id="hrLeaveQueue"></div>
+ <div class="sectiontitle">Leave report</div><div class="formgrid"><div class="field"><label>From</label><input id="hrLeaveReportFrom" type="date"></div><div class="field"><label>To</label><input id="hrLeaveReportTo" type="date"></div></div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveReport()">Run report</button></div><div class="tw" id="hrLeaveReport"></div>
+ </div>
  <div class="panel"><h3>Employee register</h3><div class="tw" id="hrEmployeeTable"></div></div>`;
- hrRenderEmployeeTable();hrLoadPending();
+ hrRenderEmployeeTable();hrLoadPending();hrLoadLeaveQueue();
 }
 async function hrAddCompany(){
  const name=$('hrCompanyName').value.trim(),code=$('hrCompanyCode').value.trim();
@@ -93,6 +111,40 @@ async function hrAddPolicy(){
 }
 async function hrAddShift(){
  try{await api('POST','/api/hr/shifts',{companyId:$('hrOrgCompany').value,code:$('hrShiftCode').value,name:$('hrShiftName').value,start:$('hrShiftStart').value,end:$('hrShiftEnd').value,breakMinutes:$('hrShiftBreak').value});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrLoadEmployeeLeave(e){
+ try{
+  const [types,bal,req]=await Promise.all([api('GET','/api/hr/leave/types/'+e.companyId),api('GET','/api/hr/leave/balances'),api('GET','/api/hr/leave/mine')]);
+  $('hrSelfProfile').insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">My leave balances</h3><div class="tw"><table><thead><tr><th>Leave type</th><th>Allocated</th><th>Carry forward</th><th>Used</th><th>Available</th></tr></thead><tbody>${(bal.balances||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.allocated)}</td><td>${esc(x.carriedForward)}</td><td>${esc(x.used)}</td><td>${esc(x.available)}</td></tr>`).join('')}</tbody></table></div>
+  <h3 style="margin-top:18px">Apply for leave</h3><div class="formgrid"><div class="field"><label>Leave type</label><select id="empLeaveType">${(types.types||[]).filter(x=>x.active).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+  ${hrField('From date','empLeaveStart','date')}${hrField('To date','empLeaveEnd','date')}<div class="field"><label><input type="checkbox" id="empLeaveHalf"> Half day (single date only)</label></div>${hrField('Reason','empLeaveReason')}</div><div class="actions"><button class="btn" onclick="hrSubmitLeave()">Submit leave request</button></div>
+  <h3 style="margin-top:18px">My leave requests</h3><div class="tw"><table><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Reason</th><th></th></tr></thead><tbody>${(req.requests||[]).map(x=>`<tr><td>${esc(x.leaveType)}</td><td>${esc(x.startDate)} – ${esc(x.endDate)}</td><td>${esc(x.days)}</td><td>${esc(x.status)}</td><td>${esc(x.reason)}</td><td>${x.status==='Pending'?'<button class="btn small warn" onclick="hrCancelLeave('+x.id+')">Cancel</button>':''}</td></tr>`).join('')}</tbody></table></div>`);
+ }catch(e){$('hrSelfProfile').insertAdjacentHTML('beforeend','<div class="sub">Leave self-service is not available yet: '+esc(e.message)+'</div>')}
+}
+async function hrSubmitLeave(){
+ try{const r=await api('POST','/api/hr/leave/apply',{leaveTypeId:$('empLeaveType').value,startDate:$('empLeaveStart').value,endDate:$('empLeaveEnd').value,halfDay:$('empLeaveHalf').checked,reason:$('empLeaveReason').value});alert('Leave request submitted for '+r.days+' day(s).');await renderHRPage()}catch(e){alert(e.message)}
+}
+async function hrCancelLeave(id){if(!confirm('Cancel this pending leave request?'))return;try{await api('POST','/api/hr/leave/'+id+'/cancel',{});await renderHRPage()}catch(e){alert(e.message)}}
+async function hrAddLeaveType(){
+ try{await api('POST','/api/hr/leave/types',{companyId:$('hrOrgCompany').value,code:$('hrLeaveCode').value,name:$('hrLeaveName').value,paid:$('hrLeavePaid').checked,halfDayAllowed:$('hrLeaveHalf').checked,carryForwardAllowed:$('hrLeaveCarry').checked,carryForwardLimit:$('hrLeaveCarryLimit').value,encashmentAllowed:$('hrLeaveEncash').checked});alert('Leave type created.');}catch(e){alert(e.message)}
+}
+async function hrAddLeaveWorkflow(){
+ let steps;try{steps=JSON.parse($('hrWorkflowSteps').value)}catch(e){return alert('Approval steps must be valid JSON.')}
+ try{await api('POST','/api/hr/leave/workflows',{companyId:$('hrOrgCompany').value,name:$('hrWorkflowName').value,steps,isDefault:$('hrWorkflowDefault').checked});alert('Leave approval workflow saved.')}catch(e){alert(e.message)}
+}
+async function hrAllocateLeave(){
+ try{await api('POST','/api/hr/leave/allocate',{userId:$('hrLeaveUser').value,leaveTypeId:$('hrLeaveTypeId').value,year:$('hrLeaveYear').value,allocated:$('hrLeaveAllocation').value});alert('Leave allocation saved.')}catch(e){alert(e.message)}
+}
+async function hrLoadLeaveQueue(){
+ try{const d=await api('GET','/api/hr/leave/queue');$('hrLeaveQueue').innerHTML=`<table><thead><tr><th>Employee</th><th>Leave type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Step</th><th>Actions</th></tr></thead><tbody>${(d.requests||[]).map(x=>`<tr><td>${esc(x.name)}<div class="sub">${esc(x.employeeNo)}</div></td><td>${esc(x.leaveType)}</td><td>${esc(x.startDate)} – ${esc(x.endDate)}</td><td>${esc(x.days)}</td><td>${esc(x.reason)}</td><td>${esc(x.step)}</td><td><button class="btn small" onclick="hrDecideLeave(${x.id},'Approve')">Approve</button> <button class="btn small warn" onclick="hrDecideLeave(${x.id},'Reject')">Reject</button></td></tr>`).join('')||'<tr><td colspan="7">No leave requests awaiting your approval.</td></tr>'}</tbody></table>`}catch(e){alert(e.message)}
+}
+async function hrDecideLeave(id,decision){
+ const remarks=prompt('Approval remarks (optional):')||'';if(!confirm(decision+' this leave request?'))return;
+ try{await api('POST','/api/hr/leave/'+id+'/decide',{decision,remarks});await hrLoadLeaveQueue()}catch(e){alert(e.message)}
+}
+async function hrLoadLeaveReport(){
+ try{const cid=$('hrOrgCompany').value,d=await api('GET','/api/hr/leave/report/'+cid+'?from='+encodeURIComponent($('hrLeaveReportFrom').value)+'&to='+encodeURIComponent($('hrLeaveReportTo').value));
+ $('hrLeaveReport').innerHTML=`<table><thead><tr><th>Leave type</th><th>Status</th><th>Requests</th><th>Days</th></tr></thead><tbody>${d.rows.map(x=>`<tr><td>${esc(x.leaveType)}</td><td>${esc(x.status)}</td><td>${esc(x.requests)}</td><td>${esc(x.days)}</td></tr>`).join('')}</tbody></table>`}catch(e){alert(e.message)}
 }
 async function hrAddAttendance(){
  const body={companyId:$('hrAttendanceCompany').value,employeeNo:$('hrAttendanceEmp').value,date:$('hrAttendanceDate').value,
