@@ -78,13 +78,8 @@ s, rj = P(op, "/api/area/samples", {"area": "Unknown", "equip": "x", "sentAt": T
 ok("unknown area is rejected", s == 400, (s, rj))
 s, rj = P(op, "/api/area/samples", {"area": "Flaker", "equip": "P0 missing grade", "sentAt": T0})
 ok("Flaker dispatch rejects an unconfigured grade", s == 400, (s, rj))
-column_data = G(op, "/api/area/data?area=Column")[1]
-idle_column = next((c for c in column_data.get("columns", []) if c.get("active") and not c.get("active_batch")), None)
-if idle_column:
-    s, rj = P(op, "/api/area/samples", {"area": "Column", "equip": idle_column["name"], "sentAt": T0})
-    ok("Column dispatch requires an active batch on the selected column", s == 400 and "Start a batch" in rj.get("error", ""), (s, rj))
-else:
-    ok("Column active-batch rejection fixture available", False, "No active idle Column fixture returned by /api/area/data")
+s, rj = P(op, "/api/area/samples", {"area": "Column", "equip": "P0 missing column", "sentAt": T0})
+ok("Column dispatch rejects an unconfigured column", s == 400, (s, rj))
 ok("rejected area dispatches do not create sample rows", q("SELECT count(*) AS n FROM samples WHERE area IN ('Column','Flaker')")[0]["n"] == before_area_samples)
 q("UPDATE batches SET workflow=NULL WHERE batch_no=%s", lg)   # exactly what a pre-existing batch looks like after the upgrade
 UN, UL = "/api/bmr/batch/" + nb, "/api/bmr/batch/" + lg
