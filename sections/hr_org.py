@@ -138,10 +138,12 @@ def hr_policies_get(company_id):
     u=require()
     with db() as conn:
         cur=conn.cursor();_company_access(cur,u,company_id)
-        cur.execute("SELECT id,title,body,effective_from,expires_on,acknowledgement_required,active FROM hr_company_policies WHERE company_id=%s AND active ORDER BY effective_from DESC",(company_id,))
+        cur.execute("SELECT p.id,p.title,p.body,p.effective_from,p.expires_on,p.acknowledgement_required,p.active,"
+                    "EXISTS(SELECT 1 FROM hr_policy_acknowledgements a WHERE a.policy_id=p.id AND a.user_id=%s) AS acknowledged "
+                    "FROM hr_company_policies p WHERE p.company_id=%s AND p.active ORDER BY p.effective_from DESC",(u["id"],company_id))
         rows=cur.fetchall()
     return jsonify({"policies":[{"id":r["id"],"title":r["title"],"body":r["body"],"effectiveFrom":r["effective_from"].isoformat(),
-        "expiresOn":r["expires_on"].isoformat() if r["expires_on"] else None,"ackRequired":r["acknowledgement_required"],"active":r["active"]} for r in rows]})
+        "expiresOn":r["expires_on"].isoformat() if r["expires_on"] else None,"ackRequired":r["acknowledgement_required"],"acknowledged":r["acknowledged"],"active":r["active"]} for r in rows]})
 
 @app.route("/api/hr/policies",methods=["POST"])
 def hr_policy_add():
