@@ -132,6 +132,7 @@ tr.oos td{background:#fff3f3}td.red,.red{color:#b42323;font-weight:700}input.red
 @media(max-width:600px){
  #bmrmaster,.page #bmrmaster{min-width:0;max-width:100%;box-sizing:border-box}
  #bmrmaster .panel{min-width:0;max-width:100%;box-sizing:border-box}
+ #bmrmaster *{min-width:0}
  #bmrmaster .panel>div[style*="display:flex"]{min-width:0;flex-wrap:wrap}
  #bmrmaster .panel>div[style*="display:flex"]>input{flex:1 1 150px;min-width:0;width:auto!important}
  #bmrmaster .grid3{grid-template-columns:minmax(0,1fr)}
