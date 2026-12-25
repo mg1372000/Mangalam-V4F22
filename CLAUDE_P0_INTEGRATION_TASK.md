@@ -2,7 +2,7 @@
 
 **Repository:** `mg1372000/Mangalam-V4F22`  
 **Branch:** `p0-sample-management`  
-**Last verified code HEAD:** `1e9b8ff96c174ab89e0fe78961e7799bc24ed0d8` (documentation update follows)  
+**Last verified code HEAD:** `279012521d0f5421e64f26a62e9399e9cc1cf44f` (documentation update follows)  
 **Release status:** **NOT READY**
 
 This file contains only outstanding P0 release gates. Reconcile integrated PR #3 (UI CSS), PR #4 (QA/developer/BMR), PR #5 (security), current source, and agent discussions before reopening any older requirement. Do not redo completed work unless a new failure requires it.
@@ -40,7 +40,7 @@ Tested code SHA: `1e9b8ff96c174ab89e0fe78961e7799bc24ed0d8`.
 - `test_b.py` now checks a positive master version for every process; specific Isomerisation version/history checks remain. QC signing now uses the account's post-change password so the test adapter can apply the test MPIN. Application authorization is unchanged.
 - `test_c.py` no longer assumes BOM signature slots exist. Stage F6 deliberately removes BOM sign-off slots from all four approved system masters; the test now verifies that a stale BOM-signing target is rejected.
 - `ui_dev123.py` now waits for the MPIN setup modal to close before the New Batch action.
-- `ui_b.py` now includes the additional responsive pages. These checks are committed but not yet proven green by a completed browser run.
+- `ui_b.py` now includes the additional responsive pages. The latest run found one 375 px BMR editor overflow; the CSS wrapping fix is committed and is being re-tested.
 
 ### Integrated work not to redo
 
