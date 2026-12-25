@@ -3,7 +3,7 @@
 # OWNS: Company/cross-company announcements, acknowledgements and in-app notifications.
 from datetime import date
 from flask import jsonify, request
-from core import app, ApiError, audit, db, require
+from core import app, ApiError, audit, db, now_ist, require
 
 NEEDS_FROM = {}
 
@@ -124,7 +124,7 @@ def hr_notifications_get():
     with db() as conn:
         cur=conn.cursor()
         # Birthday and work-anniversary reminders are generated once per employee per calendar day when they open notifications.
-        day=date.today();key=int(day.strftime("%Y%m%d"))
+        day=now_ist().date();key=int(day.strftime("%Y%m%d"))
         cur.execute("INSERT INTO hr_notifications(user_id,kind,title,body,ref_type,ref_id) "
                     "SELECT e.user_id,'birthday','Happy birthday','Wishing you a happy birthday.','birthday',%s "
                     "FROM hr_employees e JOIN app_users a ON a.id=e.user_id AND a.active "
