@@ -276,6 +276,8 @@ def hr_employee_rejoin(uid):
             seq = cur.fetchone()["last_no"]
             employee_no = "%s-%05d" % (company["code"],seq)
             event_type = "COMPANY_CHANGED"
+        if company_id != emp["company_id"]:
+            cur.execute("DELETE FROM hr_employee_weekly_offs WHERE user_id=%s",(uid,))
         cur.execute("UPDATE hr_employees SET company_id=%s,employee_no=%s,designation=%s,department=%s,"
                     "department_id=NULL,designation_id=NULL,reports_to_user_id=NULL,"
                     "employment_status='Active',joining_date=%s,resignation_date=NULL,updated_at=now() WHERE user_id=%s",
