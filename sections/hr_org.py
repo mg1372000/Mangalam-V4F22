@@ -24,6 +24,14 @@ def _company(cur,cid):
     if not r: raise ApiError("Company not found or inactive.")
     return r
 
+def _company_access(cur,u,cid):
+    company=_company(cur,cid)
+    if u["role"] not in ("admin","hr"):
+        cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s AND employment_status='Active'",(u["id"],))
+        emp=cur.fetchone()
+        if not emp or emp["company_id"]!=company["id"]:raise ApiError("Not permitted for this company.",403)
+    return company
+
 @app.route("/api/hr/org/<int:company_id>",methods=["GET"])
 def hr_org_get(company_id):
     _hr()
@@ -103,9 +111,9 @@ def hr_org_chart(company_id):
 
 @app.route("/api/hr/holidays/<int:company_id>",methods=["GET"])
 def hr_holidays_get(company_id):
-    require()
+    u=require()
     with db() as conn:
-        cur=conn.cursor();_company(cur,company_id)
+        cur=conn.cursor();_company_access(cur,u,company_id)
         cur.execute("SELECT id,holiday_date,name,holiday_type FROM hr_company_holidays WHERE company_id=%s ORDER BY holiday_date",(company_id,))
         rows=cur.fetchall()
     return jsonify({"holidays":[{"id":r["id"],"date":r["holiday_date"].isoformat(),"name":r["name"],"type":r["holiday_type"]} for r in rows]})
@@ -127,9 +135,9 @@ def hr_holiday_add():
 
 @app.route("/api/hr/policies/<int:company_id>",methods=["GET"])
 def hr_policies_get(company_id):
-    require()
+    u=require()
     with db() as conn:
-        cur=conn.cursor();_company(cur,company_id)
+        cur=conn.cursor();_company_access(cur,u,company_id)
         cur.execute("SELECT id,title,body,effective_from,expires_on,acknowledgement_required,active FROM hr_company_policies WHERE company_id=%s AND active ORDER BY effective_from DESC",(company_id,))
         rows=cur.fetchall()
     return jsonify({"policies":[{"id":r["id"],"title":r["title"],"body":r["body"],"effectiveFrom":r["effective_from"].isoformat(),
@@ -156,9 +164,9 @@ def hr_policy_add():
 
 @app.route("/api/hr/shifts/<int:company_id>",methods=["GET"])
 def hr_shifts_get(company_id):
-    require()
+    u=require()
     with db() as conn:
-        cur=conn.cursor();_company(cur,company_id)
+        cur=conn.cursor();_company_access(cur,u,company_id)
         cur.execute("SELECT id,code,name,start_time,end_time,break_minutes,crosses_midnight,active FROM hr_shifts WHERE company_id=%s ORDER BY code",(company_id,))
         rows=cur.fetchall()
     return jsonify({"shifts":[{"id":r["id"],"code":r["code"],"name":r["name"],"start":r["start_time"].isoformat(),
