@@ -121,3 +121,14 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - PostgreSQL cloud setup is **configured in source but not run**. No cloud test execution was requested in this step; no result is claimed.
 - Browser test setup remains pending. Next implement Playwright/Chromium installation, application startup on port 5055, browser executable configuration and isolated database handling for `ui_b.py`, `ui_dev123.py` and `ui_fix4.py`.
 - Keep the workflow and all fixes on `p0-sample-management`; do not merge to `main`, deploy, or connect to production.
+
+
+## Chromium browser cloud test setup — implementation committed, not executed
+
+- Added a dedicated `browser-regression` job to `.github/workflows/p0-cloud-verify.yml`.
+- Installs Playwright 1.57.0, its Chromium browser, PostgreSQL 16 and `poppler-utils` (required by the BMR print/PDF assertions).
+- Each browser suite gets a fresh disposable `cfui` database and a fresh Waitress application process on `127.0.0.1:5055`.
+- Configures the browser path through `CHROME`; the browser job discovers Playwright's installed Chromium executable.
+- Updated `ui_b.py` to use `CHROME` when supplied, otherwise detect `/usr/bin/chromium` before falling back to `/usr/bin/google-chrome`. This removes the known hard-coded Chrome-only path.
+- Browser suites configured: `ui_b.py`, `ui_dev123.py`, `ui_fix4.py`. The job checks explicit failure output as well as process exit codes.
+- Browser configuration is **committed but not executed**. No viewport or browser pass is claimed. Additional 375/768/1024/1400 responsive viewport coverage still needs a dedicated verified test; existing helpers do not collectively prove all four widths.
