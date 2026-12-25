@@ -17,7 +17,26 @@ SELECT setval(
   'sample_number_seq',
   GREATEST(
     (SELECT last_value FROM sample_number_seq),
-    COALESCE((SELECT MAX(id) FROM samples), 1)
+    COALESCE((SELECT MAX(id) FROM samples), 1),
+    COALESCE((
+      SELECT MAX((substring(sample_no FROM '^SMP-([0-9]+)
+
+ALTER TABLE samples
+  ALTER COLUMN sample_no SET DEFAULT ('SMP-' || lpad(nextval('sample_number_seq')::text, 8, '0'));
+ALTER TABLE samples ALTER COLUMN sample_no SET NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_samples_sample_no ON samples (sample_no);
+))::bigint)
+      FROM samples
+      WHERE sample_no ~ '^SMP-[0-9]+
+
+ALTER TABLE samples
+  ALTER COLUMN sample_no SET DEFAULT ('SMP-' || lpad(nextval('sample_number_seq')::text, 8, '0'));
+ALTER TABLE samples ALTER COLUMN sample_no SET NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_samples_sample_no ON samples (sample_no);
+
+    ), 1)
   ),
   (SELECT is_called FROM sample_number_seq)
     OR EXISTS (SELECT 1 FROM samples)
