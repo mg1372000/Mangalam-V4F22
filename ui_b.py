@@ -15,7 +15,12 @@ def mk(ctx):
 def login(p, u, pw, newpw=None):
     p.goto(URL); p.fill("#loginUser", u); p.fill("#loginPass", pw); p.click("#loginGate button.btn"); p.wait_for_timeout(900)
     if p.locator("#cpOld").count() and p.locator("#cpOld").is_visible():
-        p.fill("#cpOld", pw); p.fill("#cpNew", newpw); p.fill("#cpNew2", newpw); p.click("#modalBody button.btn"); p.wait_for_timeout(700)
+        if not newpw:
+            raise AssertionError("M1 test setup requires a replacement password")
+        p.fill("#cpOld", pw); p.fill("#cpNew", newpw); p.fill("#cpNew2", newpw); p.click("#modalBody button.btn")
+        p.wait_for_function("() => document.querySelector('#loginGate').style.display !== 'none' && document.querySelector('#loginError').textContent.includes('Please sign in again')")
+        p.fill("#loginUser", u); p.fill("#loginPass", newpw); p.click("#loginGate button.btn")
+        p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
     p.wait_for_timeout(900)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
         p.fill("#mpOld", (newpw if (newpw and u!="x") else pw)); p.fill("#mpNew","4827"); p.fill("#mpNew2","4827"); p.click("#modalBody button.btn"); p.wait_for_timeout(600)
