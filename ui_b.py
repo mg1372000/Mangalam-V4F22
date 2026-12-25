@@ -31,6 +31,14 @@ def pdf_text(p, path):
     return subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True).stdout
 def sign(p, pw):
     p.wait_for_selector("#askModal:not(.hidden)"); p.fill("#ak_password", "4827"); p.click("#akOk"); p.wait_for_timeout(900)
+def check_widths(p, label):
+    original = p.evaluate("window.innerWidth")
+    for width in (375, 768, 1024, 1400):
+        p.set_viewport_size({"width": width, "height": 900})
+        p.wait_for_timeout(200)
+        overflow = p.evaluate("document.documentElement.scrollWidth > window.innerWidth + 2")
+        ok("%s viewport %dpx" % (label, width), not overflow, overflow)
+    p.set_viewport_size({"width": original, "height": 1000})
 now = datetime.now()
 with sync_playwright() as pw:
     browser_path = os.environ.get("CHROME") or ("/usr/bin/chromium" if os.path.exists("/usr/bin/chromium") else "/usr/bin/google-chrome")
@@ -39,6 +47,7 @@ with sync_playwright() as pw:
     ad = mk(ctx); login(ad, "admin", "admin123", "admin1239x")
     ok("Admin sees Master Data in the menu", ad.locator("#nav button[data-page=settings]").is_visible())
     op = mk(ctx); login(op, "operator", "operator123", "operator1239x")
+    check_widths(op, "Operator dashboard")
     ok("operator does not see Master Data", not op.locator("#nav button[data-page=settings]").is_visible())
     nav(ad, "settings"); ad.click("#mdHome button:has-text('BMR Documents')"); ad.wait_for_timeout(1500)
     ok("page title and editor shown", ad.inner_text("#pageTitle") == "BMR Master" and "Admin: edit BMR" in ad.inner_text("#bmrmaster"))
