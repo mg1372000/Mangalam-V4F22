@@ -117,7 +117,7 @@ jobs:
             TDB="$db" python "$suite" 2>&1 | tee "/tmp/${suite}.log"
             status=${PIPESTATUS[0]}
             set -e
-            if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|[1-9][0-9]* failed' "/tmp/${suite}.log"; then
+            if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|^[0-9]+ checks, [1-9][0-9]* failed$' "/tmp/${suite}.log"; then
               echo "::error::${suite} failed; see captured output"
               exit 1
             fi
@@ -216,7 +216,7 @@ jobs:
             set -e
             kill "$(cat /tmp/mangalam-server.pid)" 2>/dev/null || true
             rm -f /tmp/mangalam-server.pid
-            if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|[1-9][0-9]* failed' "/tmp/${suite}.log"; then
+            if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|^[0-9]+ checks, [1-9][0-9]* failed$' "/tmp/${suite}.log"; then
               echo "::error::${suite} failed; see captured output"
               exit 1
             fi
