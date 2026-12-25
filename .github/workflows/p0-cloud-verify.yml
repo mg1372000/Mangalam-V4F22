@@ -1,0 +1,59 @@
+name: P0 Cloud Verification
+
+on:
+  push:
+    branches:
+      - p0-sample-management
+    paths:
+      - "app.py"
+      - "core.py"
+      - "sections/**"
+      - "schema/**"
+      - "requirements.txt"
+      - "test_session_revocation.py"
+      - ".github/workflows/p0-cloud-verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p0-cloud-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-and-session:
+    name: Source compile and session security unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout P0
+        uses: actions/checkout@v4
+        with:
+          ref: p0-sample-management
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compile application and section modules
+        run: python -m compileall -q app.py core.py sections
+
+      - name: Run database-independent session security tests
+        env:
+          SECRET_KEY: ci-session-test-only
+        run: python -m unittest -v test_session_revocation
+
+      - name: Record tested revision
+        if: always()
+        run: |
+          echo "Tested P0 revision: $GITHUB_SHA"
+          python --version
