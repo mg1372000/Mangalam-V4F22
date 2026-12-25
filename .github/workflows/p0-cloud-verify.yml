@@ -11,6 +11,10 @@ on:
       - "schema/**"
       - "requirements.txt"
       - "test_session_revocation.py"
+      - "test_*.py"
+      - "mpin_patch.py"
+      - "pdefs.py"
+      - "TESTING.md"
       - ".github/workflows/p0-cloud-verify.yml"
   workflow_dispatch:
 
