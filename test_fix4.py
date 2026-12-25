@@ -36,7 +36,7 @@ def q(sql, *a):
         cur = conn.cursor(); cur.execute(sql, a)
         return cur.fetchall() if cur.description else None
 ad, op, qc = cl("admin", "admin123"), cl("operator", "operator123"), cl("qc", "qc123")
-OPW = "operator1239x"
+OPW = "operator123A9x"
 now = A.now_ist(); T0 = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
 body = lambda r: {"reactor": r, "operator": "operator", "shift": "A", "startAt": T0, "checklistDone": True,
                   "inp": {"alphaPinene": 11000, "slurryAP": 100, "tio2FreshCharge": 12, "tio2SpentCharge": 18, "feedPct": 95}}
