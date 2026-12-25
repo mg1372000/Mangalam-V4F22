@@ -15,7 +15,6 @@ CREATE TABLE IF NOT EXISTS hr_announcements (
   published_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   expires_on DATE,
   CHECK (length(trim(title)) BETWEEN 1 AND 180),
-  CHECK (expires_on IS NULL OR expires_on>=published_at::date)
 );
 CREATE INDEX IF NOT EXISTS ix_hr_announcements_audience ON hr_announcements(company_id,active,published_at DESC);
 
