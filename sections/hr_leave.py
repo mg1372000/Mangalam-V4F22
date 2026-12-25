@@ -6,7 +6,7 @@ from decimal import Decimal
 from flask import jsonify, request
 from core import app, ApiError, ROLES, audit, db, require
 
-NEEDS_FROM = {}
+NEEDS_FROM = {"hr_comms": ["notify_user"]}
 
 def _hr(): return require({"admin","hr"})
 def _text(v,label,n=100):
@@ -184,6 +184,18 @@ def hr_leave_apply():
                 if not approver:raise ApiError("Your employee profile has no reporting manager; contact HR.")
             cur.execute("INSERT INTO hr_leave_request_approvals(request_id,step_no,approver_type,approver_role,approver_user_id) "
                         "VALUES (%s,%s,%s,%s,%s)",(rid,step["step_no"],step["approver_type"],step["approver_role"],approver))
+        first=steps[0]
+        first_user=first["approver_user_id"] if first["approver_type"]=="User" else (
+            emp["reports_to_user_id"] if first["approver_type"]=="Manager" else None)
+        if first_user:
+            notify_user(cur,first_user,"leave_approval","Leave approval required","Request #%s is awaiting your review."%rid,"leave",rid)
+        elif first["approver_type"]=="Role":
+            if first["approver_role"]=="manager":
+                cur.execute("SELECT e.user_id FROM hr_employees e JOIN app_users a ON a.id=e.user_id AND a.active WHERE e.company_id=%s AND a.role=%s",(cid,first["approver_role"]))
+            else:
+                cur.execute("SELECT id AS user_id FROM app_users WHERE active AND role=%s",(first["approver_role"],))
+            for recipient in cur.fetchall():
+                notify_user(cur,recipient["user_id"],"leave_approval","Leave approval required","Request #%s is awaiting your review."%rid,"leave",rid)
         audit(cur,"HR LEAVE APPLIED","Request #%s / %s days / %s to %s"%(rid,days,start,end))
     return jsonify({"ok":True,"requestId":rid,"days":float(days),"status":"Pending"}),201
 
@@ -242,6 +254,7 @@ def hr_leave_decide(request_id):
         if decision=="Reject":
             cur.execute("UPDATE hr_leave_request_approvals SET status='Skipped' WHERE request_id=%s AND step_no>%s AND status='Pending'",(request_id,req["current_step"]))
             cur.execute("UPDATE hr_leave_requests SET status='Rejected',decided_at=now() WHERE id=%s",(request_id,))
+            notify_user(cur,req["user_id"],"leave_rejected","Leave request rejected","Your leave request #%s was rejected."%request_id,"leave",request_id)
         else:
             cur.execute("SELECT count(*) AS n FROM hr_leave_request_approvals WHERE request_id=%s AND status='Pending'",(request_id,))
             if cur.fetchone()["n"]==0:
@@ -255,8 +268,22 @@ def hr_leave_decide(request_id):
                 cur.execute("INSERT INTO hr_leave_balance_events(user_id,leave_type_id,leave_year,event_type,amount,remarks,recorded_by) "
                             "VALUES (%s,%s,%s,'Leave Used',%s,%s,%s)",
                             (req["user_id"],req["leave_type_id"],year,req["days"],"Approved leave request #%s"%request_id,u["id"]))
+                notify_user(cur,req["user_id"],"leave_approved","Leave request approved","Your leave request #%s was approved."%request_id,"leave",request_id)
             else:
+                next_no=req["current_step"]+1
                 cur.execute("UPDATE hr_leave_requests SET current_step=current_step+1 WHERE id=%s",(request_id,))
+                cur.execute("SELECT * FROM hr_leave_request_approvals WHERE request_id=%s AND step_no=%s",(request_id,next_no))
+                nxt=cur.fetchone()
+                if nxt:
+                    recipients=[nxt["approver_user_id"]] if nxt["approver_user_id"] else []
+                    if nxt["approver_type"]=="Role":
+                        if nxt["approver_role"]=="manager":
+                            cur.execute("SELECT e.user_id FROM hr_employees e JOIN app_users a ON a.id=e.user_id AND a.active WHERE e.company_id=%s AND a.role=%s",(req["company_id"],nxt["approver_role"]))
+                        else:
+                            cur.execute("SELECT id AS user_id FROM app_users WHERE active AND role=%s",(nxt["approver_role"],))
+                        recipients.extend(r["user_id"] for r in cur.fetchall())
+                    for recipient in recipients:
+                        notify_user(cur,recipient,"leave_approval","Leave approval required","Request #%s is awaiting your review."%request_id,"leave",request_id)
         audit(cur,"HR LEAVE "+st,"Request #%s / step %s"%(request_id,req["current_step"]))
     return jsonify({"ok":True,"decision":st})
 
