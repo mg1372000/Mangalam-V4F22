@@ -49,9 +49,9 @@ The browser suites verify responsive layouts at 375/768/1024/1400 px for Operato
 - [ ] Implement and test sample cooldown and valid QC-result reuse rules; first reconcile exact matching key, HH:MM scope, tank association, override permission/reason and audit behavior.
 - [ ] Verify all sample lifecycle transitions and status timestamps across reactor, Column, Flaker and BMR-originated samples, including pending, received, result, approved and rejected states.
 - [ ] Review BMR/BOM material-consumption linkage, standard-vs-actual quantities, duplicate entry prevention and historical reconciliation.
-- [ ] Review Admin process configuration: backdating limits, date/time modes, step dependencies, QC tests/specifications/ranges, rich-text instructions, mandatory/duplicate/move-step controls and yield calculations.
-- [ ] Review master-data rename/collision handling and historical references before any consolidation or cleanup.
-- [ ] Complete security/deployment configuration review: default credentials, MPIN/password protections, throttling/lockout, HTTPS/security headers, DB least privilege, dynamic SQL identifiers and production settings.
+- [x] Source-review Admin process configuration validation and audit behavior (2026-12-25); remediation/test matrix remains open for UI/API mapping, malformed payloads, numeric boundaries, date/time/backdating, step dependencies, QC specs/ranges, rich text, mandatory/duplicate/move-step controls and yield calculations.
+- [x] Source-review master-data rename/collision behavior (2026-12-25); remediation remains open for full-inventory duplicate detection, complete reference coverage, concurrency, material-ledger effects and immutable historical-label/GMP semantics.
+- [x] Source-review application security/deployment configuration (2026-12-25); HIGH-RISK remediation remains open: known default bootstrap credentials, plain HTTP/0.0.0.0 serving, missing inspected-app security headers, disabled branch protection, and unverified production DB grants/secrets/network/TLS/backup controls.
 - [ ] Complete migration/upgrade compatibility and final historical-data/audit/permission review; record evidence and known limitations.
 - [ ] Reconcile outstanding shared-file and open-PR changes independently before any merge.
 - [ ] Keep this checklist and `CLAUDE.md` synchronized; move items to Completed only after source evidence and tests confirm them.
@@ -66,3 +66,13 @@ Use a literal forward slash `/` as the path separator in ordinary URLs. Example:
 - Do not merge, deploy, migrate production or manually dispatch cloud workflows without explicit approval. Automatic CI on branch commits is allowed.
 - Do not remove distinct sample-send paths, weaken MPIN/security, loosen assertions without evidence, or rewrite historical records.
 - Keep changes minimal. Report exact files, commit, tested SHA, test results and remaining risks.
+
+
+## P1 audit evidence — 2026-12-25
+
+- Reviewed `sections/admin.py`, `sections/masterlists.py`, `sections/users.py`, `sections/auth.py`, `sections/mpin.py`, `sections/startup.py`, `core.py`, `app.py`, auth/master-list schemas, Admin/master-data UI scripts and focused regression tests.
+- Admin process config has substantial server-side validation and reasoned audit logging; full field coverage and boundary testing remain unverified.
+- Master-list JSONB collision protection has a focused regression test. Successful cascades rewrite historical names; full inventory duplicate detection and GMP historical-label semantics remain unresolved.
+- Password/session/MPIN protections are present, but first-boot known default credentials and plain HTTP serving are release-blocking deployment risks. The branch protection API reports protection disabled.
+- Production secrets, PostgreSQL grants, network/TLS termination, backup/restore and host configuration were not inspected; no production system was accessed.
+- No source-code change or production action was made during this audit. The audit rows above mean source review completed, not remediation complete. Release remains NOT READY.
