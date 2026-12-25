@@ -1,9 +1,9 @@
 # SECTION: QC
-# VERSION: 1.0
+# VERSION: 1.1
 # OWNS: Samples, A.R. numbers, results, approvals, sample edits and history.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'QC'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
 import re
@@ -85,7 +85,7 @@ def spec_is_info(cur, bt, b):
     return str(b.get("purpose") or "") == "inprocess"
 
 def sample_out(r):
-    return {"id": r["id"], "no": r["batch_no"], "ar": r["ar_no"] or "",
+    return {"id": r["id"], "sampleNo": r["sample_no"], "no": r["batch_no"], "ar": r["ar_no"] or "",
             "sentAt": out_local(r["sent_at"]), "sentBy": r["sent_by"], "receivedAt": out_local(r["received_at"]),
             "receivedBy": r["received_by"], "comps": r["components"] or {}, "total": num(r["total"]),
             "ratio": num(r["ratio"]), "totalReason": r["total_reason"] or "", "meets": r["meets"],
