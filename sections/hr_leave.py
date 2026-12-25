@@ -4,7 +4,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 from flask import jsonify, request
-from core import app, ApiError, ROLES, audit, db, require
+from core import app, ApiError, ROLES, audit, db, now_ist, require
 
 NEEDS_FROM = {"hr_comms": ["notify_user"]}
 
@@ -101,7 +101,7 @@ def hr_leave_workflow_add():
 def hr_leave_balances_get():
     u=require();uid=request.args.get("userId") or u["id"]
     if u["role"] not in ("admin","hr") and uid!=u["id"]:raise ApiError("Not permitted.",403)
-    year=int(request.args.get("year") or date.today().year)
+    year=int(request.args.get("year") or now_ist().date().year)
     with db() as conn:
         rows=conn.execute("SELECT b.leave_year,b.allocated,b.carried_forward,b.adjustment,b.used,b.encashed,t.id AS type_id,t.code,t.name "
                           "FROM hr_leave_balances b JOIN hr_leave_types t ON t.id=b.leave_type_id "
