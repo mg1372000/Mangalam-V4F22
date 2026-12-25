@@ -135,3 +135,97 @@ jobs:
         run: |
           sudo journalctl -u postgresql --no-pager -n 200
           sudo -u postgres psql -p 5433 -c "\\l" || true
+
+  browser-regression:
+    name: Chromium browser regression suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout P0
+        uses: actions/checkout@v4
+        with:
+          ref: p0-sample-management
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install PostgreSQL, PDF and application dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-client-16 poppler-utils
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+
+      - name: Configure disposable PostgreSQL 16
+        run: |
+          sudo sed -i "s/^#\\?port = .*/port = 5433/" /etc/postgresql/16/main/postgresql.conf
+          sudo sed -i "s/^#\\?unix_socket_directories = .*/unix_socket_directories = '\\/tmp'/" /etc/postgresql/16/main/postgresql.conf
+          echo "local all all trust" | sudo tee /etc/postgresql/16/main/pg_hba.conf
+          sudo pg_ctlcluster 16 main restart
+          sudo -u postgres psql -p 5433 -c "CREATE ROLE pgtest WITH LOGIN SUPERUSER;"
+          pg_isready -h /tmp -p 5433 -U pgtest
+
+      - name: Run browser regression suites against fresh databases
+        env:
+          PGHOST: /tmp
+          PGPORT: "5433"
+          PGUSER: pgtest
+          PGDB: cfui
+          DB_HOST: /tmp
+          DB_PORT: "5433"
+          DB_USER: pgtest
+          DB_NAME: cfui
+          SECRET_KEY: ci-only-not-for-production
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROME="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          run_browser_suite() {
+            suite="$1"
+            echo "::group::${suite} on fresh browser database"
+            if [ -f /tmp/mangalam-server.pid ]; then
+              kill "$(cat /tmp/mangalam-server.pid)" 2>/dev/null || true
+              rm -f /tmp/mangalam-server.pid
+            fi
+            dropdb --if-exists --host=/tmp --port=5433 --username=pgtest cfui
+            createdb --host=/tmp --port=5433 --username=pgtest cfui
+            DB_HOST=/tmp DB_PORT=5433 DB_USER=pgtest DB_NAME=cfui SECRET_KEY=ci-only-not-for-production \
+              nohup python -c "import app; from waitress import serve; serve(app.app, host='127.0.0.1', port=5055)" > "/tmp/mangalam-server.log" 2>&1 &
+            echo $! > /tmp/mangalam-server.pid
+            ready=0
+            for i in $(seq 1 40); do
+              if curl --fail --silent http://127.0.0.1:5055/ >/dev/null; then ready=1; break; fi
+              sleep 1
+            done
+            if [ "$ready" -ne 1 ]; then
+              cat /tmp/mangalam-server.log
+              echo "::error::Mangalam app did not start for ${suite}"
+              exit 1
+            fi
+            set +e
+            PGHOST=/tmp PGDB=cfui CHROME="$CHROME" python "$suite" 2>&1 | tee "/tmp/${suite}.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            kill "$(cat /tmp/mangalam-server.pid)" 2>/dev/null || true
+            rm -f /tmp/mangalam-server.pid
+            if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|[1-9][0-9]* failed' "/tmp/${suite}.log"; then
+              echo "::error::${suite} failed; see captured output"
+              exit 1
+            fi
+            echo "::endgroup::"
+          }
+          run_browser_suite ui_b.py
+          run_browser_suite ui_dev123.py
+          run_browser_suite ui_fix4.py
+
+      - name: Browser and server diagnostics
+        if: failure()
+        run: |
+          cat /tmp/mangalam-server.log || true
+          sudo journalctl -u postgresql --no-pager -n 200
