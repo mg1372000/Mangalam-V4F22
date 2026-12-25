@@ -204,10 +204,10 @@ async function hrLoadEmployeeComms(e){
  try{
   const [ann,pol,not]=await Promise.all([api('GET','/api/hr/announcements'),api('GET','/api/hr/policies/'+e.companyId),api('GET','/api/hr/notifications')]);
   const root=$('hrSelfProfile');
-  root.insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">Company announcements</h3><div>${(ann.announcements||[]).map(a=>`<div class="panel"><strong>${esc(a.title)}</strong><div class="sub">${esc(a.publishedAt)}</div><p>${esc(a.body)}</p>${a.ackRequired?(a.acknowledged?'<span class="pill g">Acknowledged</span>':'<button class="btn small" onclick="hrAckAnnouncement('+a.id+')">Acknowledge</button>'):''}</div>`).join('')||'<div class="sub">No announcements.</div>'}</div>
+  if(!$('hrNotificationList'))root.insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">Company announcements</h3><div>${(ann.announcements||[]).map(a=>`<div class="panel"><strong>${esc(a.title)}</strong><div class="sub">${esc(a.publishedAt)}</div><p>${esc(a.body)}</p>${a.ackRequired?(a.acknowledged?'<span class="pill g">Acknowledged</span>':'<button class="btn small" onclick="hrAckAnnouncement('+a.id+')">Acknowledge</button>'):''}</div>`).join('')||'<div class="sub">No announcements.</div>'}</div>
   <h3 style="margin-top:18px">Company policies</h3><div>${(pol.policies||[]).map(p=>`<div class="panel"><strong>${esc(p.title)}</strong><p>${esc(p.body)}</p>${p.ackRequired?(p.acknowledged?'<span class="pill g">Acknowledged</span>':'<button class="btn small" onclick="hrAckPolicy('+p.id+')">Acknowledge policy</button>'):''}</div>`).join('')||'<div class="sub">No active policies.</div>'}</div>`);
-  root.insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">In-app notifications</h3><div class="actions"><button class="btn small secondary" onclick="hrLoadNotifications()">Refresh</button><button class="btn small secondary" onclick="hrReadAllNotifications()">Mark all read</button></div><div id="hrSelfNotificationList"></div>`);
-  await hrRenderNotifications(not.notifications||[],"hrSelfNotificationList");
+  root.insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">In-app notifications</h3><div class="actions"><button class="btn small secondary" onclick="hrLoadNotifications()">Refresh</button><button class="btn small secondary" onclick="hrReadAllNotifications()">Mark all read</button></div><div id="hrNotificationList"></div>`);
+  await hrRenderNotifications(not.notifications||[]);
  }catch(err){$('hrSelfProfile').insertAdjacentHTML('beforeend','<div class="sub">Announcements or notifications unavailable: '+esc(err.message)+'</div>')}
 }
 async function hrPublishAnnouncement(){
