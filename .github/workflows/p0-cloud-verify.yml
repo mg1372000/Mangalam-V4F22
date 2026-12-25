@@ -15,6 +15,7 @@ on:
       - "ui_*.py"
       - "mpin_patch.py"
       - "pdefs.py"
+      - "static/**"
       - "TESTING.md"
       - ".github/workflows/p0-cloud-verify.yml"
   workflow_dispatch:
