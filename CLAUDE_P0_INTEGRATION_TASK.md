@@ -225,3 +225,10 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - `test_fix4.py` now creates a disposable Column fixture through the Admin API, starts a Column batch, dispatches a sample as Production, and checks that the saved sample uses the exact running batch number and selected Column.
 - Latest P0 HEAD: `8218cf4804af3b0faa15f17c0af0599d8dec4425`.
 - Source-level test addition only; PostgreSQL/browser execution remains unrun. Cloud execution remains skipped.
+
+
+## Deterministic area-dispatch fixtures — 2026-12-25
+
+- `test_fix4.py` now creates its own active Flaker grade and month code before testing successful Flaker sample dispatch; it also creates and starts its own Column batch before checking sample-to-batch linkage.
+- Latest P0 code commit: `1e0e4b0f373935b490c3e54abea2752d0cda7060`.
+- These regression tests have not been executed. Cloud execution remains skipped.
