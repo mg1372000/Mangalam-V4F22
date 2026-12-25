@@ -2,35 +2,57 @@
 
 Repository: `mg1372000/Mangalam-V4F22`
 Active branch: `p0-sample-management`
-Current verified branch HEAD at handoff: `d8636eb6de7b1cb547fab90d0af2864d52592e08` (code under CI: `21be63089797e14ff7613850cf15d06fe449e7fe`)
+Current branch HEAD: `92fd501b5d9949236421b99a8a01883c26ba3e7c` (documentation-only reconciliation)
+Latest fully tested code SHA: `bcbca9cefdf117cc0a14985feb207275f7f170ca`
+Latest automatic CI: [P0 Cloud Verification #51803991631](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/51803991631) — all three jobs PASS.
 
-## Scope
-- Work only on `p0-sample-management`.
-- Read `CLAUDE_P0_INTEGRATION_TASK.md` first. It is the active, remaining-work checklist; do not revive the older broad 100+ item brainstorm as open work without source evidence.
-- Do not repeat completed implementation or test-harness work unless a new failure proves it is necessary.
-- Inspect current source and fixtures before editing. Make the smallest safe change.
-- Preserve BMR history, sample/QC records, signatures, audit trails and permissions.
-- Use disposable PostgreSQL databases only. Never access or modify production data.
-- Do not merge, deploy, migrate production, or manually dispatch cloud workflows without explicit approval. Branch commits may trigger the configured automatic CI.
-- Do not weaken tests or application security merely to obtain a pass.
+## Scope and guardrails
+- Work only on `p0-sample-management`; never modify `main`.
+- Read `CLAUDE_P0_INTEGRATION_TASK.md` first. It contains the current P0 gate and verified completion record.
+- Do not revive old broad brainstorm lists as open tasks without checking current source and agent work.
+- Do not redo completed implementation or test-harness work unless a new failure proves it necessary.
+- Inspect source, schema, API contracts and fixtures before editing. Make the smallest safe change.
+- Preserve historical BMR, sample/QC, production and material records; signatures; audit trails; permissions and GMP history.
+- Use disposable PostgreSQL databases only. Never access or mutate production data.
+- Do not merge, deploy, run production migrations or manually dispatch cloud workflows without explicit user approval. Automatic branch CI is allowed.
+- Do not weaken application authorization or tests to obtain a pass.
 
 ## Required workflow
-1. Verify branch and HEAD before work.
-2. Read the exact failing test and application route/contract.
-3. Identify whether the failure is an application defect, stale fixture/assertion, or environment issue.
-4. Make a minimal change and add/adjust a regression assertion.
-5. Run the narrow test first, then the relevant suite.
-6. Report exact files, commit, commands, results and remaining risks. Distinguish passed, failed, blocked and not run.
+1. Verify branch and HEAD.
+2. Read the current requirement and trace it through UI, API, schema and tests.
+3. Reconcile it as Implemented, Partially Implemented, Missing, Defective or Unverified.
+4. Distinguish application defects from stale fixtures, assertions or environment problems.
+5. Make a minimal change and add a regression test.
+6. Run the narrow test, then the relevant suite.
+7. Report exact files, commit, tested SHA, commands/results and remaining risks.
 
-## Next P1 task — Sample dispatch entry points
+## Completed reconciliation — do not repeat
 
-Source audit on the current branch confirms:
-- The main-menu **Samples** page lists samples across reactor processes, Column and Flaker, but its send form currently populates only `DB.procs` / reactor batches (`static/index.html`, `static/js/103_samples_page.js`, `static/js/20_dashboard_batches.js`).
-- Column and Flaker already have their own send actions through `aSendSample()` and `/api/area/samples` (`static/js/40_column_flaker_area.js`, `sections/areas.py`).
-- BMR step-level sample sending already exists through `e2Sample()` and `/api/batches/<batch>/samples` (`static/js/75_ebmr_page.js`, `sections/qc.py`).
-- There is no separate dashboard send button: `sendSample()` is invoked by the Samples-page form in `static/index.html`. Do not remove it as a dashboard duplicate.
+- P0 source compile/session-security, PostgreSQL 16 and all three Chromium suites pass on code SHA `bcbca9cefdf117cc0a14985feb207275f7f170ca`.
+- PostgreSQL: 273 checks, 0 failed across eight suites.
+- Browser: `ui_b.py` 70/70, `ui_dev123.py` 59/59, `ui_fix4.py` 30/30.
+- Responsive checks cover Operator dashboard, Samples, QC Samples, Column, Flaker, Flaker QC, BMR master editor and e-BMR at 375/768/1024/1400 px.
+- Integrated BMR/QA work includes start/edit, versions, async save/draft recovery, duplicate-request protection, equipment validation and historical workflow handling.
+- Integrated security H1/M1 work includes password/session and MPIN protections; authorization remains unchanged.
+- `test_fix4.py` covers sample-number uniqueness, batch dispatch, Column/Flaker dispatch, role checks and JSONB rename-collision behavior.
+- BMR step-level sample sending exists through `e2Sample()` and `/api/batches/<batch>/samples`.
+- Column and Flaker area-page sample sending exists through `aSendSample()` and `/api/area/samples`.
+- Main-menu Samples send form now supports reactor process, Column and Flaker. Column choices require an active Column with a running batch; Flaker choices require an active grade with a valid current batch. Browser coverage verifies the choices and eligibility filtering. Existing area-page and BMR actions are preserved.
+- There is no separate dashboard sample-send button. Do not remove or duplicate the Samples-page form as a supposed dashboard duplicate.
 
-After P0 CI is green, implement the previously requested Column and Flaker choices in the main-menu Samples send form. Use the existing `/api/area/samples` contract, show only accessible/eligible equipment (active Column with a running batch; active Flaker grade), preserve the area-page and BMR send actions, and add browser regression coverage. Do not duplicate or remove distinct workflow actions.
+## Next P1 task — Sample detail card and workflow tracking
 
-## Current release gate
-Release remains **NOT READY**. The current CI run is recorded in `CLAUDE_P0_INTEGRATION_TASK.md`; resolve every listed item and obtain a clean, relevant verification result before recommending release.
+Reconcile the main-menu Samples list against the approved project requirement before changing it.
+
+Desired behavior from the project requirements:
+- Clicking the A.R. number or Sample number opens the sample detail card.
+- Show sample number, A.R. number, source/equipment or batch, sent by/time, received by/time, QC result, current status (including Pending), and remarks.
+- Prefer a horizontal workflow stepper for Sent → Received → Result entered / Pending approval → Approved or Rejected, using actual persisted timestamps/statuses.
+- Investigate existing sample history and link/open tracking before adding fields or schema. Reuse existing API/history where possible; do not invent audit data or silently change historical records.
+- Preserve the one-AR-per-sample relationship and existing reactor, Column, Flaker and BMR sample-send paths.
+- Add browser/API regression coverage and verify role-based visibility.
+
+Before implementing, inspect `sample_out`, sample-history routes/schema, and current Samples page rendering. Mark each field/step as present, missing or unverified. Do not add a new migration until the existing schema and audit behavior are understood.
+
+## Release gate
+Release remains **NOT READY** until the final historical BMR/sample/QC data, signatures, audit trails, permissions, migration compatibility and production workflow review is completed and documented. Passing automated CI alone is not production release approval.
