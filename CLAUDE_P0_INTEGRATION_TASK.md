@@ -177,3 +177,18 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - No local PostgreSQL/API/browser integration tests were executed in this pass. Source inspection is not a test pass.
 - No dispatch option was removed, no production data was accessed, and no deployment or merge to `main` occurred.
 - Release remains **NOT READY** until the missing database migration, JSONB transaction, area-dispatch authorization/linkage, BMR history/signature, request-ID concurrency and responsive-browser checks are executed in an approved isolated environment.
+
+## Follow-up P0 coding — Sample No. safeguards
+
+- Hardened `schema/031_sample_number.sql`: the sequence now advances beyond the existing sequence value, highest immutable sample ID, and highest existing `SMP-<digits>` suffix. This prevents a collision if historical records already contain a manually assigned Sample No. higher than the sample ID.
+- Updated `sections/qc.py`: QC history search now includes Sample No. alongside batch number, A.R. number and status.
+- Added regression checks to `test_fix4.py`: create a sample through the production batch API, verify the generated Sample No. format and verify uniqueness.
+- Commits on P0:
+  - `60e73dada9d57a72262ec6c885b3d8642a43055e` — initial allocator hardening (superseded by corrected full-file commit below).
+  - `548a01ef933e0487c8bf851cb81ffcde8be9a6dc` — QC Sample No. search.
+  - `9e130f97e362c4af3927624cb268f92abbf3a6e0` — Sample No. regression test (regex assertion corrected in later commit).
+  - `17bc07c2d7d4ad8995afc0edd7c88b4cd5d041c8` — corrected complete migration file.
+  - `bbc9415233f4960ab980d72ae31748fe08c2766d` — corrected regression regex.
+- Latest P0 head at time of report update: `bbc9415233f4960ab980d72ae31748fe08c2766d`.
+- These changes are source edits only. No PostgreSQL, browser or cloud tests were executed. Do not mark these checks as passing until `test_fix4.py` is run against a fresh isolated database.
+- P0 remains separate from `main`; no merge, deployment or production-data change was made.
