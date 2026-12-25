@@ -89,6 +89,9 @@ def hr_leave_workflow_add():
             if kind=="User":
                 cur.execute("SELECT 1 FROM app_users WHERE id=%s AND active",(user,))
                 if not cur.fetchone():raise ApiError("Approval user not found or inactive.")
+                cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s",(user,))
+                assigned_emp=cur.fetchone()
+                if assigned_emp and assigned_emp["company_id"]!=cid:raise ApiError("Specific approver must belong to the same company.")
             cur.execute("INSERT INTO hr_leave_workflow_steps(workflow_id,step_no,approver_type,approver_role,approver_user_id) "
                         "VALUES (%s,%s,%s,%s,%s)",(wid,n,kind,role,user))
         audit(cur,"HR LEAVE WORKFLOW ADDED","%s / %d steps"%(name,len(steps)))
@@ -266,6 +269,8 @@ def hr_leave_carry_forward():
         cur.execute("SELECT company_id,carry_forward_allowed,carry_forward_limit FROM hr_leave_types WHERE id=%s AND active",(tid,))
         typ=cur.fetchone()
         if not typ or typ["company_id"]!=emp["company_id"] or not typ["carry_forward_allowed"]:raise ApiError("Carry-forward is not enabled for this leave type.")
+        cur.execute("SELECT 1 FROM hr_leave_balance_events WHERE user_id=%s AND leave_type_id=%s AND leave_year=%s AND event_type='Carry Forward'",(uid,tid,from_year+1))
+        if cur.fetchone():raise ApiError("Carry-forward has already been processed for this employee and leave type.")
         old=_balance(cur,uid,tid,from_year)
         if not old:raise ApiError("Previous-year leave balance not found.")
         amount=max(Decimal("0"),_available(old))
@@ -311,3 +316,52 @@ def hr_leave_calendar(company_id):
                           (company_id,end,start)).fetchall()
     return jsonify({"events":[{"id":r["id"],"name":r["full_name"],"employeeNo":r["employee_no"],"leaveType":r["leave_type"],
         "startDate":r["start_date"].isoformat(),"endDate":r["end_date"].isoformat(),"days":float(r["days"]),"status":r["status"]} for r in rows]})
+
+@app.route("/api/hr/leave/workflows/<int:company_id>",methods=["GET"])
+def hr_leave_workflows_get(company_id):
+    u=require()
+    with db() as conn:
+        cur=conn.cursor();_company_access(cur,u,company_id)
+        cur.execute("SELECT id,name,is_default,active FROM hr_leave_workflows WHERE company_id=%s ORDER BY name",(company_id,))
+        rows=cur.fetchall()
+        out=[]
+        for w in rows:
+            cur.execute("SELECT step_no,approver_type,approver_role,approver_user_id FROM hr_leave_workflow_steps WHERE workflow_id=%s ORDER BY step_no",(w["id"],))
+            out.append({"id":w["id"],"name":w["name"],"isDefault":w["is_default"],"active":w["active"],
+                "steps":[{"step":r["step_no"],"type":r["approver_type"],"role":r["approver_role"],"userId":r["approver_user_id"]} for r in cur.fetchall()]})
+    return jsonify({"workflows":out})
+
+@app.route("/api/hr/leave/adjust",methods=["POST"])
+def hr_leave_adjust():
+    u=_hr();b=request.get_json(silent=True) or {}
+    uid=_text(b.get("userId"),"Employee login",30)
+    try:tid=int(b.get("leaveTypeId"));year=int(b.get("year"));amount=Decimal(str(b.get("amount")))
+    except Exception:raise ApiError("Enter employee, leave type, year and adjustment amount.")
+    if amount==0 or abs(amount)>366:raise ApiError("Adjustment must be non-zero and within 366 days.")
+    remarks=_text(b.get("remarks"),"Adjustment reason",500)
+    with db() as conn:
+        cur=conn.cursor();emp=_company_employee(cur,uid)
+        cur.execute("SELECT company_id FROM hr_leave_types WHERE id=%s AND active",(tid,));typ=cur.fetchone()
+        if not typ or typ["company_id"]!=emp["company_id"]:raise ApiError("Leave type must belong to the employee's company.")
+        cur.execute("INSERT INTO hr_leave_balances(user_id,leave_type_id,leave_year,adjustment,updated_by) VALUES (%s,%s,%s,%s,%s) "
+                    "ON CONFLICT(user_id,leave_type_id,leave_year) DO UPDATE SET adjustment=hr_leave_balances.adjustment+EXCLUDED.adjustment,updated_by=EXCLUDED.updated_by,updated_at=now()",
+                    (uid,tid,year,amount,u["id"]))
+        cur.execute("INSERT INTO hr_leave_balance_events(user_id,leave_type_id,leave_year,event_type,amount,remarks,recorded_by) "
+                    "VALUES (%s,%s,%s,'Adjustment',%s,%s,%s)",(uid,tid,year,amount,remarks,u["id"]))
+        audit(cur,"HR LEAVE BALANCE ADJUSTED","%s / %s days / %s"%(uid,amount,year))
+    return jsonify({"ok":True})
+
+@app.route("/api/hr/leave/report/<int:company_id>",methods=["GET"])
+def hr_leave_report(company_id):
+    _hr()
+    try:start=_asdate(request.args.get("from") or date(date.today().year,1,1).isoformat(),"From date")
+    except ApiError:raise
+    try:end=_asdate(request.args.get("to") or date.today().isoformat(),"To date")
+    except ApiError:raise
+    with db() as conn:
+        cur=conn.cursor();_company_access(cur,{"role":"hr","id":""},company_id)
+        rows=cur.execute("SELECT t.name AS leave_type,r.status,count(*) AS requests,sum(r.days) AS days "
+                         "FROM hr_leave_requests r JOIN hr_leave_types t ON t.id=r.leave_type_id "
+                         "WHERE r.company_id=%s AND r.start_date<=%s AND r.end_date>=%s "
+                         "GROUP BY t.name,r.status ORDER BY t.name,r.status",(company_id,end,start)).fetchall()
+    return jsonify({"rows":[{"leaveType":r["leave_type"],"status":r["status"],"requests":r["requests"],"days":float(r["days"])} for r in rows]})
