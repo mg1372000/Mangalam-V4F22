@@ -27,6 +27,10 @@ def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else
 G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
 def ok(t, c, info=""):
     N[0] += 1; F[0] += (0 if c else 1); print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
+def q(sql, *a):
+    with A.db() as conn:
+        cur = conn.cursor(); cur.execute(sql, a)
+        return cur.fetchall() if cur.description else None
 ad, op, sv, qc = cl("admin","admin123"), cl("operator","operator123"), cl("supervisor","super123"), cl("qc","qc123")
 now = A.now_ist(); T0 = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
 ms = G(ad, "/api/bmr/masters")[1]["masters"]; iso = ms["Isomerisation"]["data"]
@@ -42,6 +46,16 @@ ok("steps with samples still marked", sum(1 for s_ in st if s_["kind"] == "sampl
 def save(txt, idx=2):
     d = json.loads(json.dumps(iso)); d["steps"][idx]["text"] = txt
     return P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": d, "reason": "t", "secret": "admin1239x"})
+# Pin a real batch to the current master before creating the next version.
+old_master = q("SELECT id, version, data FROM bmr_masters WHERE process=%s ORDER BY version DESC LIMIT 1", "Isomerisation")[0]
+s, j = P(op, "/api/drafts", {"payload": {"reactor": "R-301F", "operator": "operator", "shift": "A", "startAt": T0, "checklistDone": True, "inp": {"alphaPinene": 11000, "slurryAP": 100, "tio2FreshCharge": 12, "tio2SpentCharge": 18, "feedPct": 95}}, "process": "Isomerisation"})
+ok("BMR history fixture batch draft created", s == 200, (s, j))
+s, j = P(op, "/api/drafts/%d/start" % j["id"])
+history_batch = j["batch"]["no"] if s == 200 else ""
+if history_batch:
+    G(op, "/api/bmr/batch/" + history_batch)  # materialize the batch's immutable master link
+pinned_before = q("SELECT master_id FROM batch_bmr WHERE batch_no=%s", history_batch)[0]["master_id"] if history_batch else None
+ok("batch is pinned to the current BMR master version", pinned_before == old_master["id"], (pinned_before, old_master["id"]))
 G0 = G(ad, "/api/bmr/masters")[1]
 for t, why in [("Charge {qty:12000-10000 kg} AP", "min above max"), ("Charge {qty:5-} AP", "bad qty"), ("Use {choice:OnlyOne}", "one option"), ("Add {sum:|last}", "empty sum"), ("Add {sum:A+B|middle}", "bad sum mode")]:
     s, j = save(t)
@@ -50,4 +64,13 @@ s, j = save("Charge {qty:10000-12000 kg} from T-539 to {reactor} via {choice:A1|
 d2 = G(ad, "/api/bmr/masters")[1]["masters"]["Isomerisation"]["data"]
 f2 = d2["steps"][2]["fields"]; ok("markers made one quantity and one dropdown field", [f["key"] for f in f2 if f.get("auto")] == ["q1", "c1"], f2)
 ok("link to the BOM line survives re-saving", any(f.get("link") for f in f2 if f["key"] == "q1"), f2)
+
+new_master = q("SELECT id, version, data FROM bmr_masters WHERE process=%s ORDER BY version DESC LIMIT 1", "Isomerisation")[0]
+history = G(ad, "/api/bmr/versions?process=Isomerisation")[1]["versions"]
+old_after = q("SELECT id, version, data FROM bmr_masters WHERE id=%s", old_master["id"])[0]
+pinned_after = q("SELECT master_id FROM batch_bmr WHERE batch_no=%s", history_batch)[0]["master_id"]
+ok("new BMR edit creates the next numbered version", new_master["version"] == old_master["version"] + 1, new_master["version"])
+ok("older BMR master version remains unchanged in database", old_after["version"] == old_master["version"] and old_after["data"] == old_master["data"], old_after)
+ok("BMR versions API exposes both historical and current versions", {old_master["id"], new_master["id"]}.issubset({v["id"] for v in history}), [v.get("id") for v in history])
+ok("existing batch remains pinned to its original master after an edit", pinned_after == pinned_before == old_master["id"], pinned_after)
 print("TOTAL", N[0], "FAIL", F[0])
