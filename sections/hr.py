@@ -9,7 +9,7 @@ from datetime import date
 from flask import jsonify, request
 from werkzeug.security import generate_password_hash
 
-from core import app, ApiError, ROLES, audit, db, pw_ok, require
+from core import app, ApiError, ROLES, audit, db, pw_ok, require, revoke_user_sessions
 
 NEEDS_FROM = {}
 
@@ -227,6 +227,8 @@ def hr_employee_resign(uid):
             raise ApiError("Resignation date cannot be before the current joining date.")
         cur.execute("UPDATE hr_employees SET employment_status='Former',resignation_date=%s,updated_at=now() WHERE user_id=%s",
                     (end_date,uid))
+        cur.execute("UPDATE app_users SET active=FALSE,must_change=TRUE WHERE id=%s",(uid,))
+        revoke_user_sessions(cur,uid)
         cur.execute("UPDATE hr_shift_assignments SET effective_to=%s WHERE user_id=%s AND effective_from<=%s AND (effective_to IS NULL OR effective_to>%s)",
                     (end_date,uid,end_date,end_date))
         cur.execute("DELETE FROM hr_shift_assignments WHERE user_id=%s AND effective_from>%s",(uid,end_date))
@@ -278,7 +280,7 @@ def hr_employee_rejoin(uid):
                     "department_id=NULL,designation_id=NULL,reports_to_user_id=NULL,"
                     "employment_status='Active',joining_date=%s,resignation_date=NULL,updated_at=now() WHERE user_id=%s",
                     (company_id,employee_no,designation,department,start_date,uid))
-        cur.execute("UPDATE app_users SET emp_no=%s,designation=%s,department=%s WHERE id=%s",(employee_no,designation,department,uid))
+        cur.execute("UPDATE app_users SET active=TRUE,must_change=TRUE,emp_no=%s,designation=%s,department=%s WHERE id=%s",(employee_no,designation,department,uid))
         cur.execute("INSERT INTO hr_employment_history(user_id,company_id,employee_no,event_type,event_date,designation,department,remarks,recorded_by) "
                     "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     (uid,company_id,employee_no,event_type,start_date,designation,department,remarks,u["id"]))
