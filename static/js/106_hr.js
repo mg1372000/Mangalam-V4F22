@@ -70,7 +70,16 @@ async function renderHRPage(){
  <div class="sectiontitle">Leave allocation</div><div class="formgrid">
  ${hrField('Employee login ID','hrLeaveUser')}${hrField('Leave type ID','hrLeaveTypeId','number')}${hrField('Year','hrLeaveYear','number',`value="${new Date().getFullYear()}"`)}${hrField('Allocated days','hrLeaveAllocation','number','min="0" step="0.5"')}
  </div><div class="actions"><button class="btn" onclick="hrAllocateLeave()">Save allocation</button></div>
+ <div class="sectiontitle">Compensatory off credit</div><div class="formgrid">
+ ${hrField('Employee login ID','hrCompOffUser')}${hrField('COMP_OFF leave type ID','hrCompOffType','number')}${hrField('Year','hrCompOffYear','number',`value="${new Date().getFullYear()}"`)}${hrField('Days to credit','hrCompOffDays','number','min="0.5" step="0.5"')}${hrField('Reason','hrCompOffReason')}
+ </div><div class="actions"><button class="btn secondary" onclick="hrCreditCompOff()">Credit Comp Off</button></div>
+ <div class="sectiontitle">Carry-forward and leave encashment</div><div class="formgrid">
+ ${hrField('Employee login ID','hrCarryUser')}${hrField('Leave type ID','hrCarryType','number')}${hrField('Previous year','hrCarryYear','number',`value="${new Date().getFullYear()-1}"`)}
+ <div class="field"><button class="btn secondary" onclick="hrCarryForward()">Process carry-forward</button></div>
+ ${hrField('Employee login ID','hrEncashUser')}${hrField('Leave type ID','hrEncashType','number')}${hrField('Year','hrEncashYear','number',`value="${new Date().getFullYear()}"`)}${hrField('Days to encash','hrEncashDays','number','min="0.5" step="0.5"')}
+ </div><div class="actions"><button class="btn secondary" onclick="hrEncashLeave()">Encash leave</button></div>
  <div class="sectiontitle">Pending approval queue</div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveQueue()">Refresh leave queue</button></div><div class="tw" id="hrLeaveQueue"></div>
+ <div class="sectiontitle">Leave calendar</div><div class="formgrid"><div class="field"><label>From</label><input id="hrLeaveCalendarFrom" type="date"></div><div class="field"><label>To</label><input id="hrLeaveCalendarTo" type="date"></div></div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveCalendar()">Load leave calendar</button></div><div class="tw" id="hrLeaveCalendar"></div>
  <div class="sectiontitle">Leave report</div><div class="formgrid"><div class="field"><label>From</label><input id="hrLeaveReportFrom" type="date"></div><div class="field"><label>To</label><input id="hrLeaveReportTo" type="date"></div></div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveReport()">Run report</button></div><div class="tw" id="hrLeaveReport"></div>
  </div>
  <div class="panel"><h3>Employee register</h3><div class="tw" id="hrEmployeeTable"></div></div>`;
@@ -213,6 +222,19 @@ async function hrAddLeaveWorkflow(){
 }
 async function hrAllocateLeave(){
  try{await api('POST','/api/hr/leave/allocate',{userId:$('hrLeaveUser').value,leaveTypeId:$('hrLeaveTypeId').value,year:$('hrLeaveYear').value,allocated:$('hrLeaveAllocation').value});alert('Leave allocation saved.')}catch(e){alert(e.message)}
+}
+async function hrCreditCompOff(){
+ try{await api('POST','/api/hr/leave/comp-off',{userId:$('hrCompOffUser').value,leaveTypeId:$('hrCompOffType').value,year:$('hrCompOffYear').value,days:$('hrCompOffDays').value,remarks:$('hrCompOffReason').value});alert('Comp Off credited.')}catch(e){alert(e.message)}
+}
+async function hrCarryForward(){
+ try{const r=await api('POST','/api/hr/leave/carry-forward',{userId:$('hrCarryUser').value,leaveTypeId:$('hrCarryType').value,fromYear:$('hrCarryYear').value});alert('Carried forward '+r.carriedForward+' day(s).')}catch(e){alert(e.message)}
+}
+async function hrEncashLeave(){
+ try{await api('POST','/api/hr/leave/encash',{userId:$('hrEncashUser').value,leaveTypeId:$('hrEncashType').value,year:$('hrEncashYear').value,days:$('hrEncashDays').value});alert('Leave encashment recorded.')}catch(e){alert(e.message)}
+}
+async function hrLoadLeaveCalendar(){
+ try{const cid=$('hrOrgCompany').value,d=await api('GET','/api/hr/leave/calendar/'+cid+'?from='+encodeURIComponent($('hrLeaveCalendarFrom').value)+'&to='+encodeURIComponent($('hrLeaveCalendarTo').value));
+ $('hrLeaveCalendar').innerHTML=`<table><thead><tr><th>Employee</th><th>Leave type</th><th>Dates</th><th>Days</th></tr></thead><tbody>${d.events.map(x=>`<tr><td>${esc(x.name)}<div class="sub">${esc(x.employeeNo)}</div></td><td>${esc(x.leaveType)}</td><td>${esc(x.startDate)} – ${esc(x.endDate)}</td><td>${esc(x.days)}</td></tr>`).join('')||'<tr><td colspan="4">No approved leave in this period.</td></tr>'}</tbody></table>`}catch(e){alert(e.message)}
 }
 async function hrLoadLeaveQueue(){
  try{const d=await api('GET','/api/hr/leave/queue');$('hrLeaveQueue').innerHTML=`<table><thead><tr><th>Employee</th><th>Leave type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Step</th><th>Actions</th></tr></thead><tbody>${(d.requests||[]).map(x=>`<tr><td>${esc(x.name)}<div class="sub">${esc(x.employeeNo)}</div></td><td>${esc(x.leaveType)}</td><td>${esc(x.startDate)} – ${esc(x.endDate)}</td><td>${esc(x.days)}</td><td>${esc(x.reason)}</td><td>${esc(x.step)}</td><td><button class="btn small" onclick="hrDecideLeave(${x.id},'Approve')">Approve</button> <button class="btn small warn" onclick="hrDecideLeave(${x.id},'Reject')">Reject</button></td></tr>`).join('')||'<tr><td colspan="7">No leave requests awaiting your approval.</td></tr>'}</tbody></table>`}catch(e){alert(e.message)}
