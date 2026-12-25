@@ -11,7 +11,7 @@ def cl(uid, pw):
     assert r.status_code == 200, r.json
 
     if r.json["user"]["mustChange"]:
-        new_pw = pw + "9x"
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
         changed = c.post(
             "/api/change-password",
             json={"old": pw, "new": new_pw},
