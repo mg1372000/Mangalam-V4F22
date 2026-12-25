@@ -5,7 +5,7 @@ from datetime import date
 from flask import jsonify, request
 from core import app, ApiError, audit, db, require
 
-NEEDS_FROM = {}
+NEEDS_FROM = {"hr_comms": ["notify_user"]}
 
 def _hr():
     return require({"admin","hr"})
@@ -166,7 +166,11 @@ def hr_policy_add():
         cur.execute("INSERT INTO hr_company_policies(company_id,title,body,effective_from,expires_on,acknowledgement_required,created_by) "
                     "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                     (company["id"],title,body,start,end,bool(b.get("ackRequired")),u["id"]))
-        pid=cur.fetchone()["id"];audit(cur,"HR POLICY ADDED",title)
+        pid=cur.fetchone()["id"]
+        cur.execute("SELECT user_id FROM hr_employees WHERE company_id=%s AND employment_status='Active'",(company["id"],))
+        for recipient in cur.fetchall():
+            notify_user(cur,recipient["user_id"],"policy","New company policy published",title,"policy",pid)
+        audit(cur,"HR POLICY ADDED",title)
     return jsonify({"ok":True,"id":pid}),201
 
 @app.route("/api/hr/shifts/<int:company_id>",methods=["GET"])
