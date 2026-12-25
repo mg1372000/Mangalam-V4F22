@@ -50,6 +50,18 @@ def check_widths(p, label):
                 check(document.body, "body");
                 [".page:not(.hidden)", "#samples", "#qcBody", "#areaPage", "#areaBody", "#bmrmaster", "#ebView"]
                     .forEach(sel => document.querySelectorAll(sel).forEach(el => check(el, el.id || el.className)));
+                const root = document.querySelector("#bmrmaster");
+                if (root && window.innerWidth <= 400) {
+                    const rr = root.getBoundingClientRect();
+                    [...root.querySelectorAll("*")].forEach(el => {
+                        if (!el.getClientRects().length || el.closest(".tw")) return;
+                        const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+                        if (r.right > rr.right + 2 && !["auto", "scroll"].includes(st.overflowX))
+                            failures.push({child: el.tagName.toLowerCase(), id: el.id, cls: String(el.className).slice(0,80),
+                                right: Math.round(r.right), rootRight: Math.round(rr.right), width: Math.round(r.width),
+                                minWidth: st.minWidth, whiteSpace: st.whiteSpace, display: st.display});
+                    });
+                }
                 return failures;
             }""")
             ok("%s viewport %dpx" % (label, width), not overflow, overflow)
