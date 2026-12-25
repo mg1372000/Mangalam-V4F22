@@ -18,6 +18,7 @@ async function renderHRPage(){
   $('hrSelfProfile').innerHTML=`<div class="kv">${[['Employee name',e.name],['Employee ID',e.employeeNo],['Company',e.companyName+' ('+e.companyCode+')'],['Designation (job title)',e.designation],['Application role (permissions)',ROLE_LABEL[e.applicationRole]||e.applicationRole],['Department',e.department],['Plant',e.plant],['Joining date',e.joiningDate],['Employment status',e.status],['Email',e.email],['Phone',e.phone]].map(([k,v])=>`<div><span>${esc(k)}</span>${esc(v||'—')}</div>`).join('')}</div>`;
   const at=await api('GET','/api/hr/attendance/mine');
   $('hrSelfProfile').insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">My attendance</h3><div class="tw"><table><thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Approval</th></tr></thead><tbody>${(at.rows||[]).map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.status)}</td><td>${esc(x.checkIn||'—')}</td><td>${esc(x.checkOut||'—')}</td><td>${esc(x.hours)}</td><td>${esc(x.approvalStatus)}</td></tr>`).join('')}</tbody></table></div>`);
+  await hrLoadEmployeeSchedule(e);
   await hrLoadEmployeeLeave(e);
   await hrLoadEmployeeComms(e);
   return;
@@ -152,6 +153,14 @@ async function hrSetWeeklyOffs(){
 }
 async function hrAddShift(){
  try{await api('POST','/api/hr/shifts',{companyId:$('hrOrgCompany').value,code:$('hrShiftCode').value,name:$('hrShiftName').value,start:$('hrShiftStart').value,end:$('hrShiftEnd').value,breakMinutes:$('hrShiftBreak').value});await hrLoadOrg()}catch(e){alert(e.message)}
+}
+async function hrLoadEmployeeSchedule(e){
+ try{
+  const from=new Date(),to=new Date();to.setDate(to.getDate()+13);
+  const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const d=await api('GET','/api/hr/employees/'+encodeURIComponent(e.userId)+'/schedule?from='+iso(from)+'&to='+iso(to));
+  $('hrSelfProfile').insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">My upcoming shift schedule</h3><div class="tw"><table><thead><tr><th>Date</th><th>Shift</th><th>Hours</th><th>Weekly off</th><th>Holiday</th></tr></thead><tbody>${(d.schedule||[]).map(x=>`<tr><td>${esc(x.date)}</td><td>${x.shift?esc(x.shift.name+' ('+x.shift.code+')'):'—'}</td><td>${x.shift?esc(x.shift.start+'–'+x.shift.end):'—'}</td><td>${x.weeklyOff?'Yes':'—'}</td><td>${esc(x.holiday||'—')}</td></tr>`).join('')}</tbody></table></div>`);
+ }catch(err){$('hrSelfProfile').insertAdjacentHTML('beforeend','<div class="sub">Shift schedule unavailable: '+esc(err.message)+'</div>')}
 }
 async function hrLoadEmployeeComms(e){
  try{
