@@ -218,3 +218,10 @@ A previous `compileall` attempt scanned the container root rather than the repos
 - Added BMR BOM role assertions to `test_c.py` for Operator and Supervisor slots.
 - Latest P0 HEAD: `ec513cfa6d0f147d301c5016ee1672014f0aee2e`.
 - Tests are source additions only and have not been executed. Cloud execution remains skipped. Column success against a running Column batch and responsive checks outside the dashboard remain pending.
+
+
+## Column linkage test added — 2026-12-25
+
+- `test_fix4.py` now creates a disposable Column fixture through the Admin API, starts a Column batch, dispatches a sample as Production, and checks that the saved sample uses the exact running batch number and selected Column.
+- Latest P0 HEAD: `8218cf4804af3b0faa15f17c0af0599d8dec4425`.
+- Source-level test addition only; PostgreSQL/browser execution remains unrun. Cloud execution remains skipped.
