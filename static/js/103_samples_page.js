@@ -1,12 +1,58 @@
 /* F20: the Samples page (own menu item): send a sample to QC and follow every sample of every process, Column and Flaker. */
 Object.keys(PAGES).forEach(r=>{if(!PAGES[r].includes('samples')){const i=PAGES[r].indexOf('dashboard');PAGES[r].splice(i<0?0:i+1,0,'samples')}});
 let SMF={proc:'',status:'',q:''};
+const SM_AREA_CACHE={};
 const smProcOf=s=>s.area||procOf(s.no);
+async function smAreaData(area,force=false){
+ if(!force&&SM_AREA_CACHE[area])return SM_AREA_CACHE[area];
+ try{SM_AREA_CACHE[area]=await api('GET','/api/area/data?area='+encodeURIComponent(area))}
+ catch(e){SM_AREA_CACHE[area]={error:e.message}}
+ return SM_AREA_CACHE[area]
+}
+function smAreaOptions(area,d){
+ if(!d||d.error)return[];
+ if(area==='Column')return(d.columns||[]).filter(x=>x.active&&x.active_batch).map(x=>({name:x.name,detail:x.active_batch.batch_no||x.active_batch.batchNo||''}));
+ return(d.grades||[]).filter(x=>x.active&&(d.batchNow||{})[x.name]).map(x=>({name:x.name,detail:d.batchNow[x.name]}))
+}
+async function renderSampleSendForm(force=false){
+ const source=$('smSource');if(!source)return;
+ const area=source.value,procField=$('smProcField'),batchField=$('smBatchField'),equipField=$('smAreaEquipField'),btn=$('smSendBtn'),hint=$('smSendHint');
+ if(procField)procField.classList.toggle('hidden',area!=='process');
+ batchField.classList.toggle('hidden',area!=='process');
+ equipField.classList.toggle('hidden',area==='process');
+ if(area==='process'){btn.disabled=!$('smBatch').value;hint.textContent='Active reactor batches only.';return}
+ $('smAreaEquipLabel').textContent=area==='Column'?'Active Column (running batch)':'Active Flaker grade';
+ $('smAreaEquip').innerHTML='<option value="">Loading eligible equipment…</option>';
+ const d=await smAreaData(area,force),items=smAreaOptions(area,d);
+ if(source.value!==area)return;
+ $('smAreaEquip').innerHTML='<option value="">Select '+(area==='Column'?'Column':'Flaker grade')+'</option>'+items.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+(x.detail?' · '+esc(x.detail):'')+'</option>').join('');
+ btn.disabled=!items.length;
+ hint.textContent=d&&d.error?d.error:items.length?'Only active and eligible equipment is listed.':'No eligible '+(area==='Column'?'running Column':'active Flaker grade')+' is available.';
+ const opt=source.querySelector('option[value="'+area+'"]');if(opt&&d&&d.error)opt.disabled=true;
+}
+const smProcessSend=window.sendSample;
+window.sendSample=async function(){
+ const area=$('smSource')&&$('smSource').value||'process';
+ if(area==='process')return smProcessSend();
+ if(!dtOk(['smAt']))return;
+ const sentAt=getDT('smAt')||nowLocal();
+ if(sentAt>nowLocal())return alert('Sample sent time cannot be in the future.');
+ const equip=$('smAreaEquip').value;
+ const d=await smAreaData(area,true),items=smAreaOptions(area,d);
+ if(!items.some(x=>x.name===equip)){await renderSampleSendForm();return alert('That '+(area==='Column'?'Column':'Flaker grade')+' is no longer eligible. Refresh the selection.')}
+ try{
+  await api('POST','/api/area/samples',{area:area,equip:equip,sentAt:sentAt,remark:$('smRemark').value});
+  await loadState();$('smAt').value='';$('smRemark').value='';SM_AREA_CACHE[area]=null;
+  await renderSampleSendForm(true);alert('Sample recorded as sent to QC.');refreshAll()
+ }catch(e){alert(e.message)}
+};
 function renderSamples(){const host=$('smList');if(!host)return;
  const procs=DB.procs.concat(DB.allAreas||[]),sts=['Sent','Received','Pending Approval','Approved','Rejected'];
  const pp=$('samplePanel');pp.style.display=isR(PROD)?'':'none';
- if(isR(PROD)&&!$('smProc')){const f=document.createElement('div');f.className='field';f.innerHTML='<label>Process</label><select id="smProc"></select>';pp.querySelector('.formgrid').insertBefore(f,pp.querySelector('.formgrid').firstChild);$('smProc').onchange=()=>{PROC=$('smProc').value;fillSelects()}}
- if($('smProc')){$('smProc').innerHTML=DB.procs.map(p=>`<option ${p===PROC?'selected':''}>${esc(p)}</option>`).join('')}
+ if(isR(PROD)&&!$('smProc')){const f=document.createElement('div');f.id='smProcField';f.className='field';f.innerHTML='<label>Process</label><select id="smProc"></select>';pp.querySelector('.formgrid').insertBefore(f,pp.querySelector('.formgrid').firstChild);$('smProc').onchange=()=>{PROC=$('smProc').value;fillSelects()}}
+ if($('smProc')){$('smProc').innerHTML=DB.procs.map(p=>'<option '+(p===PROC?'selected':'')+'>'+esc(p)+'</option>').join('')}
+ if($('smSource')&&!$('smSource').dataset.w){$('smSource').dataset.w='1';$('smSource').onchange=()=>renderSampleSendForm(true);$('smBatch').onchange=()=>renderSampleSendForm()}
+ renderSampleSendForm();
  const fl=$('smFilters');if(!fl.dataset.b){fl.dataset.b='1';fl.innerHTML=`<div class="field"><label>Process / area</label><select id="smFP"></select></div><div class="field"><label>Status</label><select id="smFS"><option value="">All</option>${sts.map(x=>`<option>${x}</option>`).join('')}</select></div><div class="field"><label>Search</label><input id="smFQ" placeholder="Batch / A.R. / remark…" autocomplete="off"></div>`;
   $('smFP').onchange=()=>{SMF.proc=$('smFP').value;renderSamples()};$('smFS').onchange=()=>{SMF.status=$('smFS').value;renderSamples()};$('smFQ').oninput=()=>{SMF.q=$('smFQ').value;renderSamples()}}
  $('smFP').innerHTML='<option value="">All</option>'+procs.map(p=>`<option ${p===SMF.proc?'selected':''}>${esc(p)}</option>`).join('');
