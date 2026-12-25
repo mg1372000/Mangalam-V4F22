@@ -57,3 +57,77 @@ jobs:
         run: |
           echo "Tested P0 revision: $GITHUB_SHA"
           python --version
+
+  postgres-regression:
+    name: PostgreSQL 16 API and regression suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout P0
+        uses: actions/checkout@v4
+        with:
+          ref: p0-sample-management
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install application and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-client-16
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Configure disposable PostgreSQL 16
+        run: |
+          sudo sed -i "s/^#\\?port = .*/port = 5433/" /etc/postgresql/16/main/postgresql.conf
+          sudo sed -i "s/^#\\?unix_socket_directories = .*/unix_socket_directories = '\\/tmp'/" /etc/postgresql/16/main/postgresql.conf
+          echo "local all all trust" | sudo tee /etc/postgresql/16/main/pg_hba.conf
+          sudo pg_ctlcluster 16 main restart
+          sudo -u postgres psql -p 5433 -c "CREATE ROLE pgtest WITH LOGIN SUPERUSER;"
+          pg_isready -h /tmp -p 5433 -U pgtest
+
+      - name: Run isolated PostgreSQL API suites
+        env:
+          PGHOST: /tmp
+          PGPORT: "5433"
+          PGUSER: pgtest
+          PGPASSWORD: ""
+          SECRET_KEY: ci-only-not-for-production
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_suite() {
+            suite="$1"
+            db="$2"
+            echo "::group::${suite} on fresh database ${db}"
+            dropdb --if-exists --host=/tmp --port=5433 --username=pgtest "$db"
+            createdb --host=/tmp --port=5433 --username=pgtest "$db"
+            set +e
+            TDB="$db" python "$suite" 2>&1 | tee "/tmp/${suite}.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|[1-9][0-9]* failed' "/tmp/${suite}.log"; then
+              echo "::error::${suite} failed; see captured output"
+              exit 1
+            fi
+            echo "::endgroup::"
+          }
+          run_suite test_fix4.py p0_fix4
+          run_suite test_b.py p0_test_b
+          run_suite test_f22.py p0_test_f22
+          run_suite test_f9.py p0_test_f9
+          run_suite test_f11.py p0_test_f11
+          run_suite test_f20.py p0_test_f20
+          run_suite test_c.py p0_test_c
+          run_suite test_sm.py p0_test_sm
+
+      - name: PostgreSQL diagnostics
+        if: failure()
+        run: |
+          sudo journalctl -u postgresql --no-pager -n 200
+          sudo -u postgres psql -p 5433 -c "\\l" || true
