@@ -317,3 +317,14 @@ Replace `app.py`, add `pdefs.py`, replace `schema.sql` and the html file, restar
 ## HR employee login network restriction
 
 HR and employee accounts, including existing production logins linked to an HR employee record, are restricted at sign-in by the `HR_ALLOWED_CIDRS` environment variable. Set it to the approved company LAN CIDR range(s), comma-separated (for example, `192.168.10.0/24,10.20.0.0/16`). Do not copy this example unless it matches the actual company network. The application checks the direct client IP and does not trust an unverified `X-Forwarded-For` header. If the variable is empty, HR/employee login fails closed with HTTP 503.
+
+
+## HR employee network restriction
+
+HR and employee accounts (and any production account linked to an HR employee record) are restricted to the company network at login. Configure `HR_ALLOWED_CIDRS` in the server environment using the actual approved company LAN/VPN CIDR ranges, comma-separated. Example format only:
+
+```env
+HR_ALLOWED_CIDRS=<company-lan-cidr>,<approved-vpn-cidr>
+```
+
+Do not copy example or guessed ranges into production. If the variable is missing or invalid, HR/employee logins fail closed. For local Flask test-client runs only, use `127.0.0.1/32,::1/128`. If the application is behind a reverse proxy, configure and verify trusted client-IP handling before enabling HR logins; do not trust arbitrary forwarded-IP headers.
