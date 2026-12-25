@@ -64,6 +64,7 @@ with sync_playwright() as pw:
     p.fill("#loginUser", "admin"); p.fill("#loginPass", "admin1239x"); p.click("#loginGate button.btn")
     p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
     ok("M1: password change revokes old session and re-login establishes a non-mandatory session", p.evaluate("ME.mustChange") is False)
+    p.wait_for_selector("#mpOld", state="visible", timeout=5000)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
         p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "4827"); p.fill("#mpNew2", "4827"); p.click("#modalBody button.btn")
         p.wait_for_function("() => !document.querySelector('#mpOld') || !document.querySelector('#mpOld').getClientRects().length", timeout=10000)
