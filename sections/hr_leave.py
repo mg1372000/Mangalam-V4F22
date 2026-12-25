@@ -202,13 +202,20 @@ def hr_leave_queue():
     u=require()
     with db() as conn:
         cur=conn.cursor()
-        cur.execute("SELECT r.id,r.user_id,e.full_name,e.employee_no,r.start_date,r.end_date,r.days,r.reason,t.name AS leave_type,"
-                    "a.step_no,a.approver_type,a.approver_role,a.approver_user_id "
-                    "FROM hr_leave_requests r JOIN hr_employees e ON e.user_id=r.user_id "
-                    "JOIN hr_leave_types t ON t.id=r.leave_type_id JOIN hr_leave_request_approvals a ON a.request_id=r.id "
-                    "WHERE r.status='Pending' AND a.status='Pending' AND a.step_no=r.current_step "
-                    "AND (a.approver_user_id=%s OR (a.approver_type='Role' AND (a.approver_role=%s OR %s='admin')) OR %s='admin') "
-                    "ORDER BY r.submitted_at",(u["id"],u["role"],u["role"],u["role"]))
+        q=("SELECT r.id,r.user_id,e.full_name,e.employee_no,r.start_date,r.end_date,r.days,r.reason,t.name AS leave_type,"
+           "a.step_no,a.approver_type,a.approver_role,a.approver_user_id "
+           "FROM hr_leave_requests r JOIN hr_employees e ON e.user_id=r.user_id "
+           "JOIN hr_leave_types t ON t.id=r.leave_type_id JOIN hr_leave_request_approvals a ON a.request_id=r.id "
+           "WHERE r.status='Pending' AND a.status='Pending' AND a.step_no=r.current_step "
+           "AND (a.approver_user_id=%s OR (a.approver_type='Role' AND a.approver_role=%s) OR %s='admin' OR %s='hr')")
+        params=[u["id"],u["role"],u["role"],u["role"]]
+        if u["role"] not in ("admin","hr"):
+            cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s AND employment_status='Active'",(u["id"],))
+            emp=cur.fetchone()
+            if not emp:raise ApiError("Employee record not found.",403)
+            q+=" AND r.company_id=%s";params.append(emp["company_id"])
+        q+=" ORDER BY r.submitted_at"
+        cur.execute(q,params)
         rows=cur.fetchall()
     return jsonify({"requests":[{"id":r["id"],"userId":r["user_id"],"name":r["full_name"],"employeeNo":r["employee_no"],
         "startDate":r["start_date"].isoformat(),"endDate":r["end_date"].isoformat(),"days":float(r["days"]),
