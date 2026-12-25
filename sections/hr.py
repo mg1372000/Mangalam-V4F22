@@ -149,6 +149,8 @@ def hr_employee_link_existing():
     email = _clean(b.get("email"), "Email", 160)
     phone = _clean(b.get("phone"), "Phone", 30)
     joining_date = _date(b.get("joiningDate") or date.today().isoformat(), "Joining date")
+    dob = _date(b.get("dateOfBirth"), "Date of birth") if b.get("dateOfBirth") else None
+    if dob and dob >= joining_date: raise ApiError("Date of birth must be before the joining date.")
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ApiError("Email address is not valid.")
     with db() as conn:
@@ -168,9 +170,9 @@ def hr_employee_link_existing():
         cur.execute("UPDATE hr_employee_id_sequences SET last_no=last_no+1 WHERE company_id=%s RETURNING last_no",
                     (company_id,))
         employee_no = "%s-%05d" % (company["code"],cur.fetchone()["last_no"])
-        cur.execute("INSERT INTO hr_employees(user_id,company_id,employee_no,full_name,designation,department,plant,email,phone,joining_date,created_by) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (uid,company_id,employee_no,name,designation,department,plant,email,phone,joining_date,u["id"]))
+        cur.execute("INSERT INTO hr_employees(user_id,company_id,employee_no,full_name,designation,department,plant,email,phone,joining_date,date_of_birth,created_by) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (uid,company_id,employee_no,name,designation,department,plant,email,phone,joining_date,dob,u["id"]))
         cur.execute("UPDATE app_users SET emp_name=%s,emp_no=%s,designation=%s,department=%s,plant=%s,email=%s WHERE id=%s",
                     (name,employee_no,designation,department,plant,email,uid))
         cur.execute("INSERT INTO hr_employment_history(user_id,company_id,employee_no,event_type,event_date,designation,department,recorded_by) "
