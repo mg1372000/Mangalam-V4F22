@@ -558,6 +558,10 @@ def _session_uid(token, tmo):
     s_ = _SESS.get(token)
     if not s_ or s_[0] != r["uid"]:
         s_ = _SESS[token] = [r["uid"], float(r["seen"]), float(r["seen"])]
+    else:
+        # Another worker may have refreshed last_seen while this worker was idle.
+        # Honour the newer database timestamp before applying the idle timeout.
+        s_[1] = max(s_[1], float(r["seen"]))
     if now - s_[1] > tmo * 60:
         _drop_token(token)
         return None
