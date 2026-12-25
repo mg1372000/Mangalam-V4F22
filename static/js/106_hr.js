@@ -10,6 +10,15 @@ async function renderHRPage(){
   $('hrManagerDashboard').innerHTML=`<div class="kpis"><div class="kpi"><div class="label">DIRECT REPORTS</div><strong>${dash.teamCount}</strong></div><div class="kpi"><div class="label">PENDING LEAVE APPROVALS</div><strong>${dash.pendingLeaveApprovals}</strong></div></div><div class="tw"><table><thead><tr><th>Employee</th><th>Designation</th><th>Department</th><th>Shift</th><th>Attendance</th></tr></thead><tbody>${dash.team.map(e=>`<tr><td>${esc(e.name)}<div class="sub">${esc(e.employeeNo)}</div></td><td>${esc(e.designation||'—')}</td><td>${esc(e.department||'—')}</td><td>${e.shift?esc(e.shift.name+' ('+e.shift.code+') '+e.shift.start+'–'+e.shift.end):'—'}</td><td>${e.attendance?esc(e.attendance.status+' / '+e.attendance.approvalStatus+' / '+e.attendance.hours+' h'):'No record'}</td></tr>`).join('')||'<tr><td colspan="5">No active direct reports assigned.</td></tr>'}</tbody></table></div>`;
   $('hrManagerLeaveQueue').innerHTML=`<table><thead><tr><th>Employee</th><th>Leave type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Actions</th></tr></thead><tbody>${(queue.requests||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.leaveType)}</td><td>${esc(x.startDate)} – ${esc(x.endDate)}</td><td>${esc(x.days)}</td><td>${esc(x.reason)}</td><td><button class="btn small" onclick="hrDecideLeave(${x.id},'Approve')">Approve</button> <button class="btn small warn" onclick="hrDecideLeave(${x.id},'Reject')">Reject</button></td></tr>`).join('')||'<tr><td colspan="6">No leave approvals assigned.</td></tr>'}</tbody></table>`;
   await hrLoadManagerComms();
+  const me=await api('GET','/api/hr/me');
+  if(me.employee){
+   const e=me.employee;
+   $('hrManagerDashboard').insertAdjacentHTML('afterend','<div class="panel"><h3>My employee self-service</h3><div id="hrSelfProfile"></div></div>');
+   $('hrSelfProfile').innerHTML=`<div class="kv">${[['Employee name',e.name],['Employee ID',e.employeeNo],['Company',e.companyName+' ('+e.companyCode+')'],['Designation (job title)',e.designation],['Application role (permissions)',ROLE_LABEL[e.applicationRole]||e.applicationRole],['Department',e.department],['Joining date',e.joiningDate]].map(([k,v])=>`<div><span>${esc(k)}</span>${esc(v||'—')}</div>`).join('')}</div>`;
+   const at=await api('GET','/api/hr/attendance/mine');
+   $('hrSelfProfile').insertAdjacentHTML('beforeend',`<h3>My attendance</h3><div class="tw"><table><thead><tr><th>Date</th><th>Status</th><th>Hours</th><th>Approval</th></tr></thead><tbody>${(at.rows||[]).map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.status)}</td><td>${esc(x.hours)}</td><td>${esc(x.approvalStatus)}</td></tr>`).join('')}</tbody></table></div>`);
+   await hrLoadEmployeeSchedule(e);await hrLoadEmployeeLeave(e);await hrLoadEmployeeComms(e);
+  }
   return;
  }
  if(!['admin','hr'].includes(ME.role)){
