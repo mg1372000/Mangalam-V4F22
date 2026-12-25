@@ -365,3 +365,24 @@ def hr_leave_report(company_id):
                          "WHERE r.company_id=%s AND r.start_date<=%s AND r.end_date>=%s "
                          "GROUP BY t.name,r.status ORDER BY t.name,r.status",(company_id,end,start)).fetchall()
     return jsonify({"rows":[{"leaveType":r["leave_type"],"status":r["status"],"requests":r["requests"],"days":float(r["days"])} for r in rows]})
+
+@app.route("/api/hr/leave/comp-off",methods=["POST"])
+def hr_leave_comp_off_credit():
+    u=_hr();b=request.get_json(silent=True) or {}
+    uid=_text(b.get("userId"),"Employee login",30)
+    try:tid=int(b.get("leaveTypeId"));year=int(b.get("year"));amount=Decimal(str(b.get("days")))
+    except Exception:raise ApiError("Enter employee, Comp Off leave type, year and days.")
+    if amount<=0 or amount>30:raise ApiError("Comp Off credit must be greater than 0 and at most 30 days.")
+    remarks=_text(b.get("remarks"),"Comp Off reason",500)
+    with db() as conn:
+        cur=conn.cursor();emp=_company_employee(cur,uid)
+        cur.execute("SELECT company_id,code FROM hr_leave_types WHERE id=%s AND active",(tid,));typ=cur.fetchone()
+        if not typ or typ["company_id"]!=emp["company_id"] or typ["code"]!="COMP_OFF":
+            raise ApiError("Select the employee's active COMP_OFF leave type.")
+        cur.execute("INSERT INTO hr_leave_balances(user_id,leave_type_id,leave_year,adjustment,updated_by) VALUES (%s,%s,%s,%s,%s) "
+                    "ON CONFLICT(user_id,leave_type_id,leave_year) DO UPDATE SET adjustment=hr_leave_balances.adjustment+EXCLUDED.adjustment,updated_by=EXCLUDED.updated_by,updated_at=now()",
+                    (uid,tid,year,amount,u["id"]))
+        cur.execute("INSERT INTO hr_leave_balance_events(user_id,leave_type_id,leave_year,event_type,amount,remarks,recorded_by) "
+                    "VALUES (%s,%s,%s,'Comp Off',%s,%s,%s)",(uid,tid,year,amount,remarks,u["id"]))
+        audit(cur,"HR COMP OFF CREDITED","%s / %s days / %s"%(uid,amount,year))
+    return jsonify({"ok":True,"creditedDays":float(amount)})
