@@ -31,6 +31,7 @@ def proc(p, name):
 
 
 def new_form(p):
+    print("MODALS", p.evaluate("() => [...document.querySelectorAll('.modalbg')].map(m => [m.id,m.className,getComputedStyle(m).display,(m.innerText||'').slice(0,100)])"), flush=True)
     p.wait_for_function("() => [...document.querySelectorAll('.modalbg')].every(m => !m.getClientRects().length)", timeout=15000)
     print("OPEN MODALS", p.evaluate("() => [...document.querySelectorAll('.modalbg')].map(m => ({id:m.id,cls:m.className,display:getComputedStyle(m).display,text:(m.innerText||'').slice(0,80)}))"), flush=True)
     p.click("#ebList button:has-text('New Batch')"); wait(p, 1000)
