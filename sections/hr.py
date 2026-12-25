@@ -66,15 +66,15 @@ def hr_employees_get():
     with db() as conn:
         rows = conn.execute(
             "SELECT e.user_id,e.company_id,c.code AS company_code,c.name AS company_name,e.employee_no,e.full_name,"
-            "e.designation,e.department,e.plant,e.email,e.phone,e.date_of_birth,e.employment_status,e.joining_date,e.resignation_date "
-            "FROM hr_employees e JOIN hr_companies c ON c.id=e.company_id "
+            "e.designation,e.department,e.plant,e.email,e.phone,e.date_of_birth,e.employment_status,e.joining_date,e.resignation_date,a.role AS application_role "
+            "FROM hr_employees e JOIN hr_companies c ON c.id=e.company_id JOIN app_users a ON a.id=e.user_id "
             "ORDER BY c.name,e.full_name"
         ).fetchall()
     return jsonify({"employees": [{
         "userId": r["user_id"], "companyId": r["company_id"], "companyCode": r["company_code"],
         "companyName": r["company_name"], "employeeNo": r["employee_no"], "name": r["full_name"],
         "designation": r["designation"], "department": r["department"], "plant": r["plant"],
-        "email": r["email"], "phone": r["phone"], "dateOfBirth": r["date_of_birth"].isoformat() if r["date_of_birth"] else None, "status": r["employment_status"],
+        "email": r["email"], "phone": r["phone"], "dateOfBirth": r["date_of_birth"].isoformat() if r["date_of_birth"] else None, "applicationRole": r["application_role"], "status": r["employment_status"],
         "joiningDate": r["joining_date"].isoformat(), "resignationDate": r["resignation_date"].isoformat() if r["resignation_date"] else None
     } for r in rows]})
 
