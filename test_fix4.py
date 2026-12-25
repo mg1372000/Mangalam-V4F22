@@ -91,6 +91,17 @@ if active_grade:
     ok("Flaker sample is linked to its selected grade", linked.get("area") == "Flaker" and linked.get("equip") == active_grade["name"], linked)
 else:
     ok("active Flaker grade fixture is available", False, flaker_data.get("grades"))
+# Build an isolated Column fixture, start its batch, then prove dispatch uses that exact batch.
+column_name = "P0-COL"
+s, rj = P(ad, "/api/area/columns", {"name": column_name, "product": "P0 Test Product", "prefix": "P0C", "active": True})
+ok("Admin creates the isolated Column fixture", s == 200, (s, rj))
+s, rj = P(op, "/api/area/column/batches", {"equip": column_name, "product": "P0 Test Product", "startAt": T0})
+column_batch = (rj.get("batch") or {}).get("no", "")
+ok("production operator starts the Column batch", s == 200 and bool(column_batch), (s, rj))
+s, rj = P(op, "/api/area/samples", {"area": "Column", "equip": column_name, "sentAt": T0, "remark": "P0 Column linkage"})
+column_sample = q("SELECT batch_no, area, equip FROM samples WHERE id=%s", rj.get("id"))[0] if s == 200 else {}
+ok("Column dispatch succeeds against the running batch", s == 200 and rj.get("batchNo") == column_batch, (s, rj))
+ok("Column sample is linked to the selected running batch and column", column_sample.get("batch_no") == column_batch and column_sample.get("area") == "Column" and column_sample.get("equip") == column_name, column_sample)
 q("UPDATE batches SET workflow=NULL WHERE batch_no=%s", lg)   # exactly what a pre-existing batch looks like after the upgrade
 UN, UL = "/api/bmr/batch/" + nb, "/api/bmr/batch/" + lg
 md = G(op, UN)[1]["master"]["data"]
