@@ -20,7 +20,7 @@ async function renderHRPage(){
  <div class="panel"><h3>Company master</h3><div class="formgrid">${hrField('Company name','hrCompanyName')}${hrField('Company code (2–12 characters)','hrCompanyCode')}</div><div class="actions"><button class="btn" onclick="hrAddCompany()">Add company</button></div><div class="sub" style="margin-top:8px">${HR_COMPANIES.map(c=>esc(c.code)+' — '+esc(c.name)+(c.active?'':' (inactive)')).join(' · ')||'No companies created yet.'}</div></div>
  <div class="panel"><h3>Add employee and individual login</h3><div class="sub">The employee receives one company-specific ID. The application role controls permissions; designation is only the job title.</div><div class="formgrid">
  <div class="field"><label>Company</label><select id="hrCompanySelect"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></div>
- ${hrField('Employee full name','hrEmpName')}${hrField('Login ID','hrLoginId')}${hrField('Temporary password (8+ characters, letters and digits)','hrTempPassword','password')}
+ ${hrField('Employee full name','hrEmpName')}${hrField('Date of birth','hrDateOfBirth','date')}${hrField('Login ID','hrLoginId')}${hrField('Temporary password (8+ characters, letters and digits)','hrTempPassword','password')}
  ${hrField('Designation / job title','hrDesignation')}${hrField('Department','hrDepartment')}${hrField('Plant / location','hrPlant')}${hrField('Email','hrEmail','email')}${hrField('Phone','hrPhone','tel')}${hrField('Joining date','hrJoiningDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
  <div class="field"><label>Application role (permissions)</label><select id="hrAppRole"><option value="employee">Employee — no production permissions</option><option value="operator">Production Operator</option><option value="supervisor">Production Supervisor</option><option value="qc">QC Operator</option><option value="qc_supervisor">QC Supervisor</option><option value="manager">Manager</option><option value="qa">Quality Assurance</option></select></div>
  </div><div class="actions"><button class="btn" onclick="hrAddEmployee()">Create employee and login</button></div></div>
@@ -69,7 +69,7 @@ async function hrLinkExisting(){
  try{const r=await api('POST','/api/hr/employees/link-existing',body);alert('Existing login linked. Employee ID: '+r.employeeNo);await loadState();await renderHRPage()}catch(e){alert(e.message)}
 }
 async function hrAddEmployee(){
- const body={companyId:$('hrCompanySelect').value,name:$('hrEmpName').value,userId:$('hrLoginId').value,
+ const body={companyId:$('hrCompanySelect').value,name:$('hrEmpName').value,dateOfBirth:$('hrDateOfBirth').value,userId:$('hrLoginId').value,
   temporaryPassword:$('hrTempPassword').value,designation:$('hrDesignation').value,department:$('hrDepartment').value,
   plant:$('hrPlant').value,email:$('hrEmail').value,phone:$('hrPhone').value,joiningDate:$('hrJoiningDate').value,
   applicationRole:$('hrAppRole').value};
