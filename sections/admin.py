@@ -400,7 +400,7 @@ def mtcms_outbox_claim():
     with db() as conn:
         cur = conn.cursor()
         cur.execute("SELECT id, employee_id, policy_id, payload FROM mtcms_policy_outbox "
-                    "WHERE state IN ('pending','failed') OR (state='processing' AND claimed_at < now() - interval '5 minutes') ORDER BY id FOR UPDATE SKIP LOCKED LIMIT %s", (limit,))
+                    "WHERE state IN ('pending','failed') OR (state='processing' AND claimed_at < now() - interval '5 minutes') ORDER BY id LIMIT %s FOR UPDATE SKIP LOCKED", (limit,))
         rows = cur.fetchall()
         for row in rows:
             cur.execute("UPDATE mtcms_policy_outbox SET state='processing',claimed_at=now(),last_error=NULL WHERE id=%s", (row["id"],))
