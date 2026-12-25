@@ -63,6 +63,7 @@ def ot_meta():
             cur.execute("SELECT id,attendance_status,approval_status,work_hours,check_in,check_out FROM hr_attendance WHERE user_id=%s AND attendance_date=%s",(g.user["id"],day))
             att=cur.fetchone()
             hr_context={
+                "date":day.isoformat(),
                 "scheduledShift":None if not shift else {"id":shift["id"],"code":shift["code"],"name":shift["name"],
                     "start":shift["start_time"].isoformat(),"end":shift["end_time"].isoformat(),"breakMinutes":shift["break_minutes"]},
                 "attendance":None if not att else {"id":att["id"],"status":att["attendance_status"],"approvalStatus":att["approval_status"],
@@ -185,9 +186,9 @@ def ot_detail(oid):
         d = ot_out(r)
         d["history"] = hist_get(cur, "overtime", oid)
         d["assignedTo"] = assigned_to(cur, r["department"])
-        cur.execute("SELECT shift_snapshot,attendance_snapshot,captured_at FROM hr_overtime_context WHERE ot_request_id=%s",(oid,))
+        cur.execute("SELECT ot_date,shift_snapshot,attendance_snapshot,captured_at FROM hr_overtime_context WHERE ot_request_id=%s",(oid,))
         hc=cur.fetchone()
-        d["hrContext"] = None if not hc else {"scheduledShift":hc["shift_snapshot"],"attendance":hc["attendance_snapshot"],"capturedAt":out_iso(hc["captured_at"])}
+        d["hrContext"] = None if not hc else {"date":hc["ot_date"].isoformat(),"scheduledShift":hc["shift_snapshot"],"attendance":hc["attendance_snapshot"],"capturedAt":out_iso(hc["captured_at"])}
     return jsonify(d)
 
 @app.route("/api/ot/<int:oid>/decision", methods=["POST"])
