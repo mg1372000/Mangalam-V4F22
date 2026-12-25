@@ -17,7 +17,9 @@ def cl(uid, pw):
     r = c.post("/api/login", json={"id": uid, "password": pw})
     assert r.status_code == 200, r.json
     if r.json["user"]["mustChange"]:
-        new_pw = pw + "9x"
+        new_pw = pw + "A9x"
+        while len(new_pw) < 8:
+            new_pw += "A"
         changed = c.post("/api/change-password", json={"old": pw, "new": new_pw})
         assert changed.status_code == 200, changed.json
         # M1 revokes the current token: obtain a fresh session before continuing.
