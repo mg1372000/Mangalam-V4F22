@@ -118,7 +118,7 @@ def list_samples():
         want = request.args.get("process") or ""
         procs = [want] if want in PROC_NAMES else allowed_procs(g.user)
         cur.execute("SELECT sm.* FROM samples sm JOIN batches bb ON bb.batch_no = sm.batch_no WHERE bb.process = ANY(%s) AND "
-                    "(sm.batch_no || ' ' || COALESCE(sm.ar_no,'') || ' ' || sm.status) ILIKE %s "
+                    "(sm.batch_no || ' ' || COALESCE(sm.sample_no,'') || ' ' || COALESCE(sm.ar_no,'') || ' ' || sm.status) ILIKE %s "
                     "ORDER BY sm.id DESC OFFSET %s LIMIT %s", (procs, q, off, lim + 1))
         rows = cur.fetchall()
         res = [sample_out(r) for r in rows[:lim]]
