@@ -100,6 +100,8 @@ def hr_employee_add():
     email = _clean(b.get("email"), "Email", 160)
     phone = _clean(b.get("phone"), "Phone", 30)
     joining_date = _date(b.get("joiningDate") or date.today().isoformat(), "Joining date")
+    dob = _date(b.get("dateOfBirth"), "Date of birth") if b.get("dateOfBirth") else None
+    if dob and dob >= joining_date: raise ApiError("Date of birth must be before the joining date.")
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ApiError("Email address is not valid.")
     with db() as conn:
@@ -122,9 +124,9 @@ def hr_employee_add():
         code = cur.fetchone()["code"]
         employee_no = "%s-%05d" % (code, seq)
         cur.execute("UPDATE app_users SET emp_no=%s WHERE id=%s", (employee_no, uid))
-        cur.execute("INSERT INTO hr_employees(user_id,company_id,employee_no,full_name,designation,department,plant,email,phone,joining_date,created_by) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (uid,company_id,employee_no,name,designation,department,plant,email,phone,joining_date,u["id"]))
+        cur.execute("INSERT INTO hr_employees(user_id,company_id,employee_no,full_name,designation,department,plant,email,phone,joining_date,date_of_birth,created_by) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (uid,company_id,employee_no,name,designation,department,plant,email,phone,joining_date,dob,u["id"]))
         cur.execute("INSERT INTO hr_employment_history(user_id,company_id,employee_no,event_type,event_date,designation,department,recorded_by) "
                     "VALUES (%s,%s,%s,'JOINED',%s,%s,%s,%s)",
                     (uid,company_id,employee_no,joining_date,designation,department,u["id"]))
@@ -187,12 +189,13 @@ def hr_employee_profile_set(uid):
     plant = _clean(b.get("plant"), "Plant", 100)
     email = _clean(b.get("email"), "Email", 160)
     phone = _clean(b.get("phone"), "Phone", 30)
+    dob = _date(b.get("dateOfBirth"), "Date of birth") if b.get("dateOfBirth") else None
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ApiError("Email address is not valid.")
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("UPDATE hr_employees SET full_name=%s,designation=%s,department=%s,plant=%s,email=%s,phone=%s,department_id=NULL,designation_id=NULL,updated_at=now() "
-                    "WHERE user_id=%s", (name,designation,department,plant,email,phone,uid))
+        cur.execute("UPDATE hr_employees SET full_name=%s,designation=%s,department=%s,plant=%s,email=%s,phone=%s,date_of_birth=%s,department_id=NULL,designation_id=NULL,updated_at=now() "
+                    "WHERE user_id=%s", (name,designation,department,plant,email,phone,dob,uid))
         if not cur.rowcount:
             raise ApiError("Employee not found.", 404)
         cur.execute("UPDATE app_users SET emp_name=%s,designation=%s,department=%s,plant=%s,email=%s WHERE id=%s",
@@ -297,7 +300,7 @@ def hr_employee_history(uid):
 def hr_me():
     u = require()
     with db() as conn:
-        r = conn.execute("SELECT e.user_id,e.company_id,e.employee_no,e.full_name,e.designation,e.department,e.plant,e.email,e.phone,e.employment_status,e.joining_date,e.resignation_date,c.code AS company_code,c.name AS company_name,a.role AS application_role FROM hr_employees e JOIN hr_companies c ON c.id=e.company_id JOIN app_users a ON a.id=e.user_id WHERE e.user_id=%s", (u["id"],)).fetchone()
+        r = conn.execute("SELECT e.user_id,e.company_id,e.employee_no,e.full_name,e.designation,e.department,e.plant,e.email,e.phone,e.date_of_birth,e.employment_status,e.joining_date,e.resignation_date,c.code AS company_code,c.name AS company_name,a.role AS application_role FROM hr_employees e JOIN hr_companies c ON c.id=e.company_id JOIN app_users a ON a.id=e.user_id WHERE e.user_id=%s", (u["id"],)).fetchone()
     if not r:
         return jsonify({"employee": None})
-    return jsonify({"employee": {"userId":r["user_id"],"companyId":r["company_id"],"employeeNo":r["employee_no"],"name":r["full_name"],"designation":r["designation"],"department":r["department"],"plant":r["plant"],"email":r["email"],"phone":r["phone"],"status":r["employment_status"],"joiningDate":r["joining_date"].isoformat(),"resignationDate":r["resignation_date"].isoformat() if r["resignation_date"] else None,"companyCode":r["company_code"],"companyName":r["company_name"],"applicationRole":r["application_role"]}})
+    return jsonify({"employee": {"userId":r["user_id"],"companyId":r["company_id"],"employeeNo":r["employee_no"],"name":r["full_name"],"designation":r["designation"],"department":r["department"],"plant":r["plant"],"email":r["email"],"phone":r["phone"],"dateOfBirth":r["date_of_birth"].isoformat() if r["date_of_birth"] else None,"status":r["employment_status"],"joiningDate":r["joining_date"].isoformat(),"resignationDate":r["resignation_date"].isoformat() if r["resignation_date"] else None,"companyCode":r["company_code"],"companyName":r["company_name"],"applicationRole":r["application_role"]}})
