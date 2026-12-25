@@ -6,6 +6,8 @@ SECTION = 'Auth'
 VERSION = '1.0'
 
 import secrets
+import ipaddress
+import os
 from datetime import datetime, timedelta, timezone
 from flask import Flask, jsonify, request, send_from_directory, g, Response
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -80,6 +82,17 @@ def login():
             audit(cur, "LOGIN FAILED", "Wrong password: " + uid, user=uid, role=u["role"])
             conn.commit()
             raise generic
+        if u["role"] in ("employee", "hr"):
+            cidrs = [x.strip() for x in os.getenv("HR_ALLOWED_CIDRS", "").split(",") if x.strip()]
+            if not cidrs:
+                raise ApiError("Employee login is disabled until HR_ALLOWED_CIDRS is configured for the company network.", 503)
+            try:
+                client_ip = ipaddress.ip_address(request.remote_addr or "")
+                allowed = any(client_ip in ipaddress.ip_network(cidr, strict=False) for cidr in cidrs)
+            except ValueError:
+                raise ApiError("Company network access could not be verified. Contact Admin.", 403)
+            if not allowed:
+                raise ApiError("Employee accounts can sign in only from the company network.", 403)
         cur.execute("UPDATE app_users SET fails=0, lock_until=NULL, prev_login=last_login, last_login=now() WHERE id=%s", (uid,))
         token = secrets.token_urlsafe(32)
         cur.execute("INSERT INTO app_sessions (token, uid) VALUES (%s,%s)", (token, uid))
