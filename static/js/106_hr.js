@@ -12,6 +12,7 @@ async function renderHRPage(){
   const at=await api('GET','/api/hr/attendance/mine');
   $('hrSelfProfile').insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">My attendance</h3><div class="tw"><table><thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Approval</th></tr></thead><tbody>${(at.rows||[]).map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.status)}</td><td>${esc(x.checkIn||'—')}</td><td>${esc(x.checkOut||'—')}</td><td>${esc(x.hours)}</td><td>${esc(x.approvalStatus)}</td></tr>`).join('')}</tbody></table></div>`);
   await hrLoadEmployeeLeave(e);
+  await hrLoadEmployeeComms(e);
   return;
  }
  const data=await Promise.all([api('GET','/api/hr/companies'),api('GET','/api/hr/employees')]);
@@ -38,6 +39,14 @@ async function renderHRPage(){
  </div><div class="actions"><button class="btn" onclick="hrAddAttendance()">Save attendance as pending</button><button class="btn secondary" onclick="dl('/api/hr/attendance/template','Mangalam_HR_Attendance_Template.xlsx')">Download Excel template</button></div></div>
  <div class="panel"><h3>Bulk Excel attendance upload</h3><div class="sub">.xlsx files only, up to 5 MB. Common machine headers are recognized. If a machine uses unusual headers, provide a JSON column map using canonical keys: employeeNo, userId, date, status, checkIn, checkOut, shift, remarks.</div><div class="formgrid"><div class="field"><label>Company</label><select id="hrImportCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label>Excel workbook</label><input id="hrAttendanceFile" type="file" accept=".xlsx"></div><div class="field"><label>Optional machine column mapping (JSON)</label><textarea id="hrColumnMap" rows="2" placeholder='{"employeeNo":"Badge Number","date":"Punch Date","status":"Attendance Status"}'></textarea></div></div><div class="actions"><button class="btn" onclick="hrUploadAttendance()">Upload attendance</button></div><div id="hrImportResult" class="sub"></div></div>
  <div class="panel"><h3>Pending attendance review</h3><div class="actions"><button class="btn secondary small" onclick="hrLoadPending()">Refresh pending records</button></div><div class="tw" id="hrPendingTable"></div></div>
+ <div class="panel"><h3>Announcements and in-app notifications</h3><div class="formgrid">
+ ${hrField('Announcement title','hrAnnTitle')}${hrField('Expiry date (optional)','hrAnnExpiry','date')}
+ <div class="field"><label>Audience company (blank = all companies)</label><select id="hrAnnCompany"><option value="">All companies — cross-company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+ ${hrField('Department (optional)','hrAnnDepartment')}${hrField('Plant / location (optional)','hrAnnPlant')}
+ <div class="field"><label><input type="checkbox" id="hrAnnAck"> Require employee acknowledgement</label></div>
+ <div class="field"><label>Announcement text</label><textarea id="hrAnnBody" rows="3"></textarea></div>
+ </div><div class="actions"><button class="btn" onclick="hrPublishAnnouncement()">Publish announcement</button><button class="btn secondary" onclick="hrLoadAnnouncements()">Refresh announcements</button></div><div id="hrAnnouncementList" class="tw"></div>
+ <div class="sectiontitle">My in-app notifications</div><div class="actions"><button class="btn secondary small" onclick="hrLoadNotifications()">Refresh</button><button class="btn secondary small" onclick="hrReadAllNotifications()">Mark all read</button></div><div id="hrNotificationList" class="tw"></div></div>
  <div class="panel"><h3>Leave management</h3><div class="sub">Company-specific leave types, annual allocations and configurable sequential approval workflow.</div><div class="formgrid">
  <div class="field"><label>Leave type code</label><input id="hrLeaveCode"></div><div class="field"><label>Leave type name</label><input id="hrLeaveName"></div>
  <div class="field"><label><input id="hrLeavePaid" type="checkbox" checked> Paid leave</label><label><input id="hrLeaveHalf" type="checkbox" checked> Half-day allowed</label></div>
@@ -56,7 +65,7 @@ async function renderHRPage(){
  <div class="sectiontitle">Leave report</div><div class="formgrid"><div class="field"><label>From</label><input id="hrLeaveReportFrom" type="date"></div><div class="field"><label>To</label><input id="hrLeaveReportTo" type="date"></div></div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveReport()">Run report</button></div><div class="tw" id="hrLeaveReport"></div>
  </div>
  <div class="panel"><h3>Employee register</h3><div class="tw" id="hrEmployeeTable"></div></div>`;
- hrRenderEmployeeTable();hrLoadPending();hrLoadLeaveQueue();
+ hrRenderEmployeeTable();hrLoadPending();hrLoadLeaveQueue();hrLoadAnnouncements();hrLoadNotifications();
 }
 async function hrAddCompany(){
  const name=$('hrCompanyName').value.trim(),code=$('hrCompanyCode').value.trim();
@@ -112,6 +121,34 @@ async function hrAddPolicy(){
 async function hrAddShift(){
  try{await api('POST','/api/hr/shifts',{companyId:$('hrOrgCompany').value,code:$('hrShiftCode').value,name:$('hrShiftName').value,start:$('hrShiftStart').value,end:$('hrShiftEnd').value,breakMinutes:$('hrShiftBreak').value});await hrLoadOrg()}catch(e){alert(e.message)}
 }
+async function hrLoadEmployeeComms(e){
+ try{
+  const [ann,pol,not]=await Promise.all([api('GET','/api/hr/announcements'),api('GET','/api/hr/policies/'+e.companyId),api('GET','/api/hr/notifications')]);
+  const root=$('hrSelfProfile');
+  root.insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">Company announcements</h3><div>${(ann.announcements||[]).map(a=>`<div class="panel"><strong>${esc(a.title)}</strong><div class="sub">${esc(a.publishedAt)}</div><p>${esc(a.body)}</p>${a.ackRequired?(a.acknowledged?'<span class="pill g">Acknowledged</span>':'<button class="btn small" onclick="hrAckAnnouncement('+a.id+')">Acknowledge</button>'):''}</div>`).join('')||'<div class="sub">No announcements.</div>'}</div>
+  <h3 style="margin-top:18px">Company policies</h3><div>${(pol.policies||[]).map(p=>`<div class="panel"><strong>${esc(p.title)}</strong><p>${esc(p.body)}</p>${p.ackRequired?(p.acknowledged?'<span class="pill g">Acknowledged</span>':'<button class="btn small" onclick="hrAckPolicy('+p.id+')">Acknowledge policy</button>'):''}</div>`).join('')||'<div class="sub">No active policies.</div>'}</div>`);
+  await hrRenderNotifications(not.notifications||[]);
+ }catch(err){$('hrSelfProfile').insertAdjacentHTML('beforeend','<div class="sub">Announcements or notifications unavailable: '+esc(err.message)+'</div>')}
+}
+async function hrPublishAnnouncement(){
+ try{const r=await api('POST','/api/hr/announcements',{title:$('hrAnnTitle').value,body:$('hrAnnBody').value,companyId:$('hrAnnCompany').value,
+  department:$('hrAnnDepartment').value,plant:$('hrAnnPlant').value,ackRequired:$('hrAnnAck').checked,expiresOn:$('hrAnnExpiry').value});
+ alert('Announcement published to '+r.recipients+' employee account(s).');await hrLoadAnnouncements()}catch(e){alert(e.message)}
+}
+async function hrLoadAnnouncements(){
+ try{const d=await api('GET','/api/hr/announcements');$('hrAnnouncementList').innerHTML=(d.announcements||[]).map(a=>`<div class="panel"><strong>${esc(a.title)}</strong><div class="sub">${a.companyId?'Company '+a.companyId:'Cross-company'} · ${esc(a.publishedAt)}</div><p>${esc(a.body)}</p><div class="sub">${a.ackRequired?(a.acknowledged?'Acknowledged':'Acknowledgement required'):'No acknowledgement required'}</div></div>`).join('')||'<div class="sub">No announcements published.</div>'}catch(e){alert(e.message)}
+}
+async function hrAckAnnouncement(id){try{await api('POST','/api/hr/announcements/'+id+'/ack',{});await renderHRPage()}catch(e){alert(e.message)}}
+async function hrAckPolicy(id){try{await api('POST','/api/hr/policies/'+id+'/ack',{});await renderHRPage()}catch(e){alert(e.message)}}
+async function hrLoadNotifications(){
+ try{const d=await api('GET','/api/hr/notifications');await hrRenderNotifications(d.notifications||[])}catch(e){alert(e.message)}
+}
+async function hrRenderNotifications(rows){
+ const el=$('hrNotificationList');if(!el)return;
+ el.innerHTML=(rows||[]).map(n=>`<div class="panel"><strong>${esc(n.title)}</strong><div class="sub">${esc(n.createdAt)} · ${n.read?'Read':'Unread'}</div><p>${esc(n.body)}</p>${n.read?'':'<button class="btn small secondary" onclick="hrReadNotification('+n.id+')">Mark read</button>'}</div>`).join('')||'<div class="sub">No notifications.</div>';
+}
+async function hrReadNotification(id){try{await api('POST','/api/hr/notifications/'+id+'/read',{});await hrLoadNotifications()}catch(e){alert(e.message)}}
+async function hrReadAllNotifications(){try{await api('POST','/api/hr/notifications/read-all',{});await hrLoadNotifications()}catch(e){alert(e.message)}}
 async function hrLoadEmployeeLeave(e){
  try{
   const [types,bal,req]=await Promise.all([api('GET','/api/hr/leave/types/'+e.companyId),api('GET','/api/hr/leave/balances'),api('GET','/api/hr/leave/mine')]);
