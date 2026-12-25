@@ -48,6 +48,7 @@ async function renderHRPage(){
  </div><div class="actions"><button class="btn" onclick="hrAddAttendance()">Save attendance as pending</button><button class="btn secondary" onclick="dl('/api/hr/attendance/template','Mangalam_HR_Attendance_Template.xlsx')">Download Excel template</button></div></div>
  <div class="panel"><h3>Bulk Excel attendance upload</h3><div class="sub">.xlsx files only, up to 5 MB. Common machine headers are recognized. If a machine uses unusual headers, provide a JSON column map using canonical keys: employeeNo, userId, date, status, checkIn, checkOut, shift, remarks.</div><div class="formgrid"><div class="field"><label>Company</label><select id="hrImportCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label>Excel workbook</label><input id="hrAttendanceFile" type="file" accept=".xlsx"></div><div class="field"><label>Optional machine column mapping (JSON)</label><textarea id="hrColumnMap" rows="2" placeholder='{"employeeNo":"Badge Number","date":"Punch Date","status":"Attendance Status"}'></textarea></div></div><div class="actions"><button class="btn" onclick="hrUploadAttendance()">Upload attendance</button></div><div id="hrImportResult" class="sub"></div></div>
  <div class="panel"><h3>Pending attendance review</h3><div class="actions"><button class="btn secondary small" onclick="hrLoadPending()">Refresh pending records</button></div><div class="tw" id="hrPendingTable"></div></div>
+ <div class="panel"><h3>Attendance register and corrections</h3><div class="formgrid"><div class="field"><label>From</label><input id="hrAttendanceFrom" type="date"></div><div class="field"><label>To</label><input id="hrAttendanceTo" type="date"></div></div><div class="actions"><button class="btn secondary small" onclick="hrLoadAttendanceRecords()">Load records</button></div><div class="tw" id="hrAttendanceRecords"></div></div>
  <div class="panel"><h3>Announcements and in-app notifications</h3><div class="formgrid">
  ${hrField('Announcement title','hrAnnTitle')}${hrField('Expiry date (optional)','hrAnnExpiry','date')}
  <div class="field"><label>Audience company (blank = all companies)</label><select id="hrAnnCompany"><option value="">All companies — cross-company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
@@ -83,7 +84,7 @@ async function renderHRPage(){
  <div class="sectiontitle">Leave report</div><div class="formgrid"><div class="field"><label>From</label><input id="hrLeaveReportFrom" type="date"></div><div class="field"><label>To</label><input id="hrLeaveReportTo" type="date"></div></div><div class="actions"><button class="btn secondary small" onclick="hrLoadLeaveReport()">Run report</button></div><div class="tw" id="hrLeaveReport"></div>
  </div>
  <div class="panel"><h3>Employee register</h3><div class="tw" id="hrEmployeeTable"></div></div>`;
- hrRenderEmployeeTable();hrLoadPending();hrLoadLeaveQueue();hrLoadAnnouncements();hrLoadNotifications();
+ hrRenderEmployeeTable();hrLoadPending();hrLoadAttendanceRecords();hrLoadLeaveQueue();hrLoadAnnouncements();hrLoadNotifications();
 }
 async function hrAddCompany(){
  const name=$('hrCompanyName').value.trim(),code=$('hrCompanyCode').value.trim();
@@ -269,6 +270,20 @@ async function hrLoadPending(){
  try{const company=$('hrAttendanceCompany')&&$('hrAttendanceCompany').value;const d=await api('GET','/api/hr/attendance/pending'+(company?'?companyId='+encodeURIComponent(company):''));const el=$('hrPendingTable');if(!el)return;
  el.innerHTML=`<table><thead><tr><th>Date</th><th>Employee</th><th>Company</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Source</th><th>Actions</th></tr></thead><tbody>${(d.rows||[]).map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.name)}<div class="sub">${esc(r.employeeNo)}</div></td><td>${esc(r.company)}</td><td>${esc(r.status)}</td><td>${esc(r.checkIn||'—')}</td><td>${esc(r.checkOut||'—')}</td><td>${esc(r.hours)}</td><td>${esc(r.source)}</td><td><button class="btn small" onclick="hrReviewAttendance(${r.id},'Approve')">Approve</button> <button class="btn small warn" onclick="hrReviewAttendance(${r.id},'Reject')">Reject</button></td></tr>`).join('')||'<tr><td colspan="9">No pending attendance records.</td></tr>'}</tbody></table>`;
  }catch(e){alert(e.message)}
+}
+async function hrLoadAttendanceRecords(){
+ try{const company=$('hrAttendanceCompany').value,from=$('hrAttendanceFrom').value,to=$('hrAttendanceTo').value;
+  const q=new URLSearchParams();if(company)q.set('companyId',company);if(from)q.set('from',from);if(to)q.set('to',to);
+  const d=await api('GET','/api/hr/attendance/records?'+q.toString());
+  $('hrAttendanceRecords').innerHTML=`<table><thead><tr><th>Date</th><th>Employee</th><th>Company</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Approval</th><th></th></tr></thead><tbody>${(d.rows||[]).map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.name)}<div class="sub">${esc(r.employeeNo)}</div></td><td>${esc(r.company)}</td><td>${esc(r.status)}</td><td>${esc(r.checkIn||'—')}</td><td>${esc(r.checkOut||'—')}</td><td>${esc(r.hours)}</td><td>${esc(r.approvalStatus)}</td><td><button class="btn small secondary" onclick="hrCorrectAttendance(${r.id},'${esc(r.status)}','${esc(r.checkIn)}','${esc(r.checkOut)}','${esc(r.remarks)}')">Correct</button></td></tr>`).join('')||'<tr><td colspan="9">No attendance records in this period.</td></tr>'}</tbody></table>`;
+ }catch(e){alert(e.message)}
+}
+async function hrCorrectAttendance(id,status,checkIn,checkOut,remarks){
+ const nextStatus=prompt('Correct attendance status (Present, Absent, Half Day, Leave, Weekly Off, Holiday):',status);if(!nextStatus)return;
+ const nextIn=prompt('Correct check-in (HH:MM, blank if none):',checkIn||'');if(nextIn===null)return;
+ const nextOut=prompt('Correct check-out (HH:MM, blank if none):',checkOut||'');if(nextOut===null)return;
+ const reason=prompt('Reason for correction (required):','');if(!reason)return;
+ try{await api('POST','/api/hr/attendance/'+id+'/correct',{status:nextStatus,checkIn:nextIn,checkOut:nextOut,remarks:reason+' | '+(remarks||'')});alert('Corrected. Record is Pending for HR/Admin approval again.');await hrLoadAttendanceRecords();await hrLoadPending()}catch(e){alert(e.message)}
 }
 async function hrReviewAttendance(id,decision){
  const remarks=prompt('Review remarks (optional):')||'';
