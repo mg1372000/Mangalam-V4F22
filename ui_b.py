@@ -33,7 +33,8 @@ def sign(p, pw):
     p.wait_for_selector("#askModal:not(.hidden)"); p.fill("#ak_password", "4827"); p.click("#akOk"); p.wait_for_timeout(900)
 now = datetime.now()
 with sync_playwright() as pw:
-    b = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-proxy-server"])
+    browser_path = os.environ.get("CHROME") or ("/usr/bin/chromium" if os.path.exists("/usr/bin/chromium") else "/usr/bin/google-chrome")
+    b = pw.chromium.launch(executable_path=browser_path, args=["--no-proxy-server"])
     ctx = b.new_context(viewport={"width": 1400, "height": 1000})
     ad = mk(ctx); login(ad, "admin", "admin123", "admin1239x")
     ok("Admin sees Master Data in the menu", ad.locator("#nav button[data-page=settings]").is_visible())
