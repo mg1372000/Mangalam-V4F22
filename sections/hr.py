@@ -131,6 +131,52 @@ def hr_employee_add():
         audit(cur, "HR EMPLOYEE ADDED", "%s / %s / company %s / app role %s" % (name, employee_no, code, role))
     return jsonify({"ok": True, "userId": uid, "employeeNo": employee_no, "applicationRole": role}), 201
 
+@app.route("/api/hr/employees/link-existing", methods=["POST"])
+def hr_employee_link_existing():
+    u = _hr_user()
+    b = request.get_json(silent=True) or {}
+    uid = _clean(b.get("userId"), "Existing login ID", 30, True)
+    try:
+        company_id = int(b.get("companyId"))
+    except (TypeError, ValueError):
+        raise ApiError("Select a valid company.")
+    name = _clean(b.get("name"), "Employee name", 120, True)
+    designation = _clean(b.get("designation"), "Designation", 100)
+    department = _clean(b.get("department"), "Department", 100)
+    plant = _clean(b.get("plant"), "Plant", 100)
+    email = _clean(b.get("email"), "Email", 160)
+    phone = _clean(b.get("phone"), "Phone", 30)
+    joining_date = _date(b.get("joiningDate") or date.today().isoformat(), "Joining date")
+    if email and not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email):
+        raise ApiError("Email address is not valid.")
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM app_users WHERE id=%s AND active", (uid,))
+        if not cur.fetchone():
+            raise ApiError("Existing active login not found.", 404)
+        cur.execute("SELECT 1 FROM hr_employees WHERE user_id=%s", (uid,))
+        if cur.fetchone():
+            raise ApiError("This login is already linked to an HR employee record.")
+        cur.execute("SELECT code FROM hr_companies WHERE id=%s AND active", (company_id,))
+        company = cur.fetchone()
+        if not company:
+            raise ApiError("Company not found or inactive.")
+        cur.execute("INSERT INTO hr_employee_id_sequences(company_id,last_no) VALUES (%s,0) ON CONFLICT (company_id) DO NOTHING",
+                    (company_id,))
+        cur.execute("UPDATE hr_employee_id_sequences SET last_no=last_no+1 WHERE company_id=%s RETURNING last_no",
+                    (company_id,))
+        employee_no = "%s-%05d" % (company["code"],cur.fetchone()["last_no"])
+        cur.execute("INSERT INTO hr_employees(user_id,company_id,employee_no,full_name,designation,department,plant,email,phone,joining_date,created_by) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (uid,company_id,employee_no,name,designation,department,plant,email,phone,joining_date,u["id"]))
+        cur.execute("UPDATE app_users SET emp_name=%s,emp_no=%s,designation=%s,department=%s,plant=%s,email=%s WHERE id=%s",
+                    (name,employee_no,designation,department,plant,email,uid))
+        cur.execute("INSERT INTO hr_employment_history(user_id,company_id,employee_no,event_type,event_date,designation,department,recorded_by) "
+                    "VALUES (%s,%s,%s,'JOINED',%s,%s,%s,%s)",
+                    (uid,company_id,employee_no,joining_date,designation,department,u["id"]))
+        audit(cur, "HR EXISTING LOGIN LINKED", "%s / %s / company %s" % (uid,employee_no,company["code"]))
+    return jsonify({"ok": True, "userId": uid, "employeeNo": employee_no}), 201
+
 @app.route("/api/hr/employees/<uid>/profile", methods=["POST"])
 def hr_employee_profile_set(uid):
     u = _hr_user()
