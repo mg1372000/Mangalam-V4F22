@@ -50,6 +50,25 @@ sample_row = q("SELECT id, sample_no FROM samples WHERE id=%s", j.get("id"))[0] 
 sample_no = sample_row.get("sample_no") or ""
 ok("new sample receives a formatted Sample No.", bool(__import__("re").fullmatch(r"SMP-\d{8,}", sample_no)), sample_row)
 ok("Sample No. is unique", bool(sample_row) and q("SELECT count(*) AS n FROM samples WHERE sample_no=%s", sample_no)[0]["n"] == 1, sample_row)
+
+# JSONB rename collision must return 409 without changing either result or the master list.
+rename_old, rename_new = "P0 Rename Old", "P0 Rename New"
+q("DELETE FROM master_items WHERE kind='qc' AND name IN (%s,%s)", rename_old, rename_new)
+q("INSERT INTO master_items (kind,name,locked,created_by) VALUES ('qc',%s,FALSE,'admin')", rename_old)
+q("UPDATE samples SET components=jsonb_build_object(%s, 12, %s, 13) WHERE id=%s", rename_old, rename_new, j["id"])
+s, rj = P(ad, "/api/masterlists/qc/" + rename_old, {"name": rename_new, "reason": "P0 JSONB collision regression"}, m="put")
+collision_row = q("SELECT components FROM samples WHERE id=%s", j["id"])[0]["components"]
+old_master = q("SELECT 1 FROM master_items WHERE kind='qc' AND name=%s", rename_old)
+new_master = q("SELECT 1 FROM master_items WHERE kind='qc' AND name=%s", rename_new)
+ok("JSONB rename collision is rejected with HTTP 409", s == 409, (s, rj))
+ok("collision preserves both sample result values", collision_row.get(rename_old) == 12 and collision_row.get(rename_new) == 13, collision_row)
+ok("collision rolls back the master-list rename", bool(old_master) and not new_master, (old_master, new_master))
+q("UPDATE samples SET components=jsonb_build_object(%s, 12) WHERE id=%s", rename_old, j["id"])
+s, rj = P(ad, "/api/masterlists/qc/" + rename_old, {"name": rename_new, "reason": "P0 JSONB successful rename regression"}, m="put")
+renamed_row = q("SELECT components FROM samples WHERE id=%s", j["id"])[0]["components"]
+ok("JSONB rename succeeds when there is no key collision", s == 200 and rj.get("ok") is True, (s, rj))
+ok("successful rename preserves the old result under the new key", renamed_row.get(rename_new) == 12 and rename_old not in renamed_row, renamed_row)
+ok("successful rename updates the master-list name", bool(q("SELECT 1 FROM master_items WHERE kind='qc' AND name=%s", rename_new)) and not q("SELECT 1 FROM master_items WHERE kind='qc' AND name=%s", rename_old))
 q("UPDATE batches SET workflow=NULL WHERE batch_no=%s", lg)   # exactly what a pre-existing batch looks like after the upgrade
 UN, UL = "/api/bmr/batch/" + nb, "/api/bmr/batch/" + lg
 md = G(op, UN)[1]["master"]["data"]
