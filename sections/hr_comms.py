@@ -40,7 +40,7 @@ def hr_announcements_get():
         if u["role"] in ("admin","hr"):
             rows=cur.execute("SELECT a.*,EXISTS(SELECT 1 FROM hr_announcement_acknowledgements x WHERE x.announcement_id=a.id AND x.user_id=%s) AS acknowledged "
                              "FROM hr_announcements a WHERE a.active AND (a.expires_on IS NULL OR a.expires_on>=%s) ORDER BY a.published_at DESC LIMIT 200",
-                             (u["id"],date.today())).fetchall()
+                             (u["id"],now_ist().date())).fetchall()
         else:
             rows=cur.execute("SELECT a.*,EXISTS(SELECT 1 FROM hr_announcement_acknowledgements x WHERE x.announcement_id=a.id AND x.user_id=%s) AS acknowledged "
                              "FROM hr_announcements a WHERE a.active AND (a.expires_on IS NULL OR a.expires_on>=%s) "
