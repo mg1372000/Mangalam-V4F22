@@ -284,3 +284,55 @@ def hr_attendance_mine():
     return jsonify({"rows":[{"date":r["attendance_date"].isoformat(),"status":r["attendance_status"],
         "checkIn":r["check_in"].isoformat() if r["check_in"] else None,"checkOut":r["check_out"].isoformat() if r["check_out"] else None,
         "hours":float(r["work_hours"]),"approvalStatus":r["approval_status"],"remarks":r["remarks"],"reviewRemarks":r["review_remarks"]} for r in rows]})
+
+@app.route("/api/hr/attendance/records",methods=["GET"])
+def hr_attendance_records():
+    _hr()
+    try:
+        end=_date(request.args.get("to") or date.today().isoformat())
+        start=_date(request.args.get("from") or (end-timedelta(days=30)).isoformat())
+    except ApiError:raise
+    if (end-start).days<0 or (end-start).days>366:raise ApiError("Attendance range must be 0–366 days.")
+    company=request.args.get("companyId")
+    with db() as conn:
+        cur=conn.cursor()
+        q=("SELECT a.id,a.user_id,e.employee_no,e.full_name,c.name AS company_name,a.attendance_date,a.attendance_status,"
+           "a.check_in,a.check_out,a.work_hours,a.approval_status,a.remarks,a.review_remarks,a.source "
+           "FROM hr_attendance a JOIN hr_employees e ON e.user_id=a.user_id JOIN hr_companies c ON c.id=a.company_id "
+           "WHERE a.attendance_date BETWEEN %s AND %s")
+        params=[start,end]
+        if company:
+            try:cid=int(company)
+            except ValueError:raise ApiError("Invalid company ID.")
+            q+=" AND a.company_id=%s";params.append(cid)
+        q+=" ORDER BY a.attendance_date DESC,e.full_name LIMIT 2000"
+        rows=cur.execute(q,params).fetchall()
+    return jsonify({"rows":[{"id":r["id"],"userId":r["user_id"],"employeeNo":r["employee_no"],"name":r["full_name"],
+        "company":r["company_name"],"date":r["attendance_date"].isoformat(),"status":r["attendance_status"],
+        "checkIn":r["check_in"].strftime("%H:%M") if r["check_in"] else "",
+        "checkOut":r["check_out"].strftime("%H:%M") if r["check_out"] else "",
+        "hours":float(r["work_hours"]),"approvalStatus":r["approval_status"],"remarks":r["remarks"],
+        "reviewRemarks":r["review_remarks"],"source":r["source"]} for r in rows]})
+
+@app.route("/api/hr/attendance/<int:attendance_id>/correct",methods=["POST"])
+def hr_attendance_correct(attendance_id):
+    u=_hr();b=request.get_json(silent=True) or {}
+    status=b.get("status")
+    if status not in STATUSES:raise ApiError("Invalid attendance status.")
+    remarks=str(b.get("remarks") or "")[:1000]
+    with db() as conn:
+        cur=conn.cursor()
+        cur.execute("SELECT user_id,company_id,attendance_date,shift_id,approval_status FROM hr_attendance WHERE id=%s FOR UPDATE",(attendance_id,))
+        r=cur.fetchone()
+        if not r:raise ApiError("Attendance record not found.",404)
+        cin_t=_time(b.get("checkIn"),"Check-in");cout_t=_time(b.get("checkOut"),"Check-out")
+        cin=datetime.combine(r["attendance_date"],cin_t,IST) if cin_t else None
+        cout=datetime.combine(r["attendance_date"],cout_t,IST) if cout_t else None
+        if cin and cout and cout<cin:cout+=timedelta(days=1)
+        if cin and cout and _work_hours(cin,cout)>24:raise ApiError("Attendance duration cannot exceed 24 hours.")
+        cur.execute("UPDATE hr_attendance SET check_in=%s,check_out=%s,attendance_status=%s,work_hours=%s,source='Manual',"
+                    "approval_status='Pending',import_id=NULL,remarks=%s,entered_by=%s,entered_at=now(),reviewed_by=NULL,reviewed_at=NULL,review_remarks='' "
+                    "WHERE id=%s",
+                    (cin,cout,status,_work_hours(cin,cout),remarks,u["id"],attendance_id))
+        audit(cur,"HR ATTENDANCE CORRECTED","Record #%s / %s / %s; previous approval %s"%(attendance_id,r["user_id"],status,r["approval_status"]))
+    return jsonify({"ok":True,"approvalStatus":"Pending"})
