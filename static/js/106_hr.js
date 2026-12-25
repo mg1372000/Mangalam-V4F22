@@ -27,7 +27,7 @@ async function renderHRPage(){
  </div><div class="actions"><button class="btn" onclick="hrAddEmployee()">Create employee and login</button></div></div>
  <div class="panel"><h3>Link an existing production login</h3><div class="sub">Use this for current production users so they keep their existing login and application role. Linking does not change their permissions.</div><div class="formgrid">
  <div class="field"><label>Existing login ID</label><input id="hrLinkLogin"></div><div class="field"><label>Company</label><select id="hrLinkCompany"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></div>
- ${hrField('Employee full name','hrLinkName')}${hrField('Designation / job title','hrLinkDesignation')}${hrField('Department','hrLinkDepartment')}${hrField('Plant / location','hrLinkPlant')}${hrField('Email','hrLinkEmail','email')}${hrField('Phone','hrLinkPhone','tel')}${hrField('Joining date','hrLinkJoiningDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
+ ${hrField('Employee full name','hrLinkName')}${hrField('Date of birth','hrLinkDob','date')}${hrField('Designation / job title','hrLinkDesignation')}${hrField('Department','hrLinkDepartment')}${hrField('Plant / location','hrLinkPlant')}${hrField('Email','hrLinkEmail','email')}${hrField('Phone','hrLinkPhone','tel')}${hrField('Joining date','hrLinkJoiningDate','date',`value="${new Date().toISOString().slice(0,10)}"`)}
  </div><div class="actions"><button class="btn secondary" onclick="hrLinkExisting()">Link existing login</button></div></div>
  <div class="panel"><h3>Organisation, holidays, policies and shifts</h3><div class="field"><label>Company</label><select id="hrOrgCompany" onchange="hrLoadOrg()"><option value="">Select company</option>${HR_COMPANIES.filter(c=>c.active).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></div>
  <div id="hrOrgContent" class="sub">Select a company to manage its departments, designations, holidays, policies and shifts.</div></div>
@@ -72,7 +72,7 @@ async function hrAddCompany(){
  try{await api('POST','/api/hr/companies',{name,code});await renderHRPage()}catch(e){alert(e.message)}
 }
 async function hrLinkExisting(){
- const body={userId:$('hrLinkLogin').value,companyId:$('hrLinkCompany').value,name:$('hrLinkName').value,
+ const body={userId:$('hrLinkLogin').value,companyId:$('hrLinkCompany').value,name:$('hrLinkName').value,dateOfBirth:$('hrLinkDob').value,
   designation:$('hrLinkDesignation').value,department:$('hrLinkDepartment').value,plant:$('hrLinkPlant').value,
   email:$('hrLinkEmail').value,phone:$('hrLinkPhone').value,joiningDate:$('hrLinkJoiningDate').value};
  try{const r=await api('POST','/api/hr/employees/link-existing',body);alert('Existing login linked. Employee ID: '+r.employeeNo);await loadState();await renderHRPage()}catch(e){alert(e.message)}
@@ -127,6 +127,7 @@ async function hrLoadEmployeeComms(e){
   const root=$('hrSelfProfile');
   root.insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">Company announcements</h3><div>${(ann.announcements||[]).map(a=>`<div class="panel"><strong>${esc(a.title)}</strong><div class="sub">${esc(a.publishedAt)}</div><p>${esc(a.body)}</p>${a.ackRequired?(a.acknowledged?'<span class="pill g">Acknowledged</span>':'<button class="btn small" onclick="hrAckAnnouncement('+a.id+')">Acknowledge</button>'):''}</div>`).join('')||'<div class="sub">No announcements.</div>'}</div>
   <h3 style="margin-top:18px">Company policies</h3><div>${(pol.policies||[]).map(p=>`<div class="panel"><strong>${esc(p.title)}</strong><p>${esc(p.body)}</p>${p.ackRequired?(p.acknowledged?'<span class="pill g">Acknowledged</span>':'<button class="btn small" onclick="hrAckPolicy('+p.id+')">Acknowledge policy</button>'):''}</div>`).join('')||'<div class="sub">No active policies.</div>'}</div>`);
+  root.insertAdjacentHTML('beforeend',`<h3 style="margin-top:18px">In-app notifications</h3><div class="actions"><button class="btn small secondary" onclick="hrLoadNotifications()">Refresh</button><button class="btn small secondary" onclick="hrReadAllNotifications()">Mark all read</button></div><div id="hrNotificationList"></div>`);
   await hrRenderNotifications(not.notifications||[]);
  }catch(err){$('hrSelfProfile').insertAdjacentHTML('beforeend','<div class="sub">Announcements or notifications unavailable: '+esc(err.message)+'</div>')}
 }
