@@ -27,6 +27,7 @@ async function renderSampleSendForm(force=false){
  if(source.value!==area)return;
  $('smAreaEquip').innerHTML='<option value="">Select '+(area==='Column'?'Column':'Flaker grade')+'</option>'+items.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+(x.detail?' · '+esc(x.detail):'')+'</option>').join('');
  btn.disabled=!items.length;
+ $('smAreaEquip').onchange=()=>{btn.disabled=!$('smAreaEquip').value};
  hint.textContent=d&&d.error?d.error:items.length?'Only active and eligible equipment is listed.':'No eligible '+(area==='Column'?'running Column':'active Flaker grade')+' is available.';
  const opt=source.querySelector('option[value="'+area+'"]');if(opt&&d&&d.error)opt.disabled=true;
 }
