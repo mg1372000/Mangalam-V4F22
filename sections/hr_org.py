@@ -3,7 +3,7 @@
 # OWNS: Company-scoped departments, designations, reporting hierarchy, holidays, policies, shifts and rotations.
 from datetime import date
 from flask import jsonify, request
-from core import app, ApiError, audit, db, require
+from core import app, ApiError, audit, db, now_ist, require
 
 NEEDS_FROM = {"hr_comms": ["notify_user"]}
 
@@ -253,7 +253,7 @@ def effective_shift(cur,uid,on_date):
 @app.route("/api/hr/shifts/my")
 def hr_my_shift():
     u=require()
-    try:d=date.fromisoformat(request.args.get("date") or date.today().isoformat())
+    try:d=date.fromisoformat(request.args.get("date") or now_ist().date().isoformat())
     except ValueError:raise ApiError("Date must be YYYY-MM-DD.")
     with db() as conn:
         cur=conn.cursor();r=effective_shift(cur,u["id"],d)
