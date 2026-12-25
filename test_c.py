@@ -120,3 +120,4 @@ s, j = P(op, EN, {"op": "logAdd", "table": "t3", "values": ["03/12/2026", "10:00
 s, j = P(op, EN, {"op": "logStrike", "table": "t3", "index": 0, "reason": "wrong qty", "secret": "4827"}); ok("strike-through is correction ②", s == 200 and j["extra"]["corrections"][-1]["no"] == 2 and j["extra"]["corrections"][-1]["mark"] == "②", j)
 ok("struck row is kept and carries the mark", j["extra"]["logs"]["t3"][0]["struck"] and j["extra"]["logs"]["t3"][0]["values"][0], j)
 print("\nTOTAL %d  FAILED %d" % (N[0], F[0]))
+sys.exit(1 if F[0] else 0)
