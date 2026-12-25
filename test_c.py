@@ -86,9 +86,9 @@ ok("users list shows mpinSet", any(u["id"] == "qc" and u["mpinSet"] is False for
 P(qc, "/api/mpin/set", {"password": "qc123A9x", "mpin": "3846"})
 # ---- BOM signature role coverage (Weighed By = operator; Checked By = supervisor)
 s, j = P(qc, SG, {"target": "bom:%s:%s" % (key, bom_op), "secret": "3846"}); ok("QC cannot sign the operator Weighed By slot", s == 403, j)
-s, j = P(op, SG, {"target": "bom:%s:weighed" % key, "secret": "4827"}); ok("operator signs the Weighed By slot", s == 200 and j["extra"]["bom"][key][bom_op]["by"] == "operator", j)
+s, j = P(op, SG, {"target": "bom:%s:%s" % (key, bom_op), "secret": "4827"}); ok("operator signs the Weighed By slot", s == 200 and j["extra"]["bom"][key][bom_op]["by"] == "operator", j)
 s, j = P(op, SG, {"target": "bom:%s:%s" % (key, bom_sup), "secret": "4827"}); ok("operator cannot sign the supervisor Checked By slot", s == 403, j)
-s, j = P(sv, SG, {"target": "bom:%s:checked" % key, "secret": "7251"}); ok("supervisor signs the Checked By slot", s == 200 and j["extra"]["bom"][key][bom_sup]["by"] == "supervisor", j)
+s, j = P(sv, SG, {"target": "bom:%s:%s" % (key, bom_sup), "secret": "7251"}); ok("supervisor signs the Checked By slot", s == 200 and j["extra"]["bom"][key][bom_sup]["by"] == "supervisor", j)
 # ---- quick switch
 sv = change_and_relogin(sv, "supervisor", "super1239x", "super1239xA")
 s, j = P(op, "/api/quick-switch", {"userId": "supervisor", "mpin": "0000"}); ok("quick switch wrong MPIN refused", s == 403, j)
