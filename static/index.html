@@ -130,9 +130,9 @@
 
 <section id="samples" class="page hidden">
  <div class="heading"><div><div class="eyebrow">QUALITY CONTROL</div><h2>Samples</h2><div class="sub">Send a sample to QC and follow every sample of every process, Column and Flaker: sent, received, A.R. number and result status. QC enters results on the QC Samples page.</div></div></div>
- <div class="panel" id="samplePanel"><div class="panelhead"><h3>Send sample to QC</h3><span class="sub">Active batches only (Running, Hold, Completed)</span></div>
-  <div class="formgrid"><div class="field"><label>Batch</label><select id="smBatch"></select></div><div class="field"><label>Time sent (DD/MM/YYYY HH:MM)</label><input id="smAt" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div><div class="field full"><label>Remark (optional)</label><input id="smRemark" maxlength="500" autocomplete="off"></div></div>
-  <div class="actions"><button class="btn" onclick="sendSample()">Record sample sent</button></div></div>
+ <div class="panel" id="samplePanel"><div class="panelhead"><h3>Send sample to QC</h3><span class="sub">Choose a reactor process, Column or Flaker source.</span></div>
+  <div class="formgrid"><div class="field"><label>Sample source</label><select id="smSource"><option value="process">Reactor process</option><option value="Column">Column</option><option value="Flaker">Flaker</option></select></div><div class="field" id="smBatchField"><label>Batch</label><select id="smBatch"></select></div><div class="field hidden" id="smAreaEquipField"><label id="smAreaEquipLabel">Column / Flaker</label><select id="smAreaEquip"></select></div><div class="field"><label>Time sent (DD/MM/YYYY HH:MM)</label><input id="smAt" type="text" class="dt" placeholder="DD/MM/YYYY HH:MM" maxlength="16" autocomplete="off"></div><div class="field full"><label>Remark (optional)</label><input id="smRemark" maxlength="500" autocomplete="off"></div></div>
+  <div class="actions"><button class="btn" id="smSendBtn" onclick="sendSample()">Record sample sent</button><span class="sub" id="smSendHint"></span></div></div>
 
  <div class="panel"><div class="panelhead"><h3>All samples</h3><span class="sub" id="smCount"></span></div><div class="formgrid" id="smFilters"></div><div id="smList" class="tw"></div></div>
 </section>
