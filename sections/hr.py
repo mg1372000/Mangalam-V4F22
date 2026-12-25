@@ -151,7 +151,7 @@ def hr_employee_link_existing():
     plant = _clean(b.get("plant"), "Plant", 100)
     email = _clean(b.get("email"), "Email", 160)
     phone = _clean(b.get("phone"), "Phone", 30)
-    joining_date = _date(b.get("joiningDate") or date.today().isoformat(), "Joining date")
+    joining_date = _date(b.get("joiningDate") or now_ist().date().isoformat(), "Joining date")
     dob = _date(b.get("dateOfBirth"), "Date of birth") if b.get("dateOfBirth") else None
     if dob and dob >= joining_date: raise ApiError("Date of birth must be before the joining date.")
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
@@ -200,7 +200,7 @@ def hr_employee_profile_set(uid):
         raise ApiError("Email address is not valid.")
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("UPDATE hr_employees SET full_name=%s,designation=%s,department=%s,plant=%s,email=%s,phone=%s,date_of_birth=%s,department_id=NULL,designation_id=NULL,updated_at=now() "
+        cur.execute("UPDATE hr_employees SET full_name=%s,designation=%s,department=%s,plant=%s,email=%s,phone=%s,date_of_birth=COALESCE(%s,date_of_birth),department_id=NULL,designation_id=NULL,updated_at=now() "
                     "WHERE user_id=%s", (name,designation,department,plant,email,phone,dob,uid))
         if not cur.rowcount:
             raise ApiError("Employee not found.", 404)
