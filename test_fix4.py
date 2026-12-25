@@ -58,7 +58,7 @@ ok("Sample No. is unique", bool(sample_row) and q("SELECT count(*) AS n FROM sam
 rename_old, rename_new = "P0 Rename Old", "P0 Rename New"
 q("DELETE FROM master_items WHERE kind='qc' AND name IN (%s,%s)", rename_old, rename_new)
 q("INSERT INTO master_items (kind,name,locked,created_by) VALUES ('qc',%s,FALSE,'admin')", rename_old)
-q("UPDATE samples SET components=jsonb_build_object(%s, 12, %s, 13) WHERE id=%s", rename_old, rename_new, j["id"])
+q("UPDATE samples SET components=jsonb_build_object(%s::text, 12, %s::text, 13) WHERE id=%s", rename_old, rename_new, j["id"])
 s, rj = P(ad, "/api/masterlists/qc/" + rename_old, {"name": rename_new, "reason": "P0 JSONB collision regression"}, m="put")
 collision_row = q("SELECT components FROM samples WHERE id=%s", j["id"])[0]["components"]
 old_master = q("SELECT 1 FROM master_items WHERE kind='qc' AND name=%s", rename_old)
@@ -66,7 +66,7 @@ new_master = q("SELECT 1 FROM master_items WHERE kind='qc' AND name=%s", rename_
 ok("JSONB rename collision is rejected with HTTP 409", s == 409, (s, rj))
 ok("collision preserves both sample result values", collision_row.get(rename_old) == 12 and collision_row.get(rename_new) == 13, collision_row)
 ok("collision rolls back the master-list rename", bool(old_master) and not new_master, (old_master, new_master))
-q("UPDATE samples SET components=jsonb_build_object(%s, 12) WHERE id=%s", rename_old, j["id"])
+q("UPDATE samples SET components=jsonb_build_object(%s::text, 12) WHERE id=%s", rename_old, j["id"])
 s, rj = P(ad, "/api/masterlists/qc/" + rename_old, {"name": rename_new, "reason": "P0 JSONB successful rename regression"}, m="put")
 renamed_row = q("SELECT components FROM samples WHERE id=%s", j["id"])[0]["components"]
 ok("JSONB rename succeeds when there is no key collision", s == 200 and rj.get("ok") is True, (s, rj))
