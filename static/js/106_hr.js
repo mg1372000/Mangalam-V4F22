@@ -223,8 +223,8 @@ async function hrAckPolicy(id){try{await api('POST','/api/hr/policies/'+id+'/ack
 async function hrLoadNotifications(){
  try{const d=await api('GET','/api/hr/notifications');await hrRenderNotifications(d.notifications||[])}catch(e){alert(e.message)}
 }
-async function hrRenderNotifications(rows){
- const el=$('hrNotificationList');if(!el)return;
+async function hrRenderNotifications(rows,targetId='hrNotificationList'){
+ const el=$(targetId);if(!el)return;
  el.innerHTML=(rows||[]).map(n=>`<div class="panel"><strong>${esc(n.title)}</strong><div class="sub">${esc(n.createdAt)} · ${n.read?'Read':'Unread'}</div><p>${esc(n.body)}</p>${n.read?'':'<button class="btn small secondary" onclick="hrReadNotification('+n.id+')">Mark read</button>'}</div>`).join('')||'<div class="sub">No notifications.</div>';
 }
 async function hrReadNotification(id){try{await api('POST','/api/hr/notifications/'+id+'/read',{});await hrLoadNotifications()}catch(e){alert(e.message)}}
