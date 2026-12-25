@@ -225,13 +225,26 @@ def hr_attendance_review(attendance_id):
     remarks=str(b.get("remarks") or "").strip()[:1000]
     with db() as conn:
         cur=conn.cursor()
-        cur.execute("SELECT user_id,attendance_date,approval_status FROM hr_attendance WHERE id=%s FOR UPDATE",(attendance_id,))
+        cur.execute("SELECT user_id,attendance_date,approval_status,import_id FROM hr_attendance WHERE id=%s FOR UPDATE",(attendance_id,))
         r=cur.fetchone()
         if not r:raise ApiError("Attendance record not found.",404)
         if r["approval_status"]!="Pending":raise ApiError("Only pending attendance can be reviewed.")
         status="Approved" if decision=="Approve" else "Rejected"
         cur.execute("UPDATE hr_attendance SET approval_status=%s,reviewed_by=%s,reviewed_at=now(),review_remarks=%s WHERE id=%s",
                     (status,u["id"],remarks,attendance_id))
+        if r["import_id"]:
+            cur.execute("SELECT count(*) FILTER (WHERE approval_status='Pending') AS pending,"
+                        "count(*) FILTER (WHERE approval_status='Approved') AS approved,"
+                        "count(*) FILTER (WHERE approval_status='Rejected') AS rejected "
+                        "FROM hr_attendance WHERE import_id=%s",(r["import_id"],))
+            counts=cur.fetchone()
+            if counts["pending"]==0:
+                cur.execute("SELECT error_rows FROM hr_attendance_imports WHERE id=%s",(r["import_id"],))
+                err=cur.fetchone()["error_rows"]
+                batch_status="Approved" if counts["approved"] and not counts["rejected"] and not err else (
+                    "Rejected" if counts["rejected"] and not counts["approved"] else "Partially Approved")
+                cur.execute("UPDATE hr_attendance_imports SET status=%s,reviewed_by=%s,reviewed_at=now() WHERE id=%s",
+                            (batch_status,u["id"],r["import_id"]))
         audit(cur,"HR ATTENDANCE "+status,"%s / %s"%(r["user_id"],r["attendance_date"].isoformat()))
     return jsonify({"ok":True,"approvalStatus":status})
 
