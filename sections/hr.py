@@ -50,6 +50,9 @@ def hr_companies_add():
         raise ApiError("Company code must be 2–12 letters, digits, hyphens or underscores.")
     with db() as conn:
         cur = conn.cursor()
+        cur.execute("SELECT count(*) AS n FROM hr_companies")
+        if cur.fetchone()["n"] >= 5:
+            raise ApiError("This HR setup supports up to five companies.")
         cur.execute("INSERT INTO hr_companies(code,name,created_by) VALUES (%s,%s,%s) RETURNING id,code,name,active",
                     (code, name, u["id"]))
         row = cur.fetchone()
