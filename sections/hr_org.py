@@ -40,13 +40,13 @@ def hr_department_add():
     u=_hr();b=request.get_json(silent=True) or {}
     name=_txt(b.get("name"),"Department")
     with db() as conn:
-        cur=conn.cursor();_company(cur,b.get("companyId"))
+        cur=conn.cursor();company=_company(cur,b.get("companyId"))
         parent=b.get("parentId")
         if parent:
-            cur.execute("SELECT 1 FROM hr_departments WHERE id=%s AND company_id=%s AND active",(parent,b.get("companyId")))
+            cur.execute("SELECT 1 FROM hr_departments WHERE id=%s AND company_id=%s AND active",(parent,company["id"]))
             if not cur.fetchone(): raise ApiError("Parent department must belong to the selected company.")
         cur.execute("INSERT INTO hr_departments(company_id,parent_id,name,created_by) VALUES (%s,%s,%s,%s) RETURNING id",
-                    (int(b["companyId"]),int(parent) if parent else None,name,u["id"]))
+                    (company["id"],int(parent) if parent else None,name,u["id"]))
         did=cur.fetchone()["id"];audit(cur,"HR DEPARTMENT ADDED","%s / company %s"%(name,b["companyId"]))
     return jsonify({"ok":True,"id":did}),201
 
@@ -54,9 +54,9 @@ def hr_department_add():
 def hr_designation_add():
     u=_hr();b=request.get_json(silent=True) or {};name=_txt(b.get("name"),"Designation",100)
     with db() as conn:
-        cur=conn.cursor();_company(cur,b.get("companyId"))
+        cur=conn.cursor();company=_company(cur,b.get("companyId"))
         cur.execute("INSERT INTO hr_designations(company_id,name,created_by) VALUES (%s,%s,%s) RETURNING id",
-                    (int(b["companyId"]),name,u["id"]))
+                    (company["id"],name,u["id"]))
         did=cur.fetchone()["id"];audit(cur,"HR DESIGNATION ADDED","%s / company %s"%(name,b["companyId"]))
     return jsonify({"ok":True,"id":did}),201
 
@@ -67,7 +67,7 @@ def hr_employee_org_set(uid):
         cur=conn.cursor()
         cur.execute("SELECT company_id FROM hr_employees WHERE user_id=%s FOR UPDATE",(uid,));emp=cur.fetchone()
         if not emp: raise ApiError("Employee not found.",404)
-        dep=b.get("departmentId");des=b.get("designationId");manager=b.get("reportsToUserId") or None
+        dep=int(b["departmentId"]) if b.get("departmentId") else None;des=int(b["designationId"]) if b.get("designationId") else None;manager=b.get("reportsToUserId") or None
         if dep:
             cur.execute("SELECT name FROM hr_departments WHERE id=%s AND company_id=%s AND active",(dep,emp["company_id"]))
             r=cur.fetchone()
@@ -119,9 +119,9 @@ def hr_holiday_add():
     kind=b.get("type") or "Public"
     if kind not in ("Public","Company","Optional"):raise ApiError("Invalid holiday type.")
     with db() as conn:
-        cur=conn.cursor();_company(cur,b.get("companyId"))
+        cur=conn.cursor();company=_company(cur,b.get("companyId"))
         cur.execute("INSERT INTO hr_company_holidays(company_id,holiday_date,name,holiday_type,created_by) VALUES (%s,%s,%s,%s,%s) RETURNING id",
-                    (int(b["companyId"]),d,name,kind,u["id"]))
+                    (company["id"],d,name,kind,u["id"]))
         hid=cur.fetchone()["id"];audit(cur,"HR HOLIDAY ADDED","%s / %s"%(name,d.isoformat()))
     return jsonify({"ok":True,"id":hid}),201
 
@@ -147,10 +147,10 @@ def hr_policy_add():
         except ValueError:raise ApiError("Expiry date must be YYYY-MM-DD.")
     if end and end<start:raise ApiError("Expiry date cannot be before effective date.")
     with db() as conn:
-        cur=conn.cursor();_company(cur,b.get("companyId"))
+        cur=conn.cursor();company=_company(cur,b.get("companyId"))
         cur.execute("INSERT INTO hr_company_policies(company_id,title,body,effective_from,expires_on,acknowledgement_required,created_by) "
                     "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-                    (int(b["companyId"]),title,body,start,end,bool(b.get("ackRequired")),u["id"]))
+                    (company["id"],title,body,start,end,bool(b.get("ackRequired")),u["id"]))
         pid=cur.fetchone()["id"];audit(cur,"HR POLICY ADDED",title)
     return jsonify({"ok":True,"id":pid}),201
 
@@ -176,9 +176,9 @@ def hr_shift_add():
     if st==en:raise ApiError("Shift start and end cannot be identical.")
     cross=bool(b.get("crossesMidnight")) or en<st
     with db() as conn:
-        cur=conn.cursor();_company(cur,b.get("companyId"))
+        cur=conn.cursor();company=_company(cur,b.get("companyId"))
         cur.execute("INSERT INTO hr_shifts(company_id,code,name,start_time,end_time,break_minutes,crosses_midnight,created_by) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",(int(b["companyId"]),code,name,st,en,br,cross,u["id"]))
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",(company["id"],code,name,st,en,br,cross,u["id"]))
         sid=cur.fetchone()["id"];audit(cur,"HR SHIFT ADDED","%s (%s)"%(name,code))
     return jsonify({"ok":True,"id":sid}),201
 
@@ -212,10 +212,12 @@ def effective_shift(cur,uid,on_date):
         if cycle:
             day=(on_date-rot["start_date"]).days%int(cycle)
             cur.execute("SELECT shift_id,days_count FROM hr_shift_rotation_steps WHERE pattern_id=%s ORDER BY step_no",(rot["pattern_id"],))
+            sid=None
             for step in cur.fetchall():
-                if day<int(step["days_count"]):sid=step["shift_id"];break
+                if day < int(step["days_count"]):
+                    sid=step["shift_id"]
+                    break
                 day-=int(step["days_count"])
-                else:sid=None
             if sid:
                 cur.execute("SELECT id,code,name,start_time,end_time,break_minutes,crosses_midnight FROM hr_shifts WHERE id=%s",(sid,))
                 r=cur.fetchone()
