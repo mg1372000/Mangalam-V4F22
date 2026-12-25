@@ -31,9 +31,19 @@ def proc(p, name):
 
 
 def new_form(p):
-    print("MODALS", p.evaluate("() => [...document.querySelectorAll('.modalbg')].map(m => [m.id,m.className,getComputedStyle(m).display,(m.innerText||'').slice(0,100)])"), flush=True)
-    p.wait_for_function("() => [...document.querySelectorAll('.modalbg')].every(m => !m.getClientRects().length)", timeout=15000)
-    print("OPEN MODALS", p.evaluate("() => [...document.querySelectorAll('.modalbg')].map(m => ({id:m.id,cls:m.className,display:getComputedStyle(m).display,text:(m.innerText||'').slice(0,80)}))"), flush=True)
+    modal_state = "() => [...document.querySelectorAll('.modalbg')].map(m => ({id:m.id,cls:m.className,display:getComputedStyle(m).display,visible:!!m.getClientRects().length,text:(m.innerText||'').slice(0,160)}))"
+    print("MODALS BEFORE NEW BATCH", p.evaluate(modal_state), flush=True)
+    try:
+        p.wait_for_function("() => [...document.querySelectorAll('.modalbg')].every(m => !m.getClientRects().length)", timeout=15000)
+    except Exception:
+        print("MODAL WAIT DIAGNOSTIC", {
+            "modals": p.evaluate(modal_state),
+            "user": p.evaluate("() => typeof ME==='undefined'||!ME ? null : {id:ME.id,role:ME.role,mustChange:ME.mustChange,mpinSet:ME.mpinSet}"),
+            "loginGate": p.evaluate("() => ({display:getComputedStyle(document.querySelector('#loginGate')).display,error:document.querySelector('#loginError')?.textContent})"),
+            "modalBody": p.locator("#modalBody").inner_text() if p.locator("#modalBody").count() else "",
+            "askBody": p.locator("#askBody").inner_text() if p.locator("#askBody").count() else "",
+        }, flush=True)
+        raise
     p.click("#ebList button:has-text('New Batch')"); wait(p, 1000)
 
 
