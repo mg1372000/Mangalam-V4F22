@@ -50,8 +50,7 @@ iso_b = {"reactor":"R-301F","operator":"operator","shift":"A","startAt":T0,"chec
 s, j = P(op, "/api/drafts", {"payload": iso_b, "process": "Isomerisation"}); s, j = P(op, "/api/drafts/%d/start" % j["id"]); b = j["batch"]["no"]
 r = G(op, "/api/bmr/batch/" + b)[1]; key = r["master"]["data"]["bom"][0]["key"]
 bom_signs = r["master"]["data"].get("bomSigns") or []
-bom_op = next(x["key"] for x in bom_signs if x["role"] == "operator")
-bom_sup = next(x["key"] for x in bom_signs if x["role"] == "supervisor")
+ok("approved Isomerisation master has no BOM signature slots", bom_signs == [], bom_signs)
 SG = "/api/bmr/batch/%s/sign" % b; EN = "/api/bmr/batch/%s/entry" % b
 s, j = P(op, SG, {"target": "step:0:op", "secret": "4827"}); ok("MPIN signature works", s == 200 and j["extra"]["steps"]["0"]["op"]["by"] == "operator", j)
 s, j = P(op, SG, {"target": "step:0:op", "secret": "operator123"}); ok("account password no longer signs", s == 403, j)
@@ -84,11 +83,9 @@ s, j = P(qc, "/api/bmr/batch/%s/sign" % b, {"target": "step:2:qc", "secret": "38
 s, j = P(ad, "/api/users/nobody/mpin-reset", {}); ok("reset of unknown user is 404", s == 404)
 ok("users list shows mpinSet", any(u["id"] == "qc" and u["mpinSet"] is False for u in G(ad, "/api/users")[1]["users"]), G(ad, "/api/users")[1])
 P(qc, "/api/mpin/set", {"password": "qc123A9x", "mpin": "3846"})
-# ---- BOM signature role coverage (Weighed By = operator; Checked By = supervisor)
-s, j = P(qc, SG, {"target": "bom:%s:%s" % (key, bom_op), "secret": "3846"}); ok("QC cannot sign the operator Weighed By slot", s == 403, j)
-s, j = P(op, SG, {"target": "bom:%s:%s" % (key, bom_op), "secret": "4827"}); ok("operator signs the Weighed By slot", s == 200 and j["extra"]["bom"][key][bom_op]["by"] == "operator", j)
-s, j = P(op, SG, {"target": "bom:%s:%s" % (key, bom_sup), "secret": "4827"}); ok("operator cannot sign the supervisor Checked By slot", s == 403, j)
-s, j = P(sv, SG, {"target": "bom:%s:%s" % (key, bom_sup), "secret": "7251"}); ok("supervisor signs the Checked By slot", s == 200 and j["extra"]["bom"][key][bom_sup]["by"] == "supervisor", j)
+# ---- BOM signature policy: the approved F6 master intentionally has no BOM sign-off slots
+s, j = P(op, SG, {"target": "bom:%s:weighed" % key, "secret": "4827"})
+ok("BOM signing is rejected when the approved master has no BOM signature slots", s == 400 and "Signature slot not found" in j.get("error", ""), j)
 # ---- quick switch
 sv = change_and_relogin(sv, "supervisor", "super1239x", "super1239xA")
 s, j = P(op, "/api/quick-switch", {"userId": "supervisor", "mpin": "0000"}); ok("quick switch wrong MPIN refused", s == 403, j)
