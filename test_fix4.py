@@ -82,6 +82,15 @@ ok("Flaker dispatch rejects an unconfigured grade", s == 400, (s, rj))
 s, rj = P(op, "/api/area/samples", {"area": "Column", "equip": "P0 missing column", "sentAt": T0})
 ok("Column dispatch rejects an unconfigured column", s == 400, (s, rj))
 ok("rejected area dispatches do not create sample rows", q("SELECT count(*) AS n FROM samples WHERE area IN ('Column','Flaker')")[0]["n"] == before_area_samples)
+flaker_data = G(op, "/api/area/data?area=Flaker")[1]
+active_grade = next((g_ for g_ in flaker_data.get("grades", []) if g_.get("active")), None)
+if active_grade:
+    s, rj = P(op, "/api/area/samples", {"area": "Flaker", "equip": active_grade["name"], "sentAt": T0, "remark": "P0 Flaker linkage"})
+    linked = q("SELECT batch_no, area, equip FROM samples WHERE id=%s", rj.get("id"))[0] if s == 200 else {}
+    ok("Flaker dispatch succeeds for a configured active grade", s == 200 and rj.get("batchNo") and linked.get("batch_no") == rj.get("batchNo"), (s, rj, linked))
+    ok("Flaker sample is linked to its selected grade", linked.get("area") == "Flaker" and linked.get("equip") == active_grade["name"], linked)
+else:
+    ok("active Flaker grade fixture is available", False, flaker_data.get("grades"))
 q("UPDATE batches SET workflow=NULL WHERE batch_no=%s", lg)   # exactly what a pre-existing batch looks like after the upgrade
 UN, UL = "/api/bmr/batch/" + nb, "/api/bmr/batch/" + lg
 md = G(op, UN)[1]["master"]["data"]
