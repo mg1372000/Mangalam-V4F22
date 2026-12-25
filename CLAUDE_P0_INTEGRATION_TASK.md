@@ -3,7 +3,8 @@
 **Repository:** `mg1372000/Mangalam-V4F22`  
 **Working branch:** `p0-sample-management`  
 **Report date:** 2026-12-25  
-**Current P0 HEAD at report time:** `80867b7b2da23082336bef78095974a9b8327425`  
+**P0 application-code HEAD before report cleanup:** `80867b7b2da23082336bef78095974a9b8327425`  
+**Report cleanup commit:** `e4c382419c9287f556c79fb475665ddf44f75857` (this file; latest branch tip may include this and the final accuracy edit)  
 **Release status:** **NOT READY — runtime verification blocked**
 
 ## 1. Branch consolidation
@@ -16,18 +17,18 @@ The following PRs are closed and merged into `p0-sample-management`:
 | #4 | QA / developer / BMR integration | `5ce96b894efbd5c492ffdca4b1ec54fa9f1d295d` |
 | #5 | Security H1/M1 | `214b543eb2dd6a892ffb136bbd3cdea2e3af504c` |
 
-Latest independently checked comparisons against P0 show every non-P0 branch tip is an ancestor of P0 (behind-by = 0):
+Latest independently checked comparisons show every non-P0 branch tip is an ancestor of P0 (behind-by = 0). The table records the compared branch tips; P0-only report commits do not change these source-branch tips:
 
-| Branch | Tip SHA | P0 ahead | P0 behind |
+| Branch | Tip SHA | P0 behind |
 |---|---|---:|---:|
-| `main` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 52 | 0 |
-| `data-fixes` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 52 | 0 |
-| `developer` | `025aa0c03c13d74231f1b7dde7b938cf40e8d73f` | 50 | 0 |
-| `security-hardening` | `025aa0c03c13d74231f1b7dde7b938cf40e8d73f` | 50 | 0 |
-| `security-fix-h1-m1` | `009447c581c8a7fe334c29335e02b28b05b76f17` | 42 | 0 |
-| `auditor` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 52 | 0 |
-| `qa-fix-request-id-scope-retention` | `f9059aa175f130ae78d2d9f1001c911890744f55` | 33 | 0 |
-| `ui-design` | `ecc16fafbc90085dc3a47d522c776ab5ae162625` | 51 | 0 |
+| `main` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 0 |
+| `data-fixes` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 0 |
+| `developer` | `025aa0c03c13d74231f1b7dde7b938cf40e8d73f` | 0 |
+| `security-hardening` | `025aa0c03c13d74231f1b7dde7b938cf40e8d73f` | 0 |
+| `security-fix-h1-m1` | `009447c581c8a7fe334c29335e02b28b05b76f17` | 0 |
+| `auditor` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 0 |
+| `qa-fix-request-id-scope-retention` | `f9059aa175f130ae78d2d9f1001c911890744f55` | 0 |
+| `ui-design` | `ecc16fafbc90085dc3a47d522c776ab5ae162625` | 0 |
 
 These comparisons establish commit ancestry, not runtime correctness or equivalence of deployed behavior. `main` was not changed by this work. No force-push was performed.
 
