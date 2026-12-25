@@ -371,3 +371,157 @@ A test is PASSED only when actually executed successfully. A code read, GitHub m
 - Do not ask the owner to repeat instructions already stated here. Ask only when a genuine business-rule or data-integrity decision is required.
 
 **Start now. Verify the latest P0 branch, perform the full audit and test matrix, fix issues on P0, and update this file with evidence.**
+
+
+---
+
+## Final Verification Report — 2026-12-25
+
+**Decision: NOT READY — runtime verification blocked.** This report supersedes earlier implementation-status reports. The final consolidated assignment was followed for live GitHub verification, source review, and safe P0-only fixes. Full application, PostgreSQL, and browser execution could not be completed because a repository checkout and PostgreSQL service were unavailable.
+
+### 1. Repository state and branch audit
+
+- Repository: `mg1372000/Mangalam-V4F22`
+- Assigned branch: `p0-sample-management`
+- Starting P0 HEAD at audit start: `bb10e1c351d0497c17a8d556744677a87e851a15`
+- P0 HEAD after source/test fixes and before this report update: `e5479a548ee41178d436a4b74c0700ca39255a8f`
+- Branch enumeration: nine branches returned; the subsequent cursor page was empty.
+
+Live branch comparison against P0 immediately before this report update:
+
+| Branch | Branch tip SHA | Ahead of P0 | Behind P0 |
+|---|---|---:|---:|
+| `auditor` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 0 | 46 |
+| `data-fixes` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 0 | 46 |
+| `developer` | `025aa0c03c13d74231f1b7dde7b938cf40e8d73f` | 0 | 44 |
+| `main` | `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062` | 0 | 46 |
+| `p0-sample-management` | `e5479a548ee41178d436a4b74c0700ca39255a8f` | 0 | 0 |
+| `qa-fix-request-id-scope-retention` | `f9059aa175f130ae78d2d9f1001c911890744f55` | 0 | 27 |
+| `security-fix-h1-m1` | `009447c581c8a7fe334c29335e02b28b05b76f17` | 0 | 36 |
+| `security-hardening` | `025aa0c03c13d74231f1b7dde7b938cf40e8d73f` | 0 | 44 |
+| `ui-design` | `ecc16fafbc90085dc3a47d522c776ab5ae162625` | 0 | 45 |
+
+All branch tips are ancestors of P0; no branch has commits ahead of P0. This verifies commit-history inclusion at the branch-tip level, including `auditor`. It does not replace a complete local tree/diff review of every historical commit; that broader review was blocked by the missing checkout.
+
+#### Required PR verification
+
+| PR | State | Base | Head | Merge commit | Result |
+|---|---|---|---|---|---|
+| #3 | Closed / merged | `p0-sample-management` | `ui-design` | `73083231e5f32dabefe25c24228c585f3c3b41f2` | Verified ancestor of P0 |
+| #4 | Closed / merged | `p0-sample-management` | `qa-fix-request-id-scope-retention` | `5ce96b894efbd5c492ffdca4b1ec54fa9f1d295d` | Verified ancestor of P0 |
+| #5 | Closed / merged | `p0-sample-management` | `security-fix-h1-m1` | `214b543eb2dd6a892ffb136bbd3cdea2e3af504c` | Verified ancestor of P0 |
+
+PR #3 changes only `static/css/theme.css` (97 additions). PR #4 changes 26 files. PR #5 changes 11 files. Their merge commits are confirmed in P0 ancestry by commit comparisons. The QA, developer, security, and UI branch tips have no commits missing from P0.
+
+**Main protection:** live `main` tip remains `44e08dbf5eb4ed0184b7fbd2b1be843e6a606062`; no write was made to `main`. No PR was merged during this audit.
+
+### 2. Source review and reconciliation
+
+| Area | Source review result | Action / limitation |
+|---|---|---|
+| Sample No. | `schema/031_sample_number.sql` deterministically backfills `SMP-` plus zero-padded immutable sample ID; advances the sequence using existing sequence state and max sample ID; applies default, NOT NULL and unique index. `sample_out()` returns `sampleNo`. | Preserved. Migration behavior and concurrency not executed. |
+| QC Sample No. | `sections/qc.py` exposes Sample No.; QC list UI includes it. | Preserved. API/UI not run. |
+| JSONB rename safety | `_sample_jsonb_rename_conflicts()` checks both old and new keys in `samples.components` and `samples.extra`. `_cascade()` refuses collisions with HTTP 409 before moving values. `ml_edit()` audits successful rename; `doc_renames()` records skipped conflicts. | Preserved. Equal/conflicting-value, null, rollback and audit cases not executed. |
+| Sample dispatch | Reactor/dashboard and BMR use `POST /api/batches/<batch>/samples` and `sections/qc.py:send_sample`. Column and Flaker use `POST /api/area/samples` and `sections/areas.py:area_send_sample`. The inspected UI callers are `20_dashboard_batches.js`, `40_column_flaker_area.js`, and `75_ebmr_page.js`. Both server routes insert into the shared `samples` table and rely on the Sample No. database default. | No duplicate route found in the inspected entry points. Full repository-wide caller search and end-to-end dispatch tests remain blocked. |
+| BMR / legacy workflow | Inspected `sections/batches.py`, `sections/bmr.py`, `schema/020_batches.sql`, and `schema/090_bmr.sql`. New batches are tagged `reactor-only-1`; legacy batches retain NULL. BMR write access checks roles/process/closed state; recorded-time corrections use the corrected save path and audit flow. | No source replacement performed. Historical BMR/version/signature/print behavior not runtime-tested. |
+| Request-ID idempotency | `req_seen()` stores request ID, batch, user and operation; duplicate IDs are checked against that scope. Cleanup removes records older than 30 days on a subsequent add-entry request. Schema adds the operation column and created-at index. | Static logic inspected. Retry, concurrency, isolation and cleanup/expiry not executed. |
+| Authentication/session | H1 gate is in `core.py`; mandatory-change users are restricted to the minimal identity/password-change/logout endpoints. `_session_uid()` verifies the token row against PostgreSQL instead of trusting local cache alone. Normal password change revokes sessions. | One additional multi-worker idle-timeout defect was found and fixed below. Cross-process behavior remains unexecuted. |
+| Responsive UI | PR #3 is CSS-only and is present in P0. Responsive rules cover 900px, 700px and 420px breakpoints. | No browser, viewport, selector or visual regression test executed. |
+| Startup/migrations | `sections/startup.py` concatenates sorted `schema/*.sql` files and executes them during startup; the SQL files are intended to be idempotent. | No disposable PostgreSQL server was available; fresh/upgrade/re-run behavior not tested. |
+
+### 3. Confirmed fixes committed to P0
+
+1. **Cross-worker session idle-timeout cache drift — fixed in `core.py`.**  
+   Finding: `_session_uid()` read the authoritative database `last_seen`, but if the current worker already had a cached token for the same UID it did not advance its cached activity timestamp. A different worker could keep the DB timestamp fresh while this worker's cache aged past the timeout, causing an active user to be logged out on a later request routed to the stale worker.  
+   Fix: refresh the cached activity timestamp to the maximum of its local value and the newer database value before applying the idle timeout.  
+   Regression: added `test_newer_database_activity_from_another_worker_refreshes_cached_idle_time` to `test_session_revocation.py`.  
+   Commits: `cd6ca500ec639ff9e31047fa22187d9c5f997d96` (fix), `e5479a548ee41178d436a4b74c0700ca39255a8f` (regression test).  
+   **Retest: BLOCKED; the test was added but not executed.**
+
+2. **M1 compatibility in `test_fix4.py` — fixed.**  
+   Finding: the test login helper changed the password but retained the now-revoked client token.  
+   Fix: assert the password-change response, log in again using the new password, and assert `mustChange=False`.  
+   Commit: `8d3a021d8765444b5b2c5304109b4aaefb1d231c`.  
+   **Retest: BLOCKED; the suite was not executed.**
+
+3. **Remaining browser helper issue.**  
+   Static inspection shows `ui_b.py`, `ui_dev123.py`, and `ui_fix4.py` still submit mandatory password change and then proceed without explicitly logging in again. Under M1 session revocation these helpers are expected to lose their session before the rest of the browser test. These files were not changed in this audit and must be corrected and retested before treating the browser suite as runnable.
+
+### 4. Changed-file inventory
+
+Relative to starting P0 commit `bb10e1c351d0497c17a8d556744677a87e851a15`, the audit's code/test changes are:
+
+- `core.py` — synchronize cached session activity with newer database `last_seen`.
+- `test_session_revocation.py` — regression test for a second worker refreshing activity.
+- `test_fix4.py` — reauthenticate after M1 password-change revocation.
+- `CLAUDE_P0_INTEGRATION_TASK.md` — this report.
+
+No migration, schema, manufacturing, QC, BMR, CSS, production or user-data file was changed. No existing P0 Sample No. or JSONB rename-protection implementation was removed or weakened.
+
+### 5. Runtime environment and test execution evidence
+
+**Available container environment**
+- OS/browser output: Chromium reports Debian GNU/Linux 13.
+- Python: 3.13.5.
+- Node.js: v22.16.0.
+- Git: 2.47.3.
+- Chromium: 144.0.7559.96.
+- Python Playwright package: 1.57.0 present.
+- Flask: not installed.
+- psycopg: not installed.
+- PostgreSQL client/server tools: `psql`, `postgres`, and `pg_ctl` not found.
+- Docker: not found.
+- Repository checkout: absent.
+- P0 `requirements.txt` lists Flask, psycopg[binary], python-dotenv, waitress, openpyxl, reportlab and Pillow; it does not declare Playwright.
+
+**Exact commands attempted**
+
+| Command | Observed result | Classification |
+|---|---|---|
+| `git clone --no-checkout https://github.com/mg1372000/Mangalam-V4F22.git /tmp/Mangalam-V4F22` | Failed: could not resolve host `github.com`; no checkout created. | BLOCKED |
+| `python -m unittest -v test_session_revocation` | ImportError: `No module named 'test_session_revocation'` because repository files are not present in the working directory. | BLOCKED; no test cases ran |
+| `python test_fix4.py` | Cannot open `//test_fix4.py`; checkout absent. | BLOCKED |
+| `python ui_fix4.py` | Cannot open `//ui_fix4.py`; checkout absent. | BLOCKED |
+| `python -m compileall -q /tmp/Mangalam-V4F22` | `Can't list '/tmp/Mangalam-V4F22'`; no source files compiled (exit code 0 is not a pass). | BLOCKED |
+| `node --check /tmp/Mangalam-V4F22/static/js/10_core_session.js` | `MODULE_NOT_FOUND`; source file absent locally. | BLOCKED |
+| `psql --version` | `psql: command not found`. | BLOCKED |
+| `python -m pip show flask psycopg` | Both packages reported not found. | BLOCKED |
+
+A GitHub Actions lookup for P0 HEAD `bb10e1c351d0497c17a8d556744677a87e851a15` returned no push workflow runs, and the combined commit status returned no status checks. No CI result can therefore be used as runtime evidence for that starting commit.
+
+**Execution totals**
+- Automated project tests passed: **0**.
+- Automated project tests failed by assertion: **0** (no project test suite reached execution).
+- Execution/setup attempts blocked: **8**.
+- Required test categories not executed: **all 14 categories below**.
+
+### 6. Required test matrix — status
+
+All are **BLOCKED / NOT EXECUTED**, not passed:
+
+1. Python compile, configured lint and type checks.
+2. Full unit, API and integration suites.
+3. Fresh empty-database PostgreSQL migration.
+4. Upgrade from representative prior schema with seeded legacy records.
+5. Migration re-run/idempotency and transaction rollback.
+6. Sample No. backfill, sequence continuation, uniqueness, concurrency and historical mapping.
+7. JSONB rename collision matrix (old only, new only, equal/conflicting dual keys, null/missing, rollback and audit).
+8. All sample dispatch entry points and role/permission combinations.
+9. BMR create/edit/correction/version/signature/print/history and legacy-batch cases.
+10. Request-ID duplicate/retry/concurrent requests, scope isolation and expiry cleanup.
+11. Multi-process session revocation, password change, expired/unauthorized session tests.
+12. Browser end-to-end and responsive checks at 375px, 768px, 1024px and 1400px.
+13. Static asset loading, JavaScript syntax, CSS parsing, selector impact and browser console/network checks.
+14. Full regression suite after fixes.
+
+Known maintained/recent suites referenced by the task and PR changes include `test_session_revocation.py`, `test_fix4.py`, `test_b.py`, `test_c.py`, `test_f9.py`, `test_f11.py`, `test_f20.py`, `test_f22.py`, `test_sm.py`, `ui_b.py`, `ui_dev123.py`, and `ui_fix4.py`. `TESTING.md` also records historical suites such as `test_cf.py`, `test_p2.py`, `test_p3.py`, `test_s3.py`, `test_d1.py`, `test_d2.py`, `test_e1.py`, `test_clog.py`, `upgrade_p3.py`, and their UI counterparts. Because a local checkout and repository-wide file listing were unavailable, I cannot certify that this is the complete maintained test inventory.
+
+### 7. Remaining risks and release decision
+
+- The full historical branch-by-branch tree diff and all commit diffs could not be inspected locally. Branch-tip ancestry and the required PR changed-file lists were verified, but do not overstate that as full local source-tree validation.
+- PostgreSQL migration correctness, historical sample/QC/AR integrity, BMR history/signatures/print preservation, permissions, idempotency races, and multi-worker behavior remain unverified at runtime.
+- The browser helpers `ui_b.py`, `ui_dev123.py`, and `ui_fix4.py` need M1 reauthentication updates before their browser suites can be relied upon.
+- The test dependency manifest does not include Playwright, and the current container's browser binary is `/usr/bin/chromium`; `ui_b.py` hard-codes `/usr/bin/google-chrome`.
+- No production database was accessed. No deployment occurred. No PR was merged. `main` was not modified. Work and commits were confined to `p0-sample-management`.
+
+**Final recommendation: NOT READY.** The source-level defects above were corrected and a focused regression test was added, but no application test, migration test, browser test, or full regression suite could be executed. Do not release or deploy until the blocked test matrix is run against a local checkout and disposable PostgreSQL database, the remaining browser helpers are corrected, and all failures are resolved with exact evidence.
