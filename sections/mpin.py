@@ -6,25 +6,31 @@ SECTION = 'MPIN e-signature'
 VERSION = '1.0'
 
 import secrets
+import re
 from datetime import datetime, timezone
 from flask import jsonify, request, g
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from core import app
-from core import ApiError, audit, db, require, verify_mpin, out_iso
+from core import ApiError, audit, db, require, verify_mpin, out_iso, mpin_signer_allowed
 
 NEEDS_FROM = {
     'auth': ['_SESS', 'profile_out'],
 }
 
-WEAK = {"0000", "1111", "2222", "3333", "4444", "5555", "6666", "7777", "8888", "9999", "1234", "4321", "0123", "2580"}
+WEAK = {"000000", "111111", "222222", "333333", "444444", "555555", "666666", "777777", "888888", "999999", "123456", "654321", "012345", "543210", "234567", "765432", "123123", "121212", "112233", "258025"}
 
-def _valid_new(m):
+def _valid_new(m, emp_no=""):
     m = str(m or "")
-    if len(m) != 4 or not m.isdigit():
-        raise ApiError("MPIN must be exactly 4 digits.")
-    if m in WEAK:
-        raise ApiError("This MPIN is too easy to guess (for example 1234 or 1111). Choose another.")
+    if not re.fullmatch(r"\d{6}", m):
+        raise ApiError("MPIN must be exactly 6 digits.")
+    if m in WEAK or re.fullmatch(r"(\d)\1{5}", m):
+        raise ApiError("This MPIN is too easy to guess. Choose a less predictable six-digit number.")
+    digits = "".join(ch for ch in str(emp_no or "") if ch.isdigit())
+    if len(digits) >= 6 and m == digits[-6:]:
+        raise ApiError("MPIN must not match your employee number.")
+    if m.startswith(("19", "20")):
+        raise ApiError("Do not use a birth-year pattern as your MPIN.")
     return m
 
 @app.route("/api/mpin/set", methods=["POST"])
@@ -32,7 +38,9 @@ def mpin_set():
     """First use or change: the user proves identity with the account password (first use) or the old MPIN (change)."""
     u = require()
     b = request.get_json() or {}
-    new = _valid_new(b.get("mpin"))
+    with db() as conn:
+        emp = conn.execute("SELECT emp_no FROM app_users WHERE id=%s", (u["id"],)).fetchone()
+    new = _valid_new(b.get("mpin"), emp["emp_no"] if emp else "")
     with db() as conn:
         cur = conn.cursor()
         cur.execute("SELECT pw_hash, mpin_hash FROM app_users WHERE id=%s", (u["id"],))
@@ -41,7 +49,7 @@ def mpin_set():
             verify_mpin(cur, u["id"], b.get("oldMpin"))
         elif not check_password_hash(r["pw_hash"], str(b.get("password") or "")):
             raise ApiError("Enter your account password to set the MPIN for the first time.", 403)
-        cur.execute("UPDATE app_users SET mpin_hash=%s, mpin_set_at=now(), mpin_fails=0, mpin_lock_until=NULL WHERE id=%s",
+        cur.execute("UPDATE app_users SET mpin_hash=%s, mpin_set_at=now(), mpin_fails=0, mpin_lock_until=NULL, mpin_version=6 WHERE id=%s",
                     (generate_password_hash(new), u["id"]))
         audit(cur, "MPIN SET" if not r["mpin_hash"] else "MPIN CHANGED", u["id"])
     return jsonify({"ok": True})
@@ -52,7 +60,7 @@ def mpin_reset(uid):
     b = request.get_json() or {}
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("UPDATE app_users SET mpin_hash=NULL, mpin_set_at=NULL, mpin_fails=0, mpin_lock_until=NULL WHERE id=%s RETURNING id", (uid,))
+        cur.execute("UPDATE app_users SET mpin_hash=NULL, mpin_set_at=NULL, mpin_fails=0, mpin_lock_until=NULL, mpin_lock_level=0, mpin_version=4 WHERE id=%s RETURNING id", (uid,))
         if not cur.fetchone():
             raise ApiError("User not found.", 404)
         audit(cur, "MPIN RESET", "%s (user sets a new MPIN at next signing)%s" % (uid, (" | " + str(b.get("reason"))) if b.get("reason") else ""))
@@ -68,7 +76,11 @@ def quick_switch():
         raise ApiError("Enter the user ID of the person to switch to.")
     with db() as conn:
         cur = conn.cursor()
-        t = verify_mpin(cur, uid, b.get("mpin"))
+        cur.execute("SELECT id, role FROM app_users WHERE id=%s AND active", (uid,))
+        candidate = cur.fetchone()
+        if not candidate or not mpin_signer_allowed(cur, candidate):
+            raise ApiError("This person is not on the current shift signing roster.", 403)
+        t = verify_mpin(cur, uid, b.get("mpin"), attempted_by=u["id"])
         cur.execute("SELECT must_change FROM app_users WHERE id=%s", (uid,))
         if cur.fetchone()["must_change"]:
             raise ApiError("This user must first sign in normally and set a new password.", 403)
@@ -93,11 +105,8 @@ def signers_list():
         rows = cur.fetchall()
         from core import roster_ids
         from sections.roster import roster_by_section
-        qcl = roster_ids(cur, "qc")
-        me = (g.get("user") or {}).get("id")
         out = []
-        for r in rows:            # QC analysts: only those on the QC list (empty list = everybody). Operators: all; each section's list is applied on the screen.
-            if r["role"] == "qc" and qcl and r["id"] not in qcl and r["id"] != me:
-                continue
-            out.append({"id": r["id"], "name": r["emp_name"] or r["id"], "role": r["role"]})
+        for r in rows:
+            if mpin_signer_allowed(cur, r):
+                out.append({"id": r["id"], "name": r["emp_name"] or r["id"], "role": r["role"]})
         return jsonify({"users": out, "bySection": roster_by_section(cur)})
