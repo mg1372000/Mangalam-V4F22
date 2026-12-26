@@ -402,15 +402,12 @@ def verify_mpin(cur, uid, secret, attempted_by=None, allow_legacy_upgrade=False)
     version = int(signer.get("mpin_version") or 4)
     if version < 6 and not allow_legacy_upgrade:
         raise ApiError("MPIN_UPGRADE_REQUIRED: set a new 6-digit MPIN in Profile before signing.", 403)
-    if version < 6 and allow_legacy_upgrade:
-        valid_format = bool(re.fullmatch(r"\d{4}", secret))
-    else:
-        valid_format = bool(re.fullmatch(r"\d{6}", secret))
+    legacy_upgrade = version < 6 and allow_legacy_upgrade
+    valid_format = bool(re.fullmatch(r"\d{4}" if legacy_upgrade else r"\d{6}", secret))
     if not valid_format:
-        raise ApiError("Enter the %s-digit MPIN." % (4 if version < 6 and allow_legacy_upgrade else 6), 403)
+        raise ApiError("Enter the %s-digit MPIN." % (4 if legacy_upgrade else 6), 403)
 
-    # One row lock covers lock check, hash verification, counter update and escalation.
-    # Concurrent attempts therefore cannot pass a newly-applied lockout.
+    wrong = False
     with db() as c2:
         k = c2.cursor()
         k.execute("SELECT mpin_fails, mpin_lock_level, mpin_lock_until, role FROM app_users WHERE id=%s AND active FOR UPDATE", (actor_id,))
@@ -422,6 +419,7 @@ def verify_mpin(cur, uid, secret, attempted_by=None, allow_legacy_upgrade=False)
             mins = int((actor["mpin_lock_until"] - now).total_seconds() // 60) + 1
             raise ApiError("MPIN entry is locked for your account. Try again in %d min." % mins, 423)
         if not check_password_hash(signer["mpin_hash"], secret):
+            wrong = True
             fails = int(actor["mpin_fails"] or 0) + 1
             if fails >= MPIN_MAX_FAILS:
                 level = min(int(actor["mpin_lock_level"] or 0) + 1, 3)
@@ -434,8 +432,10 @@ def verify_mpin(cur, uid, secret, attempted_by=None, allow_legacy_upgrade=False)
             else:
                 k.execute("UPDATE app_users SET mpin_fails=%s WHERE id=%s", (fails, actor_id))
                 audit(k, "MPIN FAILED", "Failed MPIN entry while attempting to sign as %s." % uid, user=actor_id, role=actor["role"])
-            raise ApiError("Signature failed: wrong MPIN.", 403)
-        k.execute("UPDATE app_users SET mpin_fails=0 WHERE id=%s", (actor_id,))
+        else:
+            k.execute("UPDATE app_users SET mpin_fails=0 WHERE id=%s", (actor_id,))
+    if wrong:
+        raise ApiError("Signature failed: wrong MPIN.", 403)
     return signer
 
 def sign(cur, u, b, roles=None):
