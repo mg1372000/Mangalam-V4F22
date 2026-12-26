@@ -1,4 +1,4 @@
-/* SECTION: MPIN e-signature screens (set / change MPIN, quick switch user, Admin reset)  VERSION: 1.0
+/* SECTION: MPIN e-signature screens (six-digit MPIN set / change, quick switch user, Admin reset)  VERSION: 1.1
    Page file - replace only this file to update this part. Loaded in numeric order by index.html. */
 function openMpin(first){if(!ME)return;const has=ME.mpinSet;openModal(`<h3>${has?'Change MPIN':'Set your MPIN'}</h3><div class="sub">The MPIN is a 6-digit number used to sign (approve, verify, release, confirm, BMR signatures). Keep it private. 5 wrong tries lock your account: 5 minutes, then 30 minutes, then 24 hours.</div>
  <div class="formgrid" style="grid-template-columns:1fr"><div class="field"><label>${has?'Current MPIN':'Your account password (to confirm it is you)'}</label><input id="mpOld" type="password" ${has?'inputmode="numeric" maxlength="6"':''} autocomplete="off"></div>
