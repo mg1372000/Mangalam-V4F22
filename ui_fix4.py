@@ -74,6 +74,10 @@ with sync_playwright() as pw:
     p.evaluate("loadState()"); wait(p, 1000)
     p.click("#nav button[data-page=samples]"); wait(p, 1200)
     sample_link = p.locator("#smList button[data-sample-id='%d']" % sent["id"])
+    sample_no = sql("SELECT sample_no FROM samples WHERE id=%d" % sent["id"])
+    p.fill("#smFQ", str(sample_no)); wait(p, 400)
+    ok("Samples search finds a sample by its Sample No.", sample_link.count() == 1 and p.locator("#smList button[data-sample-id]").count() == 1, sample_no)
+    p.fill("#smFQ", ""); wait(p, 400)
     ok("sample number is a clickable link from the main Samples list", sample_link.count() == 1)
     if sample_link.count():
         sample_link.click(); wait(p, 400)
