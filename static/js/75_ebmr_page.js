@@ -278,7 +278,7 @@ function ebBdDel2(){const r=[...(E2.d.extra.breakdowns||[])];r.pop();e2Post('ent
 async function ebDev2(){const o=await ask('Log deviation',[{id:'no',label:'Deviation no.'},{id:'desc',label:'Description',type:'textarea',required:true}],'Add');if(o){const body={op:'deviationAdd',no:o.no,desc:o.desc};body.rid=e2RidFor(E2.no,'add:dev',body);e2Post('entry',body,{id:e2Did('add:dev',body),label:'Deviation '+(o.no||'')})}}
 async function ebDevStrike2(i){const o=await ask('Strike through deviation',[{id:'reason',label:'Reason',required:true},SIGN],'Strike through');if(o)e2Post('entry',{op:'deviationStrike',index:i,reason:o.reason,secret:o.password})}
 /* ---------- quick switch from the top bar */
-async function e2Switch(uid){if(!uid)return;const o=await ask('Switch user to '+uid,[{id:'m',label:'Their 4-digit MPIN',type:'password',required:true}],'Switch','This tab continues as the other person. It is recorded in the audit trail.');if(!o){e2Draw();return}
+async function e2Switch(uid){if(!uid)return;const o=await ask('Switch user to '+uid,[{id:'m',label:'Their 6-digit MPIN',type:'password',required:true}],'Switch','This tab continues as the other person. It is recorded in the audit trail.');if(!o){e2Draw();return}
  try{const r=await api('POST','/api/quick-switch',{userId:uid,mpin:o.m});try{sessionStorage.setItem('mpm_tok',r.token)}catch(e){}location.reload()}catch(e){alert(e.message);e2Draw()}}
 const _startSession75=startSession;startSession=function(){_startSession75.apply(this,arguments);loadSigners();e2List()};
 const _showPage75=showPage;showPage=function(p){_showPage75.apply(this,arguments);if(p==='batch'&&!E2.view)e2List()};
