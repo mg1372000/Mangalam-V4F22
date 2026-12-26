@@ -126,7 +126,7 @@ const isoText=i=>i||'';
 function parseDT(t){return t||''}
 const getDT=id=>parseDT($(id).value)||'';
 const setDT=(id,iso)=>{$(id).value=isoText(iso)};
-function setNow(id){$(id).value=isoText(nowLocal());$(id).dispatchEvent(new Event('change'));$(id).dispatchEvent(new Event('blur'))}
+function setNow(id){$(id).value=isoText(nowLocal());$(id).dispatchEvent(new Event('change',{bubbles:true}));$(id).dispatchEvent(new Event('blur'))}
 function dtOk(ids){for(const id of ids){const el=$(id);if(parseDT(el.value)===null){alert('Date and time must be written as DD/MM/YYYY HH:MM (24-hour), e.g. 11/11/2026 07:30.');el.focus();return false}}return true}
 function dtField(id,iso){return `<input id="${id}" class="dt" type="datetime-local" value="${isoText(iso)}"> <button type="button" class="btn small secondary" onclick="setNow('${id}')">Now</button>`}
 document.addEventListener('blur',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('dt'))t.classList.toggle('redin',parseDT(t.value)===null)},true);

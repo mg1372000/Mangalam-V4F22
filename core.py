@@ -376,48 +376,98 @@ def pw_ok(p):
     return isinstance(p, str) and len(p) >= 8 and any(c.isalpha() for c in p) and any(c.isdigit() for c in p)
 
 MPIN_MAX_FAILS = 5
-MPIN_LOCK_MIN = 5
+MPIN_LOCK_MINUTES = (5, 30, 1440)
 
-def verify_mpin(cur, uid, secret):
-    """Checks a user's 4-digit MPIN (lockout after 5 wrong tries for 5 minutes). Returns the signer's row."""
+def mpin_signer_allowed(cur, signer):
+    """Only on-duty production/QC users or designated supervisors may act as signers."""
+    role = signer["role"]
+    if role in {"admin", "supervisor", "qc_supervisor"}:
+        return True
+    if role == "operator":
+        return signer["id"] in roster_ids(cur, "prod")
+    if role == "qc":
+        return signer["id"] in roster_ids(cur, "qc")
+    return False
+
+def verify_mpin(cur, uid, secret, attempted_by=None, allow_legacy_upgrade=False):
+    """Verify the signer's MPIN; failed attempts and lockouts belong to the authenticated actor."""
+    actor_id = str(attempted_by or (g.get("user") or {}).get("id") or uid)
     secret = str(secret or "")
-    if not re.fullmatch(r"\d{4}", secret):
-        raise ApiError("Enter the 4-digit MPIN.", 403)
-    cur.execute("SELECT id, role, active, emp_name, mpin_hash, mpin_lock_until FROM app_users WHERE id=%s", (uid,))
-    r = cur.fetchone()
-    if not r or not r["active"]:
+    cur.execute("SELECT id, role, active, emp_name, mpin_hash, mpin_lock_until, mpin_version FROM app_users WHERE id=%s", (uid,))
+    signer = cur.fetchone()
+    if not signer or not signer["active"]:
         raise ApiError("Signature failed: that user does not exist or is disabled.", 403)
-    if not r["mpin_hash"]:
+    if not signer["mpin_hash"]:
         raise ApiError("MPIN_NOT_SET: %s has not set an MPIN yet (Profile → MPIN)." % uid, 403)
-    now = datetime.now(timezone.utc)
-    if r["mpin_lock_until"] and r["mpin_lock_until"] > now:
-        mins = int((r["mpin_lock_until"] - now).total_seconds() // 60) + 1
-        raise ApiError("MPIN of %s is locked. Try again in %d min." % (uid, mins), 423)
-    if not check_password_hash(r["mpin_hash"], secret):
-        with db() as c2:                                   # separate connection: the count must survive the rollback of this request
-            k = c2.cursor()
-            k.execute("UPDATE app_users SET mpin_fails=mpin_fails+1 WHERE id=%s RETURNING mpin_fails", (uid,))
-            fails = k.fetchone()["mpin_fails"]
+    version = int(signer.get("mpin_version") or 4)
+    if version < 6 and not allow_legacy_upgrade:
+        raise ApiError("MPIN_UPGRADE_REQUIRED: set a new 6-digit MPIN in Profile before signing.", 403)
+    legacy_upgrade = version < 6 and allow_legacy_upgrade
+    valid_format = bool(re.fullmatch(r"\d{4}" if legacy_upgrade else r"\d{6}", secret))
+    if not valid_format:
+        raise ApiError("Enter the %s-digit MPIN." % (4 if legacy_upgrade else 6), 403)
+
+    wrong = False
+    with db() as c2:
+        k = c2.cursor()
+        k.execute("SELECT mpin_fails, mpin_lock_level, mpin_lock_until, role FROM app_users WHERE id=%s AND active FOR UPDATE", (actor_id,))
+        actor = k.fetchone()
+        if not actor:
+            raise ApiError("Your account is unavailable. Sign in again.", 403)
+        now = datetime.now(timezone.utc)
+        if actor["mpin_lock_until"] and actor["mpin_lock_until"] > now:
+            mins = int((actor["mpin_lock_until"] - now).total_seconds() // 60) + 1
+            raise ApiError("MPIN entry is locked for your account. Try again in %d min." % mins, 423)
+        if not check_password_hash(signer["mpin_hash"], secret):
+            wrong = True
+            fails = int(actor["mpin_fails"] or 0) + 1
             if fails >= MPIN_MAX_FAILS:
-                k.execute("UPDATE app_users SET mpin_fails=0, mpin_lock_until=now() + interval '%d minutes' WHERE id=%%s" % MPIN_LOCK_MIN, (uid,))
-                audit(k, "MPIN LOCKED", "%s locked for %d min after %d wrong tries" % (uid, MPIN_LOCK_MIN, MPIN_MAX_FAILS), user=uid, role=r["role"])
+                level = min(int(actor["mpin_lock_level"] or 0) + 1, 3)
+                minutes = MPIN_LOCK_MINUTES[level - 1]
+                k.execute("UPDATE app_users SET mpin_fails=0, mpin_lock_level=%s, mpin_lock_until=now() + (%s * interval '1 minute') WHERE id=%s",
+                          (level, minutes, actor_id))
+                audit(k, "MPIN LOCKED", "Account %s locked for %d minutes after five failed MPIN entries." % (actor_id, minutes), user=actor_id, role=actor["role"])
+                k.execute("INSERT INTO alerts (kind,severity,message,roles,raised_by) VALUES ('mpin_lockout','critical',%s,'admin',%s)",
+                          ("%s was locked for %d minutes after five failed MPIN entries." % (actor_id, minutes), actor_id))
             else:
-                audit(k, "MPIN FAILED", "Wrong MPIN for " + uid, user=uid, role=r["role"])
+                k.execute("UPDATE app_users SET mpin_fails=%s WHERE id=%s", (fails, actor_id))
+                audit(k, "MPIN FAILED", "Failed MPIN entry while attempting to sign as %s." % uid, user=actor_id, role=actor["role"])
+        else:
+            k.execute("UPDATE app_users SET mpin_fails=0 WHERE id=%s", (actor_id,))
+    if wrong:
         raise ApiError("Signature failed: wrong MPIN.", 403)
-    cur.execute("UPDATE app_users SET mpin_fails=0, mpin_lock_until=NULL WHERE id=%s", (uid,))
-    return r
+    return signer
 
 def sign(cur, u, b, roles=None):
-    """Electronic signature with the 4-digit MPIN. The signer is the logged-in user, or another person (b['signerId']) who types their own
-    MPIN (fast filling at a shared PC). Returns a copy of u with the ACTUAL signer's id/role, so the record keeps who really signed."""
+    """Electronic signature using the signer's six-digit MPIN; failed attempts are charged to the logged-in actor."""
     sid = str(b.get("signerId") or "").strip() or u["id"]
-    r = verify_mpin(cur, sid, b.get("password"))
+    cur.execute("SELECT id, role FROM app_users WHERE id=%s AND active", (sid,))
+    candidate = cur.fetchone()
+    if not candidate or not mpin_signer_allowed(cur, candidate):
+        raise ApiError("This person is not on the current shift signing roster.", 403)
+    r = verify_mpin(cur, sid, b.get("password"), attempted_by=u["id"])
     if roles and r["role"] not in roles and r["role"] != "admin":
         raise ApiError("%s (%s) is not allowed to sign this action." % (sid, r["role"]), 403)
     out = dict(u, id=r["id"], role=r["role"], name=r["emp_name"] or r["id"], enteredBy=u["id"])
     if sid != u["id"]:
         audit(cur, "SIGNED ON BEHALF", "%s signed with their own MPIN; entered by %s" % (sid, u["id"]))
     return out
+
+def req_seen(cur, rid, no):
+    """True when this request ID was already stored for this batch (the entry was saved earlier, only the reply was lost).
+    The ID is written in the same transaction as the entry, so it exists only if the entry was really saved."""
+    rid = str(rid or "").strip()[:80]
+    if not rid:
+        return False
+    u = g.get("user") or {}
+    cur.execute("INSERT INTO request_ids (req_id, batch_no, user_id) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (rid, no, u.get("id")))
+    if cur.rowcount:
+        return False
+    cur.execute("SELECT batch_no FROM request_ids WHERE req_id=%s", (rid,))
+    r = cur.fetchone()
+    if r and r["batch_no"] != no:
+        raise ApiError("Request ID already used for another batch.", 409)
+    return True
 
 def shift_of(d):
     h = d.astimezone(IST).hour

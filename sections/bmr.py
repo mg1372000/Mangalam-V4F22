@@ -17,7 +17,7 @@ import pdefs
 from core import app
 from core import (
     ApiError, AREAS, PROC_NAMES, PROCESS, ALL_ACCESS, DEFAULT_CFG,
-    audit, cache_clear, csv_list, db, get_all_cfg, get_cfg, now_ist, out_iso, pkey, require, sign, to_num)
+    audit, cache_clear, csv_list, db, get_all_cfg, get_cfg, now_ist, out_iso, pkey, req_seen, require, sign, to_num)
 
 NEEDS_FROM = {
     'admin': ['apply_cfg'],
@@ -1297,7 +1297,7 @@ def _deh_ctx(cur, bt):
 
 def _out(cur, bt):
     r, m = batch_master(cur, bt)
-    o = {"batch": bt["batch_no"], "process": bt["process"], "master": master_out(m), "extra": r["data"]}
+    o = {"batch": bt["batch_no"], "process": bt["process"], "workflow": bt.get("workflow"), "master": master_out(m), "extra": r["data"]}
     if bt["process"] == "Dehydrogenation":
         o["deh"] = _deh_ctx(cur, bt)
     return o
@@ -1328,13 +1328,39 @@ def bmr_batch_entry(no):
         r, m = batch_master(cur, bt)
         d, md = r["data"], m["data"]
         sg = None
+        if op in ("logAdd", "deviationAdd") and req_seen(cur, b.get("rid"), no):
+            return jsonify(_out(cur, bt))          # already saved earlier; only the reply was lost
         if op == "equipment":
-            sel = {}
+            sel, sent, old_eq = {}, b.get("selected") or {}, d.get("equipment") or {}
+            if not isinstance(sent, dict):
+                raise ApiError("Invalid equipment selection.")
+            new_wf = bool(bt.get("workflow"))
             for gr in md["equipment"]:
-                want = (b.get("selected") or {}).get(gr["name"]) or []
-                sel[gr["name"]] = [x for x in want if x in gr["items"]]
+                is_rx = bool(re.fullmatch(r"\s*reactors?\s*", gr["name"], re.I))
+                had = list(old_eq.get(gr["name"]) or [])
+                if gr["name"] not in sent:      # not part of this request: what the batch already recorded stays as it is
+                    if gr["name"] in old_eq:
+                        sel[gr["name"]] = old_eq[gr["name"]]
+                    continue
+                raw_w = sent.get(gr["name"]) or []
+                if not isinstance(raw_w, list):
+                    raise ApiError("Invalid equipment selection.")
+                want = [x for x in raw_w if x in gr["items"]]
+                had_in = [x for x in had if x in gr["items"]]       # items removed from the master since are ignored in the comparison
+                if want == had_in and had != had_in:
+                    want = had                                      # unchanged: keep the historical record exactly as it was
+                if is_rx:
+                    if want != [bt["reactor"]] and not (want == [] and not had):
+                        raise ApiError("The reactor of this batch is %s; a different reactor cannot be recorded." % bt["reactor"], 409)
+                elif want != had and (new_wf or had):
+                    # new workflow: only the reactor is selected. Older batches: what they already recorded is protected.
+                    raise ApiError("%s cannot be changed here. %s" % (gr["name"], "Only the reactor is recorded for this batch." if new_wf else "This batch already has it recorded; it is kept as it is."), 409)
+                sel[gr["name"]] = want
+            changed = {k: (old_eq.get(k), v) for k, v in sel.items() if list(old_eq.get(k) or []) != list(v)}
             d["equipment"] = sel
             what = "Equipment: " + "; ".join("%s=%s" % (k, ",".join(v)) for k, v in sel.items())
+            if changed and old_eq:
+                what += " | was: " + "; ".join("%s=%s" % (k, ",".join(o or [])) for k, (o, n_) in changed.items())
         elif op == "bomAr":
             row = next((x for x in md["bom"] if x["key"] == b.get("key")), None)
             if not row:
@@ -1497,8 +1523,7 @@ def bmr_batch_entry(no):
                     raise ApiError("Unknown step time field.")
                 val = _s(b.get("value"), "time", mx=20)
                 old = sx.get(key, "")
-                signed = any(sx.get(sl["key"]) for sl in md["stepSigns"])
-                if old and old != val and signed:
+                if old and old[:16].replace(" ", "T") != val[:16].replace(" ", "T"):      # a recorded time is never overwritten silently: signed or not, it needs a correction (reason + MPIN)
                     rs = _s(b.get("reason"), "reason", True, 300)
                     sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")}, ENTRY_ROLES)
                     n = _corr(d, "Step %d %s %s \u2192 %s" % (_sn(md, i), key, old, val), rs, sg, {"step": i, "field": {"date": "Date", "from": "From", "to": "To"}[key], "key": key, "old": old, "new": val, "unit": ""})
@@ -1549,7 +1574,7 @@ def bmr_batch_patch(no):
             key2lab = {v: k for k, v in EST_FIELD.items()}
         else:
             key2lab = {f["k"]: f["label"] for f in pdefs.PDEF[process]["inputs"]}
-        need, changes = False, []
+        need, changes, tchanges = False, [], []
         for k, v in list(fields.items()) + list(inp.items()):
             if k not in key2lab:
                 continue
@@ -1563,6 +1588,12 @@ def bmr_batch_patch(no):
             if row and oldv != newv and oldv > 0 and (any(cell.get(sl["key"]) for sl in md["bomSigns"]) or _bom_locked(md, d, row["key"])):
                 need = True
                 changes.append((row, oldv, newv))
+        for k in ("reactionStart", "reactionEnd", "settleStart", "settleEnd"):
+            if k in fields:
+                oldt, newt = ex.get(k) or "", str(fields[k] or "")
+                if oldt and oldt[:16].replace(" ", "T") != newt[:16].replace(" ", "T"):
+                    need = True
+                    tchanges.append((k, oldt, newt))
         sg = None
         if need:
             rs = _s(b.get("reason"), "reason", True, 300)
@@ -1579,17 +1610,23 @@ def bmr_batch_patch(no):
         rec["no"], rec["version"] = no, ex["version"]
         if b.get("sources") is not None:
             rec["sources"] = b["sources"]
-    resp = _save_batch(u, rec)
-    with db() as conn:
-        cur = conn.cursor()
+    def after(cur):
         bt = _locked_bt(cur, no)
         r, m = batch_master(cur, bt)
         d, md = r["data"], m["data"]
         for row, oldv, newv in changes:
             n = _corr(d, "BOM %s used qty %g \u2192 %g" % (row["name"], oldv, newv), rs, sg, {"bom": row["key"], "field": row["name"], "key": row["key"], "old": oldv, "new": newv, "unit": row.get("unit", "")})
             d.setdefault("bom", {}).setdefault(row["key"], {}).setdefault("usedHist", []).append({"value": oldv, "corr": n})
-        if changes:
+        TL = {"reactionStart": "Reaction start", "reactionEnd": "Reaction end", "settleStart": "Settling start", "settleEnd": "Settling end"}
+        for k, oldt, newt in tchanges:
+            _corr(d, "%s %s \u2192 %s" % (TL[k], oldt, newt or "(cleared)"), rs, sg, {"field": TL[k], "key": k, "old": oldt, "new": newt, "unit": ""})
+            audit(cur, "BMR CORRECTION", "[%s] %s %s -> %s" % (no, TL[k], oldt, newt or "(cleared)"))
+        if changes or tchanges:
             _save(cur, no, d)
+    resp = _save_batch(u, rec, corrected=True, after=after)
+    with db() as conn:
+        cur = conn.cursor()
+        bt = _locked_bt(cur, no)
         out = _out(cur, bt)
     out["batchRec"] = resp.get_json()["batch"]
     return jsonify(out)
