@@ -43,10 +43,10 @@ def mpin_set():
     new = _valid_new(b.get("mpin"), emp["emp_no"] if emp else "")
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT pw_hash, mpin_hash FROM app_users WHERE id=%s", (u["id"],))
+        cur.execute("SELECT pw_hash, mpin_hash, mpin_version FROM app_users WHERE id=%s", (u["id"],))
         r = cur.fetchone()
         if r["mpin_hash"]:
-            verify_mpin(cur, u["id"], b.get("oldMpin"))
+            verify_mpin(cur, u["id"], b.get("oldMpin"), attempted_by=u["id"], allow_legacy_upgrade=True)
         elif not check_password_hash(r["pw_hash"], str(b.get("password") or "")):
             raise ApiError("Enter your account password to set the MPIN for the first time.", 403)
         cur.execute("UPDATE app_users SET mpin_hash=%s, mpin_set_at=now(), mpin_fails=0, mpin_lock_until=NULL, mpin_version=6 WHERE id=%s",
