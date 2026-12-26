@@ -10,7 +10,7 @@ From this version the program is split by section. **To change one section later
 | Dashboard, search, alerts | `dashboard.py` | – | `20_dashboard_batches.js` |
 | Batches (reactors) | `batches.py` | `020_batches.sql` | `20_dashboard_batches.js` (data helpers), `60_print_column_handover.js` (BMR print) |
 | **e-BMR page (the only batch entry form: list, New Batch, Start Batch, 5 tabs, auto-save)** | `bmr.py` (entries, auto-save `/patch`, signatures) | `090_bmr.sql` | `75_ebmr_page.js` |
-| QC samples | `qc.py` | `030_qc.sql` | `30_qc_reports_admin.js` |
+| QC samples | `qc.py` | `030_qc.sql`, `031_sample_number.sql` (unique, backward-compatible sample number) | `30_qc_reports_admin.js` |
 | Shift handover (operator to 1–3 operators, whole-plant supervisor handover; any one accepts with MPIN) | `handover.py` | `040_handover.sql`, `110_roster_handover.sql` | `85_handover.js`, `60_print_column_handover.js` |
 | Shift roster (operators on duty) and QC analysts list | `roster.py` (+ `roster_key`, `roster_ids` in `core.py`) | `110_roster_handover.sql` | `85_handover.js` (roster panel), `90_master_data.js` (QC list tile) |
 | Master Lists (QC components, equipment, materials; rename everywhere) and the Master Data page | `masterlists.py` | `120_master_lists.sql` | `90_master_data.js` (tiles, lists, tick-box pickers, typed dd/mm/yyyy dates) |

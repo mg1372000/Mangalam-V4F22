@@ -11,7 +11,10 @@ def ok(t,c,info=""):
     print(("PASS " if c else "FAIL ")+t+((" | "+str(info)[:300]) if (info and not c) else ""))
 def cl(uid,pw,new=None):
     c=A.app.test_client(); r=c.post("/api/login",json={"id":uid,"password":pw}); assert r.status_code==200,r.json
-    if r.json["user"]["mustChange"]: assert c.post("/api/change-password",json={"old":pw,"new":new or pw+"9x"}).status_code==200
+    if r.json["user"]["mustChange"]:   # a password change ends every session: sign in again
+        new_pw = new or pw + ("A9x" if len(pw) < 6 else "9x")
+        r = c.post("/api/change-password", json={"old": pw, "new": new_pw}); assert r.status_code == 200, (uid, r.json)
+        r = c.post("/api/login", json={"id": uid, "password": new_pw}); assert r.status_code == 200, (uid, r.json)
     return c
 def P(c,u,j=None,m="post"): r=getattr(c,m)(u,json=j if j is not None else {}); return r.status_code,(r.json if r.is_json else r.data)
 def G(c,u): r=c.get(u); return r.status_code,(r.json if r.is_json else r.data)

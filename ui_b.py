@@ -1,17 +1,26 @@
 import os, sys, subprocess, json
+
+def _nullwf(no):
+    """Make a batch look like one that existed before the reactor-only workflow (its workflow is empty), the way an upgraded database holds it."""
+    subprocess.run(["psql", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", "5433", "-U", "pgtest", "-d", os.environ.get("PGDB", "cfui"), "-qc", "UPDATE batches SET workflow=NULL WHERE batch_no='%s'" % no], capture_output=True, text=True)
 from datetime import datetime
 from playwright.sync_api import sync_playwright
 URL = "http://127.0.0.1:5055/"; errs = []; N = [0]; F = [0]; DLG = []
 def ok(t, c, info=""):
     N[0] += 1
     if not c: F[0] += 1
-    print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
+    print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:1200]) if (info and not c) else ""))
 def mk(ctx):
     p = ctx.new_page(); p.on("pageerror", lambda e: errs.append(str(e))); p.on("dialog", lambda d: (DLG.append(d.message), d.accept())); return p
 def login(p, u, pw, newpw=None):
     p.goto(URL); p.fill("#loginUser", u); p.fill("#loginPass", pw); p.click("#loginGate button.btn"); p.wait_for_timeout(900)
     if p.locator("#cpOld").count() and p.locator("#cpOld").is_visible():
-        p.fill("#cpOld", pw); p.fill("#cpNew", newpw); p.fill("#cpNew2", newpw); p.click("#modalBody button.btn"); p.wait_for_timeout(700)
+        if not newpw:
+            raise AssertionError("M1 test setup requires a replacement password")
+        p.fill("#cpOld", pw); p.fill("#cpNew", newpw); p.fill("#cpNew2", newpw); p.click("#modalBody button.btn")
+        p.wait_for_function("() => document.querySelector('#loginGate').style.display !== 'none' && document.querySelector('#loginError').textContent.includes('Please sign in again')")
+        p.fill("#loginUser", u); p.fill("#loginPass", newpw); p.click("#loginGate button.btn")
+        p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
     p.wait_for_timeout(900)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
         p.fill("#mpOld", (newpw if (newpw and u!="x") else pw)); p.fill("#mpNew","4827"); p.fill("#mpNew2","4827"); p.click("#modalBody button.btn"); p.wait_for_timeout(600)
@@ -22,16 +31,93 @@ def pdf_text(p, path):
     return subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True).stdout
 def sign(p, pw):
     p.wait_for_selector("#askModal:not(.hidden)"); p.fill("#ak_password", "4827"); p.click("#akOk"); p.wait_for_timeout(900)
+def check_widths(p, label):
+    original = p.evaluate("() => ({width: window.innerWidth, height: window.innerHeight})")
+    try:
+        for width in (375, 768, 1024, 1400):
+            p.set_viewport_size({"width": width, "height": original["height"]})
+            p.wait_for_timeout(300)
+            overflow = p.evaluate("""() => {
+                const failures = [];
+                const check = (el, name, force = false) => {
+                    if (!el || !el.getClientRects().length) return;
+                    const style = getComputedStyle(el);
+                    if (!force && ["auto", "scroll"].includes(style.overflowX)) return;
+                    if (el.scrollWidth > el.clientWidth + 2)
+                        failures.push({element: name, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth});
+                };
+                check(document.documentElement, "documentElement", true);
+                check(document.body, "body");
+                [".page:not(.hidden)", "#samples", "#qcBody", "#areaPage", "#areaBody", "#bmrmaster", "#ebView"]
+                    .forEach(sel => document.querySelectorAll(sel).forEach(el => check(el, el.id || el.className)));
+                const root = document.querySelector("#bmrmaster");
+                if (root && window.innerWidth <= 400) {
+                    const rr = root.getBoundingClientRect();
+                    [...root.querySelectorAll("*")].forEach(el => {
+                        if (!el.getClientRects().length || el.closest(".tw")) return;
+                        const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+                        if (r.right > rr.right + 2 && !["auto", "scroll"].includes(st.overflowX))
+                            failures.push({child: el.tagName.toLowerCase(), id: el.id, cls: String(el.className).slice(0,80),
+                                right: Math.round(r.right), rootRight: Math.round(rr.right), width: Math.round(r.width),
+                                minWidth: st.minWidth, whiteSpace: st.whiteSpace, display: st.display, dataP: el.getAttribute("data-p"), parent: el.parentElement ? el.parentElement.tagName.toLowerCase()+"."+String(el.parentElement.className).slice(0,50) : ""});
+                    });
+                }
+                return failures;
+            }""")
+            ok("%s viewport %dpx" % (label, width), not overflow, overflow)
+    finally:
+        p.set_viewport_size(original)
 now = datetime.now()
 with sync_playwright() as pw:
-    b = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-proxy-server"])
+    browser_path = os.environ.get("CHROME") or ("/usr/bin/chromium" if os.path.exists("/usr/bin/chromium") else "/usr/bin/google-chrome")
+    b = pw.chromium.launch(executable_path=browser_path, args=["--no-proxy-server"])
     ctx = b.new_context(viewport={"width": 1400, "height": 1000})
     ad = mk(ctx); login(ad, "admin", "admin123", "admin1239x")
     ok("Admin sees Master Data in the menu", ad.locator("#nav button[data-page=settings]").is_visible())
     op = mk(ctx); login(op, "operator", "operator123", "operator1239x")
+    check_widths(op, "Operator dashboard")
     ok("operator does not see Master Data", not op.locator("#nav button[data-page=settings]").is_visible())
+    nav(op, "samples"); ok("Samples page is visible", op.locator("#samples").is_visible()); check_widths(op, "Samples")
+    nav(ad, "qc"); ok("QC Samples page is visible", ad.locator("#qc").is_visible()); check_widths(ad, "QC Samples")
+    nav(ad, "samples")
+    src_options = ad.locator("#smSource option").evaluate_all("(xs)=>xs.map(x=>x.value)")
+    ok("main Samples form offers process, Column and Flaker sources", all(x in src_options for x in ("process", "Column", "Flaker")), src_options)
+    ad.select_option("#smSource", "Column")
+    ad.wait_for_function("() => !document.querySelector('#smAreaEquipField').classList.contains('hidden') && !document.querySelector('#smSendHint').textContent.includes('Loading')")
+    col_data = api(ad, "GET", "/api/area/data?area=Column")
+    col_expected = sorted(x["name"] for x in col_data.get("columns", []) if x.get("active") and x.get("active_batch"))
+    col_shown = sorted(ad.locator("#smAreaEquip option").evaluate_all("(xs)=>xs.slice(1).map(x=>x.value)"))
+    ok("main Samples Column list contains only active Columns with a running batch", col_shown == col_expected, {"shown": col_shown, "expected": col_expected})
+    ok("Column source hides reactor batch and process selectors", not ad.locator("#smBatchField").is_visible() and not ad.locator("#smProcField").is_visible())
+    ad.select_option("#smSource", "Flaker")
+    ad.wait_for_function("() => !document.querySelector('#smSendHint').textContent.includes('Loading')")
+    fl_data = api(ad, "GET", "/api/area/data?area=Flaker")
+    fl_expected = sorted(x["name"] for x in fl_data.get("grades", []) if x.get("active") and (fl_data.get("batchNow") or {}).get(x["name"]))
+    fl_shown = sorted(ad.locator("#smAreaEquip option").evaluate_all("(xs)=>xs.slice(1).map(x=>x.value)"))
+    ok("main Samples Flaker list contains only active eligible grades", fl_shown == fl_expected, {"shown": fl_shown, "expected": fl_expected})
+    ad.select_option("#smSource", "process")
+    ok("reactor sample form remains available after area selection", ad.locator("#smBatchField").is_visible() and ad.locator("#smProcField").is_visible())
+    nav(ad, "batch")
+    for area in ("Column", "Flaker"):
+        tab = ad.locator('#procTabs button[data-a="1"][data-p="%s"]' % area)
+        ok("%s area tab is available" % area, tab.count() == 1)
+        if tab.count():
+            tab.click()
+            ad.wait_for_function("""(area) => {
+                const eyebrow = document.querySelector("#areaEyebrow");
+                const body = document.querySelector("#areaBody");
+                return eyebrow && eyebrow.textContent.trim() === area.toUpperCase() &&
+                    body && !body.textContent.includes("Loading…");
+            }""", arg=area)
+            ok("%s area page is visible" % area, ad.locator("#areaPage").is_visible())
+            check_widths(ad, area)
+            if area == "Flaker":
+                nav(ad, "qc")
+                ok("Flaker QC page is visible", ad.locator("#areaPage").is_visible() and "Flaker QC samples" in ad.inner_text("#areaTitle"))
+                check_widths(ad, "Flaker QC")
     nav(ad, "settings"); ad.click("#mdHome button:has-text('BMR Documents')"); ad.wait_for_timeout(1500)
     ok("page title and editor shown", ad.inner_text("#pageTitle") == "BMR Master" and "Admin: edit BMR" in ad.inner_text("#bmrmaster"))
+    check_widths(ad, "BMR master editor")
     ad.select_option("#bmrmaster select >> nth=0", "Isomerisation"); ad.wait_for_timeout(500)
     ok("Isomerisation master: header, equipment, BOM, matrix visible", ad.input_value("[data-p='header.bmrNo']") == "BMR/CAM/20" and ad.input_value("[data-p='header.revision']") == "01"
        and "SF-301F" in ad.locator(".aeeq .aev").nth(2).input_value() and ad.input_value("[data-p='bom.0.name']") == "Distilled Alpha Pinene" and "Catalyst Loading Matrix" in ad.input_value("[data-p='tables.0.name']"))
@@ -58,8 +144,13 @@ with sync_playwright() as pw:
     ok("batch page shows BMR badge with revision", "BMR BMR/CAM/20-02" in ad.inner_text("#bmrBadge"), ad.inner_text("#bmrBadge"))
     ad.evaluate("e2Open(%s,1)" % json.dumps(no)); ad.wait_for_timeout(1400)
     ok("e-BMR page shows header with BMR no/revision and six tabs", "BMR/CAM/20-02" in ad.inner_text("#ebView") and ad.locator("#ebView .ebtabs button").count() >= 1, ad.inner_text("#ebView")[:200])
-    ad.check("input[name='eq_Sparkler Filter'][onchange*='SF-301F']"); ad.wait_for_timeout(900)
-    ok("equipment saved automatically", ad.locator("input[name='eq_Sparkler Filter'][onchange*='SF-301F']").is_checked())
+    check_widths(ad, "e-BMR")
+    ok("no tank / filter selection on the e-BMR any more", ad.locator("#ebView input[name^='eq_']").count() == 0)
+    refused = ad.evaluate("""async()=>{try{await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'equipment',selected:{'Sparkler Filter':['SF-301F']}});return false}catch(e){return true}}""")
+    ok("server refuses a filter on a new-workflow batch", refused)
+    _nullwf(no)      # now treat it as an older batch that had the filter recorded
+    ad.evaluate("""async()=>{E2.d=await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'equipment',selected:{'Sparkler Filter':['SF-301F']}});e2Draw()}"""); ad.wait_for_timeout(900)
+    ok("equipment recorded by the old workflow is shown read-only", "SF-301F" in ad.locator("#e2EqHist").inner_text())
     ad.locator("#ebView .ebtabs button:has-text('Yield and batch action')").first.click(); ad.wait_for_timeout(300)
     ok("BOM tab lists tank T-539 and material", "T-539" in ad.inner_text("#ebView") and "Distilled Alpha Pinene" in ad.inner_text("#ebView"))
     ad.fill("#ebView input.e2t >> nth=0", "INP/2612/009"); ad.dispatch_event("#ebView input.e2t >> nth=0", "change"); ad.wait_for_timeout(900)

@@ -1,9 +1,9 @@
 # SECTION: QC
-# VERSION: 1.0
+# VERSION: 1.1
 # OWNS: Samples, A.R. numbers, results, approvals, sample edits and history.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'QC'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
 import re
@@ -85,7 +85,7 @@ def spec_is_info(cur, bt, b):
     return str(b.get("purpose") or "") == "inprocess"
 
 def sample_out(r):
-    return {"id": r["id"], "no": r["batch_no"], "ar": r["ar_no"] or "",
+    return {"id": r["id"], "sampleNo": r["sample_no"], "no": r["batch_no"], "ar": r["ar_no"] or "",
             "sentAt": out_local(r["sent_at"]), "sentBy": r["sent_by"], "receivedAt": out_local(r["received_at"]),
             "receivedBy": r["received_by"], "comps": r["components"] or {}, "total": num(r["total"]),
             "ratio": num(r["ratio"]), "totalReason": r["total_reason"] or "", "meets": r["meets"],
@@ -118,7 +118,7 @@ def list_samples():
         want = request.args.get("process") or ""
         procs = [want] if want in PROC_NAMES else allowed_procs(g.user)
         cur.execute("SELECT sm.* FROM samples sm JOIN batches bb ON bb.batch_no = sm.batch_no WHERE bb.process = ANY(%s) AND "
-                    "(sm.batch_no || ' ' || COALESCE(sm.ar_no,'') || ' ' || sm.status) ILIKE %s "
+                    "(sm.batch_no || ' ' || COALESCE(sm.sample_no,'') || ' ' || COALESCE(sm.ar_no,'') || ' ' || sm.status) ILIKE %s "
                     "ORDER BY sm.id DESC OFFSET %s LIMIT %s", (procs, q, off, lim + 1))
         rows = cur.fetchall()
         res = [sample_out(r) for r in rows[:lim]]

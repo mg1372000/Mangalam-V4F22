@@ -6,7 +6,10 @@ import app as A
 N = [0]; F = [0]
 def cl(uid, pw):
     c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: assert c.post("/api/change-password", json={"old": pw, "new": pw + "9x"}).status_code == 200
+    if r.json["user"]["mustChange"]:   # a password change ends every session: sign in again
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
+        r = c.post("/api/change-password", json={"old": pw, "new": new_pw}); assert r.status_code == 200, (uid, r.json)
+        r = c.post("/api/login", json={"id": uid, "password": new_pw}); assert r.status_code == 200, (uid, r.json)
     return c
 def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else {}); return r.status_code, r.json
 G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))

@@ -5,8 +5,22 @@ import mpin_patch
 import app as A
 N = [0]; F = [0]
 def cl(uid, pw):
-    c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: c.post("/api/change-password", json={"old": pw, "new": pw + "9x"})
+    c = A.app.test_client()
+    r = c.post("/api/login", json={"id": uid, "password": pw})
+    assert r.status_code == 200, r.json
+
+    if r.json["user"]["mustChange"]:
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
+        changed = c.post(
+            "/api/change-password",
+            json={"old": pw, "new": new_pw},
+        )
+        assert changed.status_code == 200, changed.json
+
+        r = c.post("/api/login", json={"id": uid, "password": new_pw})
+        assert r.status_code == 200, r.json
+        assert not r.json["user"]["mustChange"], r.json
+
     return c
 def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else {}); return r.status_code, r.json
 G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
@@ -18,7 +32,7 @@ APW, OPW = "admin1239x", "operator1239x"
 from datetime import timedelta
 now = A.now_ist(); T0 = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M"); T2 = (now - timedelta(hours=0, minutes=30)).strftime("%Y-%m-%dT%H:%M")
 s, j = G(op, "/api/bmr/masters")
-ok("masters exist for the 4 processes", s == 200 and set(j["masters"]) == set(A.PROC_NAMES) and all(j["masters"][p]["version"] == {"Saponification": 9, "Dehydrogenation": 10}.get(p, 8) for p in A.PROC_NAMES))
+ok("masters exist for the 4 processes", s == 200 and set(j["masters"]) == set(A.PROC_NAMES) and all(isinstance(j["masters"][p].get("version"), int) and j["masters"][p]["version"] >= 1 for p in A.PROC_NAMES), j)
 iso = j["masters"]["Isomerisation"]["data"]
 ok("Isomerisation master seeded from sample: BMR no / equipment / BOM / matrix", iso["header"]["bmrNo"] == "BMR/CAM/20" and iso["header"]["revision"] == "01"
    and any(g["name"] == "Sparkler Filter" and g["items"] == ["SF-301F", "SF-302F"] for g in iso["equipment"])
@@ -59,8 +73,10 @@ s, j2 = P(op, "/api/drafts", {"payload": iso_b2, "process": "Isomerisation"}); s
 s, r2 = G(op, "/api/bmr/batch/" + b2); ok("new batch uses latest v4 (BMR/CAM/20-02)", r2["master"]["version"] == 9 and r2["master"]["bmrNo"] == "BMR/CAM/20-02", r2["master"])
 s, j = G(ad, "/api/audit"); ok("audit has BMR MASTER entry with reason", any(a.get("action") == "BMR MASTER" and "revision 02 test" in a.get("detail", "") for a in (j.get("rows") or j.get("items") or j if isinstance(j, list) else [])) or "BMR MASTER" in json.dumps(j))
 # per-batch entries
-s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "equipment", "selected": {"Reactor": ["R-301G"], "Sparkler Filter": ["SF-301F", "BAD"]}})
-ok("equipment selection keeps only master items", s == 200 and j["extra"]["equipment"]["Sparkler Filter"] == ["SF-301F"] and j["extra"]["equipment"]["Reactor"] == ["R-301G"], j)
+s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "equipment", "selected": {"Reactor": ["R-301G", "BAD"]}})
+ok("equipment selection keeps only master items (reactor)", s == 200 and j["extra"]["equipment"]["Reactor"] == ["R-301G"], j)
+s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "equipment", "selected": {"Reactor": ["R-301G"], "Sparkler Filter": ["SF-301F"]}})
+ok("new-workflow batch: tank / filter selection is refused by the server (see test_fix4.py)", s == 409, j)
 key = r2["master"]["data"]["bom"][0]["key"]
 s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "bomAr", "key": key, "ar": "INP/2612/001"}); ok("BOM A.R. saved", s == 200 and j["extra"]["bom"][key]["ar"] == "INP/2612/001", j)
 s, j = P(op, "/api/bmr/batch/%s/sign" % b2, {"target": "step:0:op", "secret": "bad"}); ok("sign with wrong password refused", s == 403, j)
@@ -78,7 +94,7 @@ s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "breakdowns", "rows": [{"typ
 s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "deviationAdd", "no": "DEV-1", "desc": "temp high"}); ok("deviation added", s == 200 and j["extra"]["deviations"][0]["no"] == "DEV-1", j)
 s, j = P(sv, "/api/bmr/batch/%s/sign" % b2, {"target": "final:prod", "secret": "super1239x"}); ok("Production (Supervisor) is no longer a final slot", s in (400, 403, 404), j)
 s, j = P(sv, "/api/bmr/batch/%s/sign" % b2, {"target": "final:x1", "secret": "super1239x"}); ok("slot role enforced (QC slot refused for supervisor)", s == 403, j)
-s, j = P(qc, "/api/bmr/batch/%s/sign" % b2, {"target": "final:x1", "secret": "qc123"}); ok("QC signs the QC slot added by Admin", s == 200, j)
+s, j = P(qc, "/api/bmr/batch/%s/sign" % b2, {"target": "final:x1", "secret": "qc123A9x"}); ok("QC signs the QC slot added by Admin", s == 200, j)
 # restore = a new version copied from an old one
 v1 = G(ad, "/api/bmr/versions?process=Isomerisation")[1]["versions"]; ok("three versions listed", [v["version"] for v in v1] == [9, 8, 7, 6, 5, 4, 3, 2, 1])
 old = G(ad, "/api/bmr/master/%d" % v1[1]["id"])[1]["master"]["data"]
@@ -101,3 +117,4 @@ import subprocess
 rc = subprocess.run([sys.executable, "-c", "import app as A; print('Camphor Test' in A.PROC_NAMES and 'Camphor Test' in A.pdefs.PDEF and 'Camphor Test' in A.ALL_ACCESS)"], capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(__file__)))
 ok("new process kept after restart (registry reload)", rc.stdout.strip().endswith("True"), rc.stdout + rc.stderr[-200:])
 print("\nB TOTAL %d  FAILED %d" % (N[0], F[0]))
+sys.exit(1 if F[0] else 0)

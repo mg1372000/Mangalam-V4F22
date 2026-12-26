@@ -6,8 +6,22 @@ import app as A
 from datetime import timedelta
 N = [0]; F = [0]
 def cl(uid, pw):
-    c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: c.post("/api/change-password", json={"old": pw, "new": pw + "9x"})
+    c = A.app.test_client()
+    r = c.post("/api/login", json={"id": uid, "password": pw})
+    assert r.status_code == 200, r.json
+
+    if r.json["user"]["mustChange"]:
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
+        changed = c.post(
+            "/api/change-password",
+            json={"old": pw, "new": new_pw},
+        )
+        assert changed.status_code == 200, changed.json
+
+        r = c.post("/api/login", json={"id": uid, "password": new_pw})
+        assert r.status_code == 200, r.json
+        assert not r.json["user"]["mustChange"], r.json
+
     return c
 def P(c, u, j=None): r = c.post(u, json=j if j is not None else {}); return r.status_code, r.json
 G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
@@ -40,3 +54,4 @@ k0, k1 = n["stepSigns"][0]["key"], n["stepSigns"][1]["key"]
 s, j = P(op, U + "sign", {"target": "step:0:" + k0, "secret": OPW}); ok("operator signs the operator-only step", s == 200, (s, j))
 s, j = P(sv, U + "sign", {"target": "step:0:" + k1, "secret": SPW}); ok("supervisor slot refused on an operator-only step", s == 400 and "operator only" in str(j), (s, j))
 print("TOTAL", N[0], "FAIL", F[0])
+sys.exit(1 if F[0] else 0)

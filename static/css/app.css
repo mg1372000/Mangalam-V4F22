@@ -66,7 +66,7 @@ tr.oos td{background:#fff3f3}td.red,.red{color:#b42323;font-weight:700}input.red
 .ebmeta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0;font-size:12px}.ebmeta label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
 .ebbar{height:8px;background:#e2e8f0;border-radius:6px;overflow:hidden;margin-top:4px}.ebbar i{display:block;height:100%;background:linear-gradient(90deg,#0ea5e9,#34d399)}
 .ebtabs{margin:6px 0 0;overflow-x:auto;white-space:nowrap}.ebtabs button[disabled]{opacity:.45;cursor:not-allowed}
-.e2h{margin:14px 0 6px}.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.e2h{margin:14px 0 6px}.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
 .e2items{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.e2chk{white-space:nowrap}
 .e2row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #eef1f6}
 .e2n{width:110px}.e2t{width:100%;min-width:90px}
@@ -127,3 +127,12 @@ tr.oos td{background:#fff3f3}td.red,.red{color:#b42323;font-weight:700}input.red
 .cltb{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.cltb button{border:1px solid var(--line,#cfd8e3);background:#f1f5f9;border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer;color:#334155;font-family:inherit}.cltb button.on{background:#0b5d4f;border-color:#0b5d4f;color:#fff;font-weight:600}
 .cltab,.cltab2{table-layout:auto!important;min-width:900px}.cltab th,.cltab2 th{white-space:nowrap;vertical-align:bottom}.cltab td,.cltab2 td{vertical-align:middle}.cltab td:first-child{white-space:nowrap}
 .clin{width:86px!important;min-width:70px}.clrm{min-width:130px}
+
+/* Keep BMR master editor controls within the phone-width card. */
+@media(max-width:600px){
+ #bmrmaster .panel{min-width:0;max-width:100%;box-sizing:border-box}
+ #bmrmaster input:not([type=checkbox]),#bmrmaster select,#bmrmaster textarea{min-width:0;max-width:100%;box-sizing:border-box}
+ #bmrmaster .aelim{display:flex;flex-wrap:wrap;min-width:0;max-width:100%}
+ #bmrmaster .aelim label{min-width:0;max-width:100%;flex:1 1 100%}
+ #bmrmaster .aelim select{min-width:0;width:100%;max-width:100%;white-space:normal}
+}

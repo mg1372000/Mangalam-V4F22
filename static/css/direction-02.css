@@ -1,0 +1,140 @@
+/* Mangalam V4F22 — Design Direction 02 visual layer.
+   Presentation-only overrides: preserve existing page IDs, forms, workflows and scripts. */
+:root {
+  --petrol:#244b40;
+  --petrol2:#183b32;
+  --side1:#fbfcf9;
+  --side2:#f5f8f3;
+  --bg:#f4f6f2;
+  --line:#e5eae4;
+  --tint:#eaf1e9;
+  --tint2:#f7f9f6;
+  --brass:#b88a3c;
+  --green:#2f875f;
+  --red:#bd514b;
+  --ink:#263b32;
+  --muted:#7d8b83;
+  --sheet:#fff;
+  --r:16px;
+  --rs:11px;
+  --sh:0 2px 5px rgba(32,53,43,.035),0 10px 28px rgba(32,53,43,.045);
+}
+body { background:var(--bg); color:var(--ink); }
+.app { min-height:100vh; }
+.sidebar {
+  width:252px; flex:0 0 252px; padding:22px 15px;
+  background:var(--side1); color:#617268;
+  border-right:1px solid var(--line); box-shadow:none;
+}
+.brand { padding:3px 8px 24px; gap:12px; }
+.brand b { color:#284438; font-size:16px; letter-spacing:.12em; font-weight:800; }
+.brand small { color:#98a49b; font-size:9px; letter-spacing:.15em; }
+.logobox { background:#fff; border:1px solid #edf0eb; border-radius:12px; padding:6px 8px; }
+.logobox img { max-width:42px; max-height:34px; object-fit:contain; }
+.navlabel { display:block; color:#a0aaa2; font-size:9px; letter-spacing:.16em; padding:8px 11px 7px; }
+.nav button {
+  min-height:42px; padding:10px 11px; margin:3px 0; border-radius:11px;
+  color:#718077; font-size:13px; font-weight:600; transition:background .15s,color .15s;
+}
+.nav button.active,.nav button:hover {
+  background:#eaf1e9; color:#315d48; box-shadow:inset 3px 0 0 #648c6b;
+}
+.nav .ico { color:#789483; width:25px; }
+.sidefoot { border-color:#e5eae4; color:#87948b; }
+.topbar {
+  min-height:66px; padding:9px 28px; background:rgba(255,255,255,.96);
+  border-bottom:1px solid var(--line); box-shadow:0 2px 10px rgba(32,53,43,.035);
+  backdrop-filter:blur(10px);
+}
+.topbar h1 { color:#294438; font-size:18px; font-weight:750; letter-spacing:-.02em; }
+.topmeta { gap:12px; }
+.content { max-width:1580px; padding:26px 28px 34px; }
+.heading { align-items:flex-end; margin-bottom:23px; }
+.heading h2 { color:#203b32; font-size:29px; font-weight:750; letter-spacing:-.04em; line-height:1.18; }
+.heading .sub { margin-top:6px; color:#849188; font-size:13px; }
+.eyebrow { display:block; color:#9a7b43; font-size:9px; letter-spacing:.18em; }
+.panel,.kpi {
+  border:1px solid #e7ebe6; border-radius:var(--r); background:#fff;
+  box-shadow:var(--sh);
+}
+.panel { padding:20px 21px; margin-bottom:18px; }
+.panelhead { padding-bottom:8px; border:0; margin-bottom:12px; }
+.panel h3 { color:#2d493c; font-size:15px; font-weight:750; }
+.kpis { gap:13px; margin-bottom:19px; }
+.kpi { padding:17px 18px; border-radius:var(--r); }
+.kpi .label { color:#7c8b82; font-size:11px; font-weight:650; letter-spacing:.04em; }
+.kpi strong { color:#284438; font-size:30px; font-weight:800; letter-spacing:-.04em; }
+.kpi small { color:#8a968f; font-size:10px; }
+.kpi:nth-child(3) { box-shadow:var(--sh),inset 0 -3px 0 #c49a55; }
+.btn {
+  min-height:40px; padding:9px 15px; border-radius:10px;
+  background:#244b40; color:#fff; font-size:13px; font-weight:700;
+  box-shadow:0 2px 4px rgba(36,75,64,.12); transition:background .15s,transform .15s,box-shadow .15s;
+}
+.btn:hover { background:#183b32; box-shadow:0 4px 12px rgba(36,75,64,.16); transform:translateY(-1px); }
+.btn.secondary { background:#fff; border:1px solid #e0e7e0; color:#52675a; box-shadow:none; }
+.btn.secondary:hover { background:#f7f9f6; color:#315d48; }
+.btn.green { background:#2f875f; }.btn.warn { background:#b88a3c; }.btn.red { background:#bd514b; }
+.pill { border-radius:999px; padding:4px 10px; font-size:10px; font-weight:750; }
+.field label { color:#596b60; font-size:12px; font-weight:700; }
+.field input,.field select,.field textarea,
+input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=time],select,textarea {
+  min-height:41px; border:1px solid #dfe6df; border-radius:9px;
+  background:#fff; color:#31483b; font-size:13px;
+}
+.field input:focus,.field select:focus,.field textarea:focus,
+input:focus-visible,select:focus-visible,textarea:focus-visible {
+  outline:2px solid rgba(100,140,107,.25); outline-offset:1px; border-color:#8eae95;
+}
+table { font-size:13px; }
+th { background:#fafbf9; color:#87938b; font-size:10px; font-weight:750; letter-spacing:.09em; }
+td,th { padding:12px 11px; border-bottom:1px solid #eef1ed; }
+.tabs button,.cltb button {
+  min-height:38px; border:1px solid #e1e8e1; border-radius:999px;
+  background:#fff; color:#68796e; font-size:12px; font-weight:700;
+}
+.tabs button.on,.tabs button.active,.cltb button.on {
+  background:#244b40; border-color:#244b40; color:#fff;
+}
+.reactor,.rssec {
+  border:1px solid #e6ebe5; border-radius:14px; background:#fff;
+  box-shadow:0 2px 8px rgba(32,53,43,.035);
+}
+.reactor { border-left:4px solid #d9e3da; transition:transform .15s,box-shadow .15s; }
+.reactor:hover { border-color:#a9c2ae; box-shadow:var(--sh); transform:translateY(-1px); }
+.reactor.alert { border-left-color:var(--red); }
+.notice { border-radius:11px; }
+.modalbox { border:1px solid #e8ece7; border-radius:17px; box-shadow:0 24px 60px rgba(20,40,30,.22); }
+#loginGate { background:linear-gradient(135deg,#183b32,#315d48)!important; }
+#loginGate > div { border-radius:18px!important; box-shadow:0 20px 60px rgba(8,28,20,.2); }
+@media(max-width:1050px) {
+  .sidebar { width:205px; flex-basis:205px; }
+  .topbar { padding-left:20px; padding-right:20px; }
+  .content { padding:21px 20px 28px; }
+}
+@media(max-width:700px) {
+  .sidebar { width:62px; flex:0 0 62px; padding:14px 7px; }
+  .brand { padding:2px 3px 18px; justify-content:center; }
+  .brand div:last-child,.navlabel,.sidefoot { display:none; }
+  .nav button { border-radius:11px; padding:11px 4px; }
+  .nav button.active { box-shadow:inset 0 -3px 0 #648c6b; }
+  .topbar { padding:9px 12px; }
+  .content { padding:14px 10px 24px; }
+  .heading h2 { font-size:24px; }
+  .panel { padding:16px 12px; }
+}
+@media(max-width:420px) {
+  .content { padding:12px 8px 20px; }
+  .heading h2 { font-size:22px; }
+  .kpis { gap:8px; }
+  .kpi { padding:13px 11px; }
+  .kpi strong { font-size:25px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .btn,.reactor { transition:none; }
+  .btn:hover,.reactor:hover { transform:none; }
+}
+@media print {
+  .sidebar,.topbar { display:none!important; }
+  .panel,.kpi { box-shadow:none; }
+}

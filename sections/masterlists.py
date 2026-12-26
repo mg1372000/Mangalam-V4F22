@@ -231,8 +231,24 @@ def names_ok_new(cur, kind, names, current, what):
     names_ok(cur, kind, [n for n in names if n not in keep], what)
 
 
+def _sample_jsonb_rename_conflicts(cur, kind, old, new):
+    """Count sample rows where both keys exist; a rename must never overwrite either value."""
+    if kind == "qc":
+        cur.execute("SELECT COUNT(*) AS n FROM samples WHERE components ? %s AND components ? %s", (old, new))
+    elif kind == "test":
+        cur.execute("SELECT COUNT(*) AS n FROM samples WHERE extra ? %s AND extra ? %s", (old, new))
+    else:
+        return 0
+    return cur.fetchone()["n"]
+
+
 def _cascade(cur, kind, old, new):
-    """Replaces the name everywhere it is stored as a setting or a record. The audit trail and sample history keep the old name."""
+    """Replaces names everywhere without overwriting an existing sample result key."""
+    conflicts = _sample_jsonb_rename_conflicts(cur, kind, old, new)
+    if conflicts:
+        field = "components" if kind == "qc" else "extra"
+        raise ApiError("Cannot rename '%s' to '%s': %d sample(s) already contain both keys in %s. Resolve those records first; no values were changed." %
+                       (old, new, conflicts, field), 409)
     n = 0
 
     def csv_swap(s):
@@ -386,12 +402,19 @@ def doc_renames(cur):
     n = 0
     for kind, old, new in DOC_RENAMES:
         if old in found[kind]:
+            conflicts = _sample_jsonb_rename_conflicts(cur, kind, old, new)
+            if conflicts:
+                audit(cur, "MASTER LIST RENAME SKIPPED",
+                      "%s: kept '%s' and '%s' separate because %d sample(s) contain both result keys; no sample values were overwritten." %
+                      (KINDS[kind], old, new, conflicts), user="system", role="system")
+                continue
             cur.execute("SELECT 1 FROM master_items WHERE kind=%s AND name=%s", (kind, new))
-            if cur.fetchone():
+            target_exists = bool(cur.fetchone())
+            moved = _cascade(cur, kind, old, new)
+            if target_exists:
                 cur.execute("DELETE FROM master_items WHERE kind=%s AND name=%s", (kind, old))
             else:
                 cur.execute("UPDATE master_items SET name=%s WHERE kind=%s AND name=%s", (new, kind, old))
-            moved = _cascade(cur, kind, old, new)
             audit(cur, "MASTER LIST EDIT", "%s: renamed '%s' → '%s' (%d place(s) updated) | Reason: name aligned to the BMR document (Stage D1)" % (KINDS[kind], old, new, moved),
                   user="system", role="system")
             n += 1
