@@ -1,6 +1,6 @@
 # SECTION: MPIN e-signature and quick switch
 # VERSION: 1.0
-# OWNS: Setting / changing the 4-digit MPIN, Admin reset of an MPIN, quick switch of the signed-in user (MPIN based).
+# OWNS: Setting / changing the six-digit MPIN, Admin reset of an MPIN, quick switch of the signed-in user (MPIN based).
 # The signature check itself (verify_mpin, sign) lives in core.py so every section uses the same rule.
 SECTION = 'MPIN e-signature'
 VERSION = '1.0'
