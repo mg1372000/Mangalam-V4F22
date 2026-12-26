@@ -27,8 +27,8 @@ def _valid_new(m, emp_no=""):
     if m in WEAK or re.fullmatch(r"(\d)\1{5}", m):
         raise ApiError("This MPIN is too easy to guess. Choose a less predictable six-digit number.")
     digits = "".join(ch for ch in str(emp_no or "") if ch.isdigit())
-    if len(digits) >= 6 and m == digits[-6:]:
-        raise ApiError("MPIN must not match your employee number.")
+    if len(digits) >= 4 and (digits in m or (len(digits) >= 6 and m == digits[-6:])):
+        raise ApiError("MPIN must not contain or match your employee number.")
     if m.startswith(("19", "20")):
         raise ApiError("Do not use a birth-year pattern as your MPIN.")
     return m
