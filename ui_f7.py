@@ -11,9 +11,11 @@ def http(m, path, body=None, tok=None):
     except urllib.error.HTTPError as e: return json.load(e)
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin123"})["token"]
 http("POST", "/api/change-password", {"old": "admin123", "new": "admin1239x"}, adm)
+adm = http("POST", "/api/login", {"id": "admin", "password": "admin1239x"})["token"]   # the change ended the old session
 http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "4827"}, adm)
 op = http("POST", "/api/login", {"id": "operator", "password": "operator123"})["token"]
 http("POST", "/api/change-password", {"old": "operator123", "new": "operator1239x"}, op)
+op = http("POST", "/api/login", {"id": "operator", "password": "operator1239x"})["token"]   # the change ended the old session
 http("POST", "/api/mpin/set", {"password": "operator1239x", "mpin": "4827"}, op)
 import datetime
 T0 = (datetime.datetime.now() - datetime.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")

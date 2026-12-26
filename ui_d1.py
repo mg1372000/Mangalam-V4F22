@@ -11,10 +11,12 @@ def http(m, path, body=None, tok=None):
     except urllib.error.HTTPError as e: return json.load(e)
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin123"})["token"]
 http("POST", "/api/change-password", {"old": "admin123", "new": "admin1239x"}, adm)
+adm = http("POST", "/api/login", {"id": "admin", "password": "admin1239x"})["token"]   # the change ended the old session
 for i, role in (("opa", "operator"), ("opb", "operator"), ("opc", "operator"), ("sva", "supervisor"), ("svb", "supervisor")):
     r = http("POST", "/api/users", {"id": i, "password": "Passw0rd1", "role": role, "name": i.upper(), "empNo": i}, adm); assert "error" not in r, r
     t = http("POST", "/api/login", {"id": i, "password": "Passw0rd1"})["token"]
     assert "error" not in http("POST", "/api/change-password", {"old": "Passw0rd1", "new": "Passw0rd19x"}, t)
+    t = http("POST", "/api/login", {"id": i, "password": "Passw0rd19x"})["token"]   # the change ended the old session
     assert "error" not in http("POST", "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "4827"}, t)
 def mk(ctx):
     p = ctx.new_page(); p.on("pageerror", lambda e: errs.append(str(e))); p.on("dialog", lambda d: (DLG.append(d.message), d.accept())); return p

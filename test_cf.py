@@ -7,7 +7,10 @@ import app as A
 N = [0]; F = [0]
 def cl(uid, pw):
     c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: c.post("/api/change-password", json={"old": pw, "new": pw + "9x"})
+    if r.json["user"]["mustChange"]:   # a password change ends every session: sign in again
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
+        r = c.post("/api/change-password", json={"old": pw, "new": new_pw}); assert r.status_code == 200, (uid, r.json)
+        r = c.post("/api/login", json={"id": uid, "password": new_pw}); assert r.status_code == 200, (uid, r.json)
     return c
 def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else {}); return r.status_code, r.json
 # --- Phase 3 compatibility: the Column API now works with batches and parameters; translate the old calls
@@ -205,7 +208,7 @@ s, j = P(op, "/api/drafts", {"payload": dict(iso, startAt=(now - timedelta(days=
 ok("overlap rule applies to Isomerisation too", s == 409 and j.get("overlap"), j)
 # ---------- access
 s, j = P(ad, "/api/users", {"id": "colop", "password": "Colop1234", "role": "operator", "processes": ["Column"]}); ok("admin creates operator limited to Column", s == 200, j)
-c2 = A.app.test_client(); c2.post("/api/login", json={"id": "colop", "password": "Colop1234"}); c2.post("/api/change-password", json={"old": "Colop1234", "new": "Colop12349"})
+c2 = A.app.test_client(); c2.post("/api/login", json={"id": "colop", "password": "Colop1234"}); c2.post("/api/change-password", json={"old": "Colop1234", "new": "Colop12349"}); c2.post("/api/login", json={"id": "colop", "password": "Colop12349"})
 s, j = P(c2, "/api/area/flaker/entries", {"grade": "Grade A", "bagFrom": 1, "bagTo": 2}); ok("Column-only operator cannot use Flaker", s == 403, j)
 s, j = P(c2, "/api/area/column/readings", {"equip": "C-1", "at": D + "T08:10", "temp": 120, "pressure": 20}); ok("Column-only operator can use Column", s == 200, j)
 s, j = G(c2, "/api/area/data?area=Flaker"); ok("Column-only operator cannot open Flaker data", s == 403)
