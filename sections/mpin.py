@@ -24,12 +24,15 @@ def _valid_new(m, emp_no=""):
     m = str(m or "")
     if not re.fullmatch(r"\d{6}", m):
         raise ApiError("MPIN must be exactly 6 digits.")
-    if m in WEAK or re.fullmatch(r"(\d)\1{5}", m):
-        raise ApiError("This MPIN is too easy to guess. Choose a less predictable six-digit number.")
+    ascending = all(ord(m[i + 1]) == ord(m[i]) + 1 for i in range(5))
+    descending = all(ord(m[i + 1]) == ord(m[i]) - 1 for i in range(5))
+    repeated = bool(re.fullmatch(r"(\d)\1{5}", m))
+    if m in WEAK or repeated or ascending or descending:
+        raise ApiError("This MPIN is too easy to guess. Avoid repeated or sequential digits.")
     digits = "".join(ch for ch in str(emp_no or "") if ch.isdigit())
     if len(digits) >= 4 and (digits in m or (len(digits) >= 6 and m == digits[-6:])):
         raise ApiError("MPIN must not contain or match your employee number.")
-    if m.startswith(("19", "20")):
+    if re.search(r"(?:19|20)\d{2}", m):
         raise ApiError("Do not use a birth-year pattern as your MPIN.")
     return m
 
