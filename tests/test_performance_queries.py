@@ -59,6 +59,33 @@ class TransferPoolQueryTests(unittest.TestCase):
                 return []
 
         cur = AlertCursor()
+        cfg = {"qcFirst": 4, "qcRepeat": 4, "readingInterval": 10}
+        with (
+            patch.object(core, "get_all_cfg", return_value={"Esterification": cfg}),
+            patch.object(core, "refresh_area_alerts", create=True),\n            patch.object(core, "raise_alert"),
+        ):
+            core.refresh_alerts(cur)
+
+        self.assertEqual(len(cur.calls), 3)
+        self.assertIn("DISTINCT ON (batch_no)", cur.calls[1][0])
+        self.assertIn("GROUP BY batch_no", cur.calls[2][0])
+
+
+    def test_alert_refresh_skips_disabled_sample_and_reading_checks(self):
+        class AlertCursor:
+            def __init__(self):
+                self.calls = []
+
+            def execute(self, sql, params=None):
+                self.calls.append((sql, params))
+
+            def fetchall(self):
+                return [
+                    {"batch_no": "B-003", "reactor": "R-3", "process": "Esterification",
+                     "start_at": datetime(2026, 1, 1), "reaction_start": None},
+                ]
+
+        cur = AlertCursor()
         cfg = {"qcFirst": 4, "qcRepeat": 4, "readingInterval": 0}
         with (
             patch.object(core, "get_all_cfg", return_value={"Esterification": cfg}),
@@ -66,9 +93,8 @@ class TransferPoolQueryTests(unittest.TestCase):
         ):
             core.refresh_alerts(cur)
 
-        self.assertEqual(len(cur.calls), 3)
-        self.assertIn("DISTINCT ON (batch_no)", cur.calls[1][0])
-        self.assertIn("GROUP BY batch_no", cur.calls[2][0])
+        self.assertEqual(len(cur.calls), 1)
+        self.assertIn("FROM batches WHERE status='Running'", cur.calls[0][0])
 
     def test_dashboard_state_uses_alert_refresh_throttle(self):
         original = core._ALERT_T[0]
