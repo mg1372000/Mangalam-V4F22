@@ -5,6 +5,8 @@ async function archiveLoad(page){
  if(AR.loading)return;
  AR.loading=true;
  const table=$('archiveTable');if(table)table.innerHTML='<div class="empty">Loading archive…</div>';
+ const retryBtn=$('archiveRetryBtn');
+ if(retryBtn)retryBtn.style.display=ME&&['admin','supervisor'].includes(ME.role)?'':'none';
  try{
   const q=new URLSearchParams({q:AR.q,limit:String(AR.limit),offset:String(AR.page*AR.limit)});
   const r=await api('GET','/api/archive?'+q.toString());
@@ -20,7 +22,15 @@ async function archiveLoad(page){
     jobs.innerHTML=pending.length?'<div class="notice"><b>Archive transfers needing attention</b><div>'+pending.map(x=>esc(x.batch_no)+' · '+esc(x.status)+(x.last_error?' — '+esc(x.last_error):'')).join('<br>')+'</div></div>':'';
    }catch(e){jobs.innerHTML='<div class="notice">'+esc(e.message)+'</div>'}
   }else if(jobs)jobs.innerHTML='';
- }catch(e){table.innerHTML='<div class="notice">'+esc(e.message)+'</div>';$('archivePager').innerHTML=''}
+ }catch(e){
+  table.innerHTML='<div class="notice">'+esc(e.message)+'</div>';$('archivePager').innerHTML='';
+  const jobs=$('archiveJobs');
+  if(jobs&&ME&&['admin','supervisor'].includes(ME.role)){
+   try{const j=await api('GET','/api/archive/jobs');const pending=(j.jobs||[]).filter(x=>x.status!=='done');
+    jobs.innerHTML=pending.length?'<div class="notice"><b>Archive transfers needing attention</b><div>'+pending.map(x=>esc(x.batch_no)+' · '+esc(x.status)+(x.last_error?' — '+esc(x.last_error):'')).join('<br>')+'</div></div>':'';
+   }catch(x){jobs.innerHTML='<div class="notice">'+esc(x.message)+'</div>'}
+  }
+ }
  finally{AR.loading=false}
 }
 function archiveSearchChanged(){
