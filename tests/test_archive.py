@@ -17,6 +17,7 @@ from sections.archive import (
     _build_archive_pdf,
     _normalise,
     _payload_checksum,
+    _archive_eligible,
 )
 
 
@@ -39,6 +40,12 @@ class ArchivePrimitiveTests(unittest.TestCase):
 
     def test_first_snapshot_creates_revision_one(self):
         self.assertEqual(_archive_revision_for(None, "abc", None), ("new_revision", 1))
+
+    def test_only_finally_released_batches_are_archive_eligible(self):
+        self.assertTrue(_archive_eligible("Released"))
+        self.assertFalse(_archive_eligible("Verified"))
+        self.assertFalse(_archive_eligible("Completed"))
+        self.assertFalse(_archive_eligible("Running"))
 
     def test_postgres_values_are_json_compatible(self):
         self.assertEqual(_normalise({"qty": Decimal("12.50")}), {"qty": "12.50"})
