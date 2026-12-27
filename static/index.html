@@ -34,6 +34,7 @@
   <button data-page="qc"><span class="ico">◈</span><span>QC Samples</span></button>
   <button data-page="materials"><span class="ico">▤</span><span>Raw Materials</span></button>
   <button data-page="reports"><span class="ico">▥</span><span>Reports</span></button>
+  <button data-page="archive"><span class="ico">▣</span><span>BMR Archive</span></button>
   <button data-page="audit"><span class="ico">☰</span><span>Audit Trail</span></button>
    <button data-page="settings"><span class="ico">⚙</span><span>Master Data</span></button>
   <button data-page="suggestions"><span class="ico">✦</span><span>Suggestions</span></button>
@@ -175,6 +176,15 @@
  <div class="panel"><div class="panelhead"><h3>Batch history</h3><input id="searchBatch" placeholder="Search batch / reactor / status..." style="max-width:280px;padding:9px;border:1px solid var(--line);border-radius:8px" oninput="repSearch()"></div><div id="batchTable" class="tw"></div><div id="repPager" class="actions"></div></div>
 </section>
 
+<section id="archive" class="page hidden">
+ <div class="heading"><div><div class="eyebrow">HISTORICAL RECORDS</div><h2>Completed BMR Archive</h2><div class="sub">Search supervisor-verified and released BMR snapshots. Original active records are retained; PDFs are generated only when requested.</div></div></div>
+ <div class="panel">
+  <div class="panelhead"><h3>Archived batches</h3><input id="archiveSearch" placeholder="Search batch / process..." style="max-width:280px;padding:9px;border:1px solid var(--line);border-radius:8px" oninput="archiveSearchChanged()"></div>
+  <div id="archiveTable" class="tw"><div class="empty">Loading archive…</div></div>
+  <div id="archivePager" class="actions"></div>
+ </div>
+</section>
+
 <section id="audit" class="page hidden">
  <div class="heading"><div><div class="eyebrow">TRACEABILITY</div><h2>Audit Trail</h2><div class="sub">Who did what and when. Records here cannot be edited from the interface.</div></div><button class="btn" onclick="exportCSV('audit')">Export Audit CSV</button></div>
  <div class="panel"><input id="searchAudit" placeholder="Filter audit..." style="max-width:280px;padding:9px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px" oninput="auditSearch()"><div id="auditTable" class="tw"></div><div id="auditPager" class="actions"></div></div>
@@ -213,5 +223,6 @@
 <script src="js/97_ebmr_layout.js"></script>
 <script src="js/98_bmr_editor.js"></script>
 <script src="js/99_column_log.js"></script><script src="js/101_table_corr.js"></script><script src="js/102_view_only.js"></script><script src="js/103_samples_page.js"></script><script src="js/104_deh.js"></script>
+<script src="js/105_archive.js"></script>
 <script src="js/99_boot.js"></script>
 </body></html>
