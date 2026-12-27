@@ -6,6 +6,7 @@ deleted or redirected by this module.
 """
 import hashlib
 import html
+from contextlib import contextmanager
 import io
 import json
 import re
@@ -95,9 +96,11 @@ def _snapshot_batch(batch_no):
             cur, "batch_sources",
             "SELECT * FROM batch_sources WHERE batch_no=%s OR src_batch=%s ORDER BY id",
             (batch_no, batch_no))
-        linked_batches = sorted({x.get("src_batch") for x in tables["batch_sources"] if x.get("src_batch")}
-                                | {x.get("batch_no") for x in tables["batch_sources"] if x.get("batch_no")}
-                                - {batch_no})
+        linked_batches = sorted(
+            ({x.get("src_batch") for x in tables["batch_sources"] if x.get("src_batch")}
+             | {x.get("batch_no") for x in tables["batch_sources"] if x.get("batch_no")})
+            - {batch_no}
+        )
         if linked_batches:
             tables["related_batches"] = _rows(
                 cur, "batches",
@@ -264,8 +267,23 @@ def _archive_access(payload, user):
         raise ApiError("You are not assigned to this process.", 403)
 
 
+@contextmanager
+def _archive_read_connection():
+    try:
+        conn = archive_db()
+    except Exception as exc:
+        raise ApiError("Archive database is unavailable. Check ARCHIVE_DATABASE_URL and network access.", 503) from exc
+    try:
+        with conn:
+            yield conn
+    except ApiError:
+        raise
+    except Exception as exc:
+        raise ApiError("Archive database read failed. Check archive service health.", 503) from exc
+
+
 def _read_archive(batch_no):
-    with archive_db() as conn:
+    with _archive_read_connection() as conn:
         cur = conn.cursor()
         cur.execute("SELECT to_regclass('public.archive_batches') AS t")
         if not cur.fetchone()["t"]:
@@ -351,6 +369,22 @@ def archive_transfer_one(no):
             raise ApiError("You are not assigned to this process.", 403)
     enqueue_archive(no)
     return jsonify(transfer_batch(no, user["id"]))
+
+
+@app.route("/api/archive/jobs")
+def archive_jobs():
+    user = require({"admin", "supervisor"})
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT j.batch_no,b.process,j.status,j.attempts,j.last_error,j.queued_at,"
+                    "j.updated_at,j.completed_at FROM archive_transfer_jobs j "
+                    "JOIN batches b ON b.batch_no=j.batch_no "
+                    "ORDER BY CASE j.status WHEN 'failed' THEN 0 WHEN 'pending' THEN 1 "
+                    "WHEN 'processing' THEN 2 ELSE 3 END,j.queued_at DESC LIMIT 200")
+        rows = cur.fetchall()
+    if user["role"] == "supervisor":
+        rows = [r for r in rows if r["process"] in allowed_procs(user)]
+    return jsonify({"jobs": [_normalise(dict(r)) for r in rows]})
 
 
 @app.route("/api/archive/retry", methods=["POST"])
