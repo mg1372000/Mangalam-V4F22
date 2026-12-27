@@ -65,7 +65,9 @@ Run the database-free automated tests:
 python -m unittest discover -s tests -p 'test_archive*.py' -v
 ```
 
-They cover stable/changed checksums, append-only revision decisions, PostgreSQL value normalization, fail-closed archive configuration and PDF generation.
+They cover stable/changed checksums, append-only revision decisions, PostgreSQL value normalization, fail-closed archive configuration, transfer success/failure state handling, historical retrieval response and on-demand PDF generation.
+
+The `.github/workflows/archive-tests.yml` workflow runs this suite on pushes and pull requests targeting `p0-sample-management`.
 
 The current test file does not substitute for integration acceptance. Before production use, test with two disposable PostgreSQL databases:
 1. Verified batch with all dependent BMR/QC/history rows transfers and counts/checksum reconcile.
