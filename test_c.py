@@ -74,17 +74,17 @@ for i in range(4):
     s, j = P(op, SG, {"target": "step:2:op", "secret": "000007", "signerId": "qc"})
 ok("4 wrong tries: still 'wrong MPIN'", s == 403 and "wrong MPIN" in j["error"], j)
 s, j = P(op, SG, {"target": "step:2:op", "secret": "000007", "signerId": "qc"}); ok("5th wrong try accepted as wrong", s == 403, j)
-s, j = P(qc, "/api/bmr/batch/%s/sign" % b, {"target": "step:2:qc", "secret": "384619"}); ok("after 5 wrong tries the account is locked (423) even for the right MPIN", s == 423 and "locked" in j["error"], j)
+s, j = P(op, SG, {"target": "step:2:op", "secret": "628419"}); ok("after 5 wrong delegated entries the actor is locked (423), even with the right MPIN", s == 423 and "locked" in j["error"], j)
 with A.db() as c_:
-    c_.cursor().execute("UPDATE app_users SET mpin_lock_until=now()-interval '1 minute' WHERE id='qc'")
-s, j = P(qc, "/api/mpin/set", {"oldMpin": "384619", "mpin": "384619"}); ok("lock expires after the lock time; right MPIN accepted again", s == 200, j)
+    c_.cursor().execute("UPDATE app_users SET mpin_lock_until=now()-interval '1 minute' WHERE id='operator'")
+s, j = P(op, "/api/mpin/set", {"oldMpin": "628419", "mpin": "628419"}); ok("actor lock expires after the lock time; right MPIN accepted again", s == 200, j)
 with A.db() as c_:
     cu = c_.cursor(); cu.execute("SELECT count(*) n FROM audit_log WHERE action='MPIN LOCKED'"); n1 = cu.fetchone()["n"]
 ok("MPIN LOCKED written to audit log", n1 >= 1, n1)
 # ---- admin reset
 s, j = P(op, "/api/users/qc/mpin-reset", {}); ok("operator cannot reset an MPIN", s == 403)
 s, j = P(ad, "/api/users/qc/mpin-reset", {"reason": "forgot"}); ok("admin resets MPIN", s == 200, j)
-s, j = P(qc, "/api/bmr/batch/%s/sign" % b, {"target": "step:2:qc", "secret": "384619"}); ok("after reset the user must set a new MPIN", s == 403 and "MPIN_NOT_SET" in j["error"], j)
+s, j = P(qc, SG, {"target": "step:2:op", "secret": "384619", "signerId": "qc"}); ok("after reset the user must set a new MPIN", s == 403 and "MPIN_NOT_SET" in j["error"], j)
 s, j = P(ad, "/api/users/nobody/mpin-reset", {}); ok("reset of unknown user is 404", s == 404)
 ok("users list shows mpinSet", any(u["id"] == "qc" and u["mpinSet"] is False for u in G(ad, "/api/users")[1]["users"]), G(ad, "/api/users")[1])
 P(qc, "/api/mpin/set", {"password": "qc123A9x", "mpin": "384619"})
