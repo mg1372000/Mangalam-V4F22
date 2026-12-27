@@ -1,5 +1,5 @@
 flask
-psycopg[binary]
+psycopg[binary,pool]
 python-dotenv
 waitress
 openpyxl
