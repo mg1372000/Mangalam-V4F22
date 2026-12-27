@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import core
@@ -52,9 +52,9 @@ class TransferPoolQueryTests(unittest.TestCase):
                 if "FROM batches WHERE status='Running'" in self.last_sql:
                     return [
                         {"batch_no": "B-001", "reactor": "R-1", "process": "Esterification",
-                         "start_at": datetime(2026, 1, 1), "reaction_start": datetime(2026, 1, 1)},
+                         "start_at": datetime(2026, 1, 1, tzinfo=timezone.utc), "reaction_start": datetime(2026, 1, 1, tzinfo=timezone.utc)},
                         {"batch_no": "B-002", "reactor": "R-2", "process": "Esterification",
-                         "start_at": datetime(2026, 1, 1), "reaction_start": datetime(2026, 1, 1)},
+                         "start_at": datetime(2026, 1, 1, tzinfo=timezone.utc), "reaction_start": datetime(2026, 1, 1, tzinfo=timezone.utc)},
                     ]
                 return []
 
@@ -83,7 +83,7 @@ class TransferPoolQueryTests(unittest.TestCase):
             def fetchall(self):
                 return [
                     {"batch_no": "B-003", "reactor": "R-3", "process": "Esterification",
-                     "start_at": datetime(2026, 1, 1), "reaction_start": datetime(2026, 1, 1)},
+                     "start_at": datetime(2026, 1, 1), "reaction_start": None},
                 ]
 
         cur = AlertCursor()
