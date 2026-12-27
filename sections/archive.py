@@ -526,9 +526,9 @@ def _archive_after_release(response):
                 try:
                     transfer_batch(no, actor)
                 except Exception:
-                    # Verification remains successful; pending/failed outbox state
-                    # is visible to Admin and can be retried after archive recovery.
+                    # Release remains successful; pending/failed outbox state is
+                    # visible to Admin and can be retried after archive recovery.
                     app.logger.exception("Released batch %s is queued for archive retry", no)
     except Exception:
-        app.logger.exception("Archive post-verification hook failed")
+        app.logger.exception("Archive post-release hook failed")
     return response
