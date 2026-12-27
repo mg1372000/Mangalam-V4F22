@@ -77,7 +77,7 @@ s, j = P(op, SG, {"target": "step:2:op", "secret": "000007", "signerId": "qc"});
 s, j = P(qc, "/api/bmr/batch/%s/sign" % b, {"target": "step:2:qc", "secret": "384619"}); ok("after 5 wrong tries the account is locked (423) even for the right MPIN", s == 423 and "locked" in j["error"], j)
 with A.db() as c_:
     c_.cursor().execute("UPDATE app_users SET mpin_lock_until=now()-interval '1 minute' WHERE id='qc'")
-s, j = P(qc, "/api/mpin/set", {"oldMpin": "3846", "mpin": "384619"}); ok("lock expires after the lock time; right MPIN accepted again", s == 200, j)
+s, j = P(qc, "/api/mpin/set", {"oldMpin": "384619", "mpin": "384619"}); ok("lock expires after the lock time; right MPIN accepted again", s == 200, j)
 with A.db() as c_:
     cu = c_.cursor(); cu.execute("SELECT count(*) n FROM audit_log WHERE action='MPIN LOCKED'"); n1 = cu.fetchone()["n"]
 ok("MPIN LOCKED written to audit log", n1 >= 1, n1)
