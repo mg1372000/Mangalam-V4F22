@@ -1,79 +1,86 @@
-# Completed-BMR archive database — staged architecture
+# Completed-BMR archive database
 
-## Current stage
+## Implemented architecture
 
-This branch now contains `archive_store.py`, a separate PostgreSQL connection
-helper controlled by `ARCHIVE_DATABASE_URL`. It deliberately has no fallback
-to the active database.
+The application keeps the active PostgreSQL database as the operational source of truth and writes a verified snapshot to a separately configured PostgreSQL archive database.
 
-**This is connection/configuration groundwork only.** The archive helper is
-not yet called by application routes, no archive schema has been installed,
-and no existing batch data has been copied, moved, deleted, or redirected.
-The active application continues to use its existing PostgreSQL database.
+- `archive_store.py` opens the archive connection using `ARCHIVE_DATABASE_URL`. There is no fallback to the active database.
+- `schema/150_archive.sql` adds an idempotent transfer outbox to the active database. It is applied by the normal application schema loader on the next application startup; it does not copy or delete batch records.
+- `archive_schema.sql` creates the archive manifest, immutable revision snapshots and transfer event tables. Run it manually against the archive database only.
+- `sections/archive.py` transfers a batch after successful supervisor verification, supports retries, exposes historical read APIs and generates PDFs on demand.
+- The archive transfer is a separate-database operation, not a distributed atomic transaction. The active outbox records pending/failed work and allows safe retry.
 
-## Target architecture
+## Eligibility and record coverage
 
-- Active PostgreSQL: running/hold batches and the operational records currently
-  used by production workflows.
-- Archive PostgreSQL: completed/verified batches and their complete historical
-  relationships, including BMR master/version references, step entries,
-  readings, samples, QC results, signatures, corrections and audit history.
-- Both databases may initially run on the same office PC/server.
-- Later, the archive database may move to a separate office PC by changing
-  `ARCHIVE_DATABASE_URL`; the application should not contain a hard-coded
-  host name.
+Only batches in `Verified` or `Released` status are eligible. The automatic trigger runs after the active verification request has committed. A failed archive connection/schema leaves the active BMR untouched and the outbox retryable.
 
-Example server environment (use the actual credentials and database names
-locally; never commit secrets):
+Each snapshot includes the batch row and its known linked records:
+- BMR execution data, referenced master version and process metadata
+- Temperature/process readings, consumption and source-batch trace links
+- Samples, sample result history and legacy QC result rows
+- Material transactions, request IDs and alerts associated with the batch
+- Audit-log rows whose free-text detail contains the batch number (these are marked as matches because the source audit table has no batch foreign key)
+
+The archive payload is stored as JSONB with a SHA-256 checksum. A read-after-write checksum check verifies the stored payload. Identical retries do not create duplicate revisions. A changed snapshot creates a new immutable revision; earlier revisions remain available. No source rows are deleted.
+
+## Configuration and installation
+
+Create a dedicated archive database and least-privilege account. Do not expose PostgreSQL directly to the public internet. Restrict network access to the application server, use TLS on untrusted networks, and store the DSN in the server's secret/environment configuration, never in Git.
+
+Example:
 
 ```dotenv
-# Existing active database settings remain unchanged.
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_NAME=mangalam_production
-DB_USER=mangalam_app
-DB_PASSWORD=<set-in-server-secret-store>
-
-# Archive database can initially be on the same PC.
 ARCHIVE_DATABASE_URL=postgresql://mangalam_archive:<password>@127.0.0.1:5432/mangalam_archive
 ```
 
-When moved to another office PC, change only the archive DSN host to that
-machine's reserved LAN address or DNS name. Use a restricted firewall rule,
-VPN/secure network path where appropriate, TLS for traffic across untrusted
-networks, and a dedicated least-privilege database account. Do not expose
-PostgreSQL directly to the public internet.
+Initially the archive can run on the same PC as the active database. To move it to another office PC later, change only the hostname in `ARCHIVE_DATABASE_URL` to the reserved LAN address or DNS name of that PC.
 
-## Required implementation stages before production use
+Install the archive schema explicitly (replace the DSN with the real secret; do not put it in shell history on a shared machine):
 
-1. Design an archive schema and explicit ownership map for every related table.
-2. Implement a closure eligibility check; only an authorized, fully completed
-   and verified batch can be archived.
-3. Copy a complete batch graph using stable original IDs and an idempotent
-   archive operation. Never perform a partial move.
-4. Verify row counts, foreign-key relationships, key fields and cryptographic
-   checksums for the copied record set.
-5. Record an archive manifest and transfer status in the active database.
-6. Make the archive copy available for historical search and retrieval.
-7. Only after recovery/reconciliation tests and explicit approval, prevent
-   normal active editing of the archived record. Do not delete the original
-   until an independently tested retention/restore policy authorizes that step.
-8. Test interrupted transfers, retries, duplicate requests, archive outage,
-   backup/restore and later relocation to a second PC.
+```bash
+psql "$ARCHIVE_DATABASE_URL" -v ON_ERROR_STOP=1 -f archive_schema.sql
+```
 
-## PDF policy
+The active outbox migration is included in `schema/150_archive.sql`; it runs through the existing application startup migration mechanism when the application is next started. It has not been run against production by this implementation work.
 
-PDFs are generated only when an authorized user requests them. The generated
-document must be built from the correct retained record version and include
-the relevant signatures/corrections. PDF generation must not modify the
-underlying historical record. Whether generated PDFs are retained or only
-downloaded is a separate policy decision.
+## API workflow
 
-## Safety and release status
+All endpoints require an authenticated session. Operator access is limited by the operator's configured process access.
 
-- No production database was accessed or changed for this groundwork.
-- No schema migration or automatic archival job is included.
-- No existing BMR, sample, QC, signature or audit record is moved or deleted.
-- This feature is not production-ready until archive routing, schema,
-  transfer/reconciliation, authorization and recovery tests are implemented
-  and executed.
+- `GET /api/archive?q=&limit=20&offset=0` — search archived batches.
+- `GET /api/archive/<batch_no>` — retrieve the latest archived batch and linked records.
+- `GET /api/archive/<batch_no>/revisions` — list immutable revisions.
+- `GET /api/archive/<batch_no>/revisions/<revision>` — retrieve one historical revision.
+- `GET /api/archive/<batch_no>/pdf` — generate and download a PDF from the selected latest snapshot on request; no PDF is generated during transfer.
+- `POST /api/archive/<batch_no>/transfer` — Admin/Supervisor retry for one eligible batch.
+- `POST /api/archive/retry` — Admin/Supervisor retry for pending, failed or stale processing jobs (up to 100 per request).
+
+A PDF is generated in memory only when requested. It includes the batch summary, BMR master/execution data, QC sample/history data, readings, consumption, source links and related records. PDF generation does not modify the archive snapshot. The generated PDF is not automatically stored; the user downloads it. If permanent retention of generated PDFs is required, configure a separately approved document-retention store and policy.
+
+## Automated tests
+
+Run the database-free automated tests:
+
+```bash
+python -m unittest discover -s tests -p 'test_archive*.py' -v
+```
+
+They cover stable/changed checksums, append-only revision decisions, PostgreSQL value normalization, fail-closed archive configuration and PDF generation.
+
+The current test file does not substitute for integration acceptance. Before production use, test with two disposable PostgreSQL databases:
+1. Verified batch with all dependent BMR/QC/history rows transfers and counts/checksum reconcile.
+2. Duplicate transfer is idempotent; changed source snapshot creates a new revision.
+3. Archive outage or missing archive schema leaves a retryable outbox entry and preserves the active batch.
+4. Interrupted/stale processing job is retried.
+5. Historical retrieval enforces operator process permissions.
+6. PDF opens and contains the expected signatures, QC and correction history.
+7. Backup/restore the archive database and repeat retrieval.
+8. Relocate the archive to a second PC by changing only the DSN.
+
+## Safety and current limits
+
+- No production database was accessed or changed by this implementation.
+- No live migration, transfer, deployment or production test has been run.
+- Original active BMR, QC, sample, signature and audit records are retained; no automatic deletion or active-to-archive cutover is implemented.
+- The current historical archive API is available, but the existing BMR screen/list has not been redesigned to merge archive records into the active batch list.
+- Transfer and PDF features must pass the disposable-database integration checks and a security review before production activation.
