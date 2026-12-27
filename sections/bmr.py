@@ -1265,7 +1265,7 @@ def bmr_process_new():
 def _snapshot_process_batches(cur, process):
     """Pin every existing batch to the exact master data it was using before an in-place master edit."""
     # Prevent a new batch being inserted between the batch inventory and the master update.
-    cur.execute("LOCK TABLE batches IN SHARE ROW EXCLUSIVE MODE")
+    cur.execute("LOCK TABLE batches, batch_bmr IN SHARE ROW EXCLUSIVE MODE")
     cur.execute("SELECT b.batch_no, b.created_at FROM batches b LEFT JOIN batch_bmr bb ON bb.batch_no=b.batch_no "
                 "WHERE b.process=%s AND bb.batch_no IS NULL FOR UPDATE OF b", (process,))
     missing = cur.fetchall()
