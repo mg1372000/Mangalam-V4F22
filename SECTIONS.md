@@ -23,7 +23,7 @@ From this version the program is split by section. **To change one section later
 | Admin settings | `admin.py` | – | `30_qc_reports_admin.js` |
 | Reports / traceability | `reports.py` | – | `30_qc_reports_admin.js` |
 | Audit trail view | `audit_view.py` | – | `30_qc_reports_admin.js` |
-| Health, backup | `health_backup.py` | – | `10_core_session.js` |\n| Completed BMR archive | `archive.py` | `150_archive.sql` (active outbox), `archive_schema.sql` (archive DB) | API-only archive search, history and on-demand PDF |
+| Health, backup | `health_backup.py` | – | `10_core_session.js` |\n| Completed BMR archive | `archive.py` | `150_archive.sql` (active outbox), `archive_schema.sql` (archive DB) | `static/js/105_archive.js` (archive search, history and on-demand PDF) |
 | Web page, logo | `static_pages.py` | – | `static\index.html`, `static\css\app.css` |
 
 ## How a later update works
