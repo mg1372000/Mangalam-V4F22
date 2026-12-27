@@ -132,8 +132,8 @@ with sync_playwright() as pw:
     ad.fill("[data-p='signatures.2.label']", "QC verification"); ad.dispatch_event("[data-p='signatures.2.label']", "change"); ad.select_option("[data-p='signatures.2.role']", "qc")
     ok("added slot row has role dropdown with QA and Production Manager", "QA" in ad.inner_text("#bmrmaster") and "Production Manager" in ad.inner_text("#bmrmaster"))
     ad.get_by_role("button", name="Save & apply").click(); ad.wait_for_selector("#askModal:not(.hidden)"); ad.fill("#ak_reason", "UI test revision 02"); sign(ad, "admin1239x")
-    ok("save confirmed as version 3", any("version 9" in d for d in DLG), DLG)
-    ok("editor now shows v4 and BMR/CAM/20-02", "version 9" in ad.inner_text("#bmrmaster") and "BMR/CAM/20-02" in ad.inner_text("#bmrmaster"))
+    ok("save confirmed as new version 9", any("version 9" in d for d in DLG), DLG)
+    ok("editor now shows new version 9 and BMR/CAM/20-02", "version 9" in ad.inner_text("#bmrmaster") and "BMR/CAM/20-02" in ad.inner_text("#bmrmaster"))
     # batch through the API as admin and open eBMR
     ad.evaluate("loadState()"); ad.wait_for_timeout(600)
     from datetime import timedelta
