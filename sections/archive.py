@@ -158,6 +158,7 @@ def _snapshot_batch(batch_no):
 def _write_archive(batch_no, payload, checksum, actor):
     with archive_db() as conn:
         cur = conn.cursor()
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (batch_no,))
         cur.execute("SELECT to_regclass('public.archive_batches') AS t")
         if not cur.fetchone()["t"]:
             raise RuntimeError("Archive schema is missing. Run archive_schema.sql against ARCHIVE_DATABASE_URL first.")
@@ -178,13 +179,17 @@ def _write_archive(batch_no, payload, checksum, actor):
             cur.execute(
                 "INSERT INTO archive_batches "
                 "(batch_no,process,source_status,source_updated_at,checksum,current_revision,payload) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s) "
+                "VALUES (%s,%s,%s,%s::timestamptz,%s,%s,%s) "
                 "ON CONFLICT (batch_no) DO UPDATE SET "
                 "process=EXCLUDED.process, source_status=EXCLUDED.source_status, "
                 "source_updated_at=EXCLUDED.source_updated_at, checksum=EXCLUDED.checksum, "
                 "current_revision=EXCLUDED.current_revision, payload=EXCLUDED.payload, updated_at=now()",
                 (batch_no, payload["batch"]["process"], payload["batch"]["status"],
                  payload["batch"].get("updated_at"), checksum, revision, Jsonb(payload)))
+        cur.execute("SELECT payload FROM archive_batches WHERE batch_no=%s", (batch_no,))
+        stored = _normalise(cur.fetchone()["payload"])
+        if _payload_checksum(stored) != checksum:
+            raise RuntimeError("Archive payload checksum verification failed after write.")
         cur.execute(
             "INSERT INTO archive_transfer_events (batch_no,event,details,actor) VALUES (%s,%s,%s,%s)",
             (batch_no, "ARCHIVED" if action == "new_revision" else "UNCHANGED",
@@ -196,11 +201,12 @@ def _set_job(batch_no, status, error=""):
     with db() as conn:
         conn.execute(
             "INSERT INTO archive_transfer_jobs (batch_no,status,attempts,last_error,completed_at) "
-            "VALUES (%s,%s,1,%s,CASE WHEN %s='done' THEN now() ELSE NULL END) "
+            "VALUES (%s,%s,CASE WHEN %s='processing' THEN 1 ELSE 0 END,%s,"
+            "CASE WHEN %s='done' THEN now() ELSE NULL END) "
             "ON CONFLICT (batch_no) DO UPDATE SET status=EXCLUDED.status, "
-            "attempts=archive_transfer_jobs.attempts+1, last_error=EXCLUDED.last_error, "
-            "updated_at=now(), completed_at=EXCLUDED.completed_at",
-            (batch_no, status, (error or "")[:2000], status))
+            "attempts=archive_transfer_jobs.attempts + CASE WHEN EXCLUDED.status='processing' THEN 1 ELSE 0 END, "
+            "last_error=EXCLUDED.last_error, updated_at=now(), completed_at=EXCLUDED.completed_at",
+            (batch_no, status, status, (error or "")[:2000], status))
 
 
 def enqueue_archive(batch_no):
@@ -333,7 +339,9 @@ def archive_retry():
         cur = conn.cursor()
         cur.execute("SELECT j.batch_no,b.process FROM archive_transfer_jobs j "
                     "JOIN batches b ON b.batch_no=j.batch_no "
-                    "WHERE j.status IN ('pending','failed') ORDER BY j.queued_at LIMIT 100")
+                    "WHERE j.status IN ('pending','failed') OR "
+                    "(j.status='processing' AND j.updated_at < now() - interval '10 minutes') "
+                    "ORDER BY j.queued_at LIMIT 100")
         jobs = cur.fetchall()
     results = []
     for job in jobs:
