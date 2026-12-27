@@ -368,7 +368,12 @@ def archive_transfer_one(no):
         if user["role"] == "supervisor" and row["process"] not in allowed_procs(user):
             raise ApiError("You are not assigned to this process.", 403)
     enqueue_archive(no)
-    return jsonify(transfer_batch(no, user["id"]))
+    try:
+        return jsonify(transfer_batch(no, user["id"]))
+    except ApiError:
+        raise
+    except Exception as exc:
+        raise ApiError("Archive transfer failed and remains retryable. Check the archive job details.", 503) from exc
 
 
 @app.route("/api/archive/jobs")
