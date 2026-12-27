@@ -1281,9 +1281,9 @@ def _snapshot_process_batches(cur, process):
                         "ON CONFLICT (batch_no) DO NOTHING",
                         (bt["batch_no"], master["id"], json.dumps(master["data"])))
     # Existing links may have been created lazily. Freeze their current master content too.
-    cur.execute("UPDATE batch_bmr bb SET master_snapshot=mm.data FROM bmr_masters mm "
-                "JOIN batches bt ON bt.batch_no=bb.batch_no "
-                "WHERE bb.master_id=mm.id AND bt.process=%s AND bb.master_snapshot IS NULL", (process,))
+    cur.execute("UPDATE batch_bmr bb SET master_snapshot=mm.data FROM bmr_masters mm, batches bt "
+                "WHERE bt.batch_no=bb.batch_no AND bb.master_id=mm.id "
+                "AND bt.process=%s AND bb.master_snapshot IS NULL", (process,))
 
 
 def batch_master(cur, bt):
