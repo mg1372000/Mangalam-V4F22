@@ -23,6 +23,10 @@ Do not increase the pool limit without checking database capacity. Keep credenti
 
 The transfer-pool query now aggregates material already consumed by all candidate source batches in one grouped SQL query instead of issuing one additional query per batch. This preserves the existing rule that cancelled destination batches are excluded.
 
+Dashboard alert refresh now respects the existing 15-second refresh throttle rather than forcing a full refresh on every state request. Within a refresh, latest sample and latest temperature-reading data for all running batches are fetched in two set-based queries instead of two queries per running batch. Alert rules and due-time calculations are unchanged.
+
+Existing schema indexes already cover batch sample lookup, temperature readings by batch/time, and batch-source lookup. No database migration is included in this optimization batch.
+
 ## Validation still required
 
 - Run the complete PostgreSQL API and browser regression suites.
