@@ -515,13 +515,22 @@ def refresh_alerts(cur, cfg=None):
     now = now_ist()
     cfgs = get_all_cfg(cur)
     cur.execute("SELECT batch_no, reactor, process, start_at, reaction_start FROM batches WHERE status='Running'")
-    for b in cur.fetchall():
+    batches = cur.fetchall()
+    batch_nos = [b["batch_no"] for b in batches]
+    latest_samples, latest_readings = {}, {}
+    if batch_nos:
+        cur.execute("SELECT DISTINCT ON (batch_no) batch_no, sent_at, status, meets FROM samples "
+                    "WHERE batch_no = ANY(%s) ORDER BY batch_no, COALESCE(sent_at, created_at) DESC, id DESC",
+                    (batch_nos,))
+        latest_samples = {r["batch_no"]: r for r in cur.fetchall()}
+        cur.execute("SELECT batch_no, max(at) AS m FROM temperature_readings "
+                    "WHERE batch_no = ANY(%s) GROUP BY batch_no", (batch_nos,))
+        latest_readings = {r["batch_no"]: r["m"] for r in cur.fetchall()}
+    for b in batches:
         cfg = cfgs[b["process"]]
         base = b["reaction_start"]
+        last = latest_samples.get(b["batch_no"])
         if base:
-            cur.execute("SELECT sent_at, status, meets FROM samples WHERE batch_no=%s "
-                        "ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (b["batch_no"],))
-            last = cur.fetchone()
             if last and last["status"] == "Approved" and last["meets"]:
                 due_at = None  # last sample approved and within limits: no further sample needed
             elif last and last["sent_at"]:
@@ -534,8 +543,7 @@ def refresh_alerts(cur, cfg=None):
                             "operator,supervisor", b["batch_no"], b["reactor"])
         iv = float(cfg["readingInterval"] or 0)
         if iv > 0:
-            cur.execute("SELECT max(at) AS m FROM temperature_readings WHERE batch_no=%s", (b["batch_no"],))
-            m = cur.fetchone()["m"] or b["start_at"]
+            m = latest_readings.get(b["batch_no"]) or b["start_at"]
             if m and now >= m + timedelta(minutes=iv):
                 raise_alert(cur, "reading_overdue", "%s (%s): reading overdue (every %g min)." %
                             (b["batch_no"], b["reactor"], iv), "operator,supervisor", b["batch_no"], b["reactor"])
