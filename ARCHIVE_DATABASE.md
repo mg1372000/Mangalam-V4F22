@@ -2,7 +2,7 @@
 
 ## Implemented architecture
 
-The application keeps the active PostgreSQL database as the operational source of truth and writes a verified snapshot to a separately configured PostgreSQL archive database.
+The application keeps the active PostgreSQL database as the operational source of truth and writes a finally released snapshot to a separately configured PostgreSQL archive database.
 
 - `archive_store.py` opens the archive connection using `ARCHIVE_DATABASE_URL`. There is no fallback to the active database.
 - `schema/150_archive.sql` adds an idempotent transfer outbox to the active database. It is applied by the normal application schema loader on the next application startup; it does not copy or delete batch records.
@@ -82,7 +82,7 @@ confirmed. Treat those final tests as **not independently verified** until
 the next Actions run completes.
 
 The current test file does not substitute for integration acceptance. Before production use, test with two disposable PostgreSQL databases:
-1. Verified batch with all dependent BMR/QC/history rows transfers and counts/checksum reconcile.
+1. Released batch with all dependent BMR/QC/history rows transfers and counts/checksum reconcile.
 2. Duplicate transfer is idempotent; changed source snapshot creates a new revision.
 3. Archive outage or missing archive schema leaves a retryable outbox entry and preserves the active batch.
 4. Interrupted/stale processing job is retried.
