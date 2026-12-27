@@ -516,15 +516,18 @@ def refresh_alerts(cur, cfg=None):
     cfgs = get_all_cfg(cur)
     cur.execute("SELECT batch_no, reactor, process, start_at, reaction_start FROM batches WHERE status='Running'")
     batches = cur.fetchall()
-    batch_nos = [b["batch_no"] for b in batches]
+    sample_nos = [b["batch_no"] for b in batches if b["reaction_start"]]
+    reading_nos = [b["batch_no"] for b in batches
+                   if float(cfgs[b["process"]]["readingInterval"] or 0) > 0]
     latest_samples, latest_readings = {}, {}
-    if batch_nos:
+    if sample_nos:
         cur.execute("SELECT DISTINCT ON (batch_no) batch_no, sent_at, status, meets FROM samples "
                     "WHERE batch_no = ANY(%s) ORDER BY batch_no, COALESCE(sent_at, created_at) DESC, id DESC",
-                    (batch_nos,))
+                    (sample_nos,))
         latest_samples = {r["batch_no"]: r for r in cur.fetchall()}
+    if reading_nos:
         cur.execute("SELECT batch_no, max(at) AS m FROM temperature_readings "
-                    "WHERE batch_no = ANY(%s) GROUP BY batch_no", (batch_nos,))
+                    "WHERE batch_no = ANY(%s) GROUP BY batch_no", (reading_nos,))
         latest_readings = {r["batch_no"]: r["m"] for r in cur.fetchall()}
     for b in batches:
         cfg = cfgs[b["process"]]
