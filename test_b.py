@@ -27,6 +27,11 @@ G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
 def ok(t, c, info=""):
     N[0] += 1; F[0] += (0 if c else 1); print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 ad, op, sv, qc = cl("admin","admin123"), cl("operator","operator123"), cl("supervisor","super123"), cl("qc","qc123")
+# Signing tests require the users to be assigned through the normal roster APIs.
+s, roster = P(ad, "/api/roster/prod", {"users": ["operator"]})
+assert s == 200 and "operator" in roster.get("prod", []), ("production roster fixture", s, roster)
+s, roster = P(ad, "/api/roster/qc", {"users": ["qc"]})
+assert s == 200 and "qc" in roster.get("qc", []), ("QC roster fixture", s, roster)
 for _n in ('R-901A', 'R-901B'): P(ad, '/api/masterlists/equip', {'name': _n})
 APW, OPW = "admin1239x", "operator1239x"
 from datetime import timedelta
