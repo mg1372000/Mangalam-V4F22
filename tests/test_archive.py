@@ -10,6 +10,8 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from archive_store import archive_db
+import sections.archive as archive
+from core import app
 from sections.archive import (
     _archive_revision_for,
     _build_archive_pdf,
@@ -64,6 +66,54 @@ class ArchivePrimitiveTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "ARCHIVE_DATABASE_URL"):
                 archive_db()
+
+    @patch("sections.archive._set_job")
+    @patch("sections.archive._write_archive", return_value=("new_revision", 1))
+    @patch("sections.archive._snapshot_batch")
+    def test_transfer_success_records_processing_and_done(self, snapshot, write, set_job):
+        payload = {"batch": {"batch_no": "B-2", "process": "Esterification",
+                             "status": "Verified", "updated_at": None}, "tables": {}}
+        snapshot.return_value = payload
+        result = archive.transfer_batch("B-2", "supervisor")
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(result["revision"], 1)
+        self.assertEqual(set_job.call_args_list[0].args, ("B-2", "processing"))
+        self.assertEqual(set_job.call_args_list[1].args, ("B-2", "done"))
+        write.assert_called_once()
+
+    @patch("sections.archive._set_job")
+    @patch("sections.archive._snapshot_batch", side_effect=RuntimeError("archive unavailable"))
+    def test_transfer_failure_is_left_retryable(self, snapshot, set_job):
+        with self.assertRaisesRegex(RuntimeError, "archive unavailable"):
+            archive.transfer_batch("B-3", "supervisor")
+        self.assertEqual(set_job.call_args_list[0].args, ("B-3", "processing"))
+        self.assertEqual(set_job.call_args_list[1].args[0:2], ("B-3", "failed"))
+
+    def test_historical_archive_endpoint_returns_saved_snapshot(self):
+        payload = {"batch": {"batch_no": "B-4", "process": "Esterification"},
+                   "tables": {"samples": []}}
+        row = {"payload": payload, "current_revision": 2, "checksum": "a" * 64,
+               "archived_at": "2026-12-27T00:00:00+05:30"}
+        with patch("sections.archive.require", return_value={"id": "qc", "role": "qc"}), \
+             patch("sections.archive._read_archive", return_value=row):
+            response = app.test_client().get("/api/archive/B-4")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["revision"], 2)
+        self.assertEqual(response.get_json()["batch"]["batch_no"], "B-4")
+
+    def test_pdf_endpoint_returns_pdf_only_when_requested(self):
+        payload = {"batch": {"batch_no": "B-5", "process": "Esterification",
+                             "status": "Verified", "reactor": "R-401H"},
+                   "tables": {"batch_bmr": [], "bmr_masters": [], "samples": [],
+                              "sample_history": []}}
+        row = {"payload": payload, "current_revision": 1,
+               "checksum": _payload_checksum(payload), "archived_at": "2026-12-27T00:00:00+05:30"}
+        with patch("sections.archive.require", return_value={"id": "qc", "role": "qc"}), \
+             patch("sections.archive._read_archive", return_value=row):
+            response = app.test_client().get("/api/archive/B-5/pdf")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "application/pdf")
+        self.assertTrue(response.data.startswith(b"%PDF"))
 
 
 if __name__ == "__main__":
