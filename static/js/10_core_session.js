@@ -9,7 +9,7 @@ steps:'1. Clean reactor and update status label.\n2. Charge fresh acetic acid (1
 checklist:'Bottom isolation and transfer valve shut.\nReactor surrounding area clean.\nCW, CHW and steam available.\nCatalyst available.'};
 const GLOBAL_CFG=['arRegex','arPrefix','totalTol','reactorStatuses','releaseConditions','verifyNeedsFinalQc','sessionMin'];
 const ROLE_LABEL={admin:'Admin',operator:'Production Operator',supervisor:'Production Supervisor',qc:'QC Operator',qc_supervisor:'QC Supervisor',manager:'Manager',qa:'Quality Assurance'};
-const NEWP=['suggestions','overtime'];
+const NEWP=['suggestions','overtime','archive'];
 const PAGES={admin:['dashboard','batch','handover','qc','materials','reports','audit','settings',...NEWP,'users'],operator:['dashboard','batch','handover','materials','reports',...NEWP],supervisor:['dashboard','batch','handover','qc','materials','reports','audit',...NEWP],qc:['dashboard','qc','reports',...NEWP],qc_supervisor:['dashboard','qc','reports','audit',...NEWP],manager:['dashboard','batch','reports',...NEWP],qa:['dashboard','batch','reports','audit',...NEWP]};
 const PROD=['operator','supervisor','admin'],SUP=['supervisor','admin'],QCOP=['qc','qc_supervisor','admin'],QCSUP=['qc_supervisor','admin'];
 const ACTIVE=['Running','Hold','Completed'];
@@ -116,7 +116,7 @@ function buildNav(){document.querySelectorAll('#nav button').forEach(b=>{b.style
 function showPage(p){if(!ME||!PAGES[ME.role].includes(p))return;currentPage=p;
  document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(p).classList.remove('hidden');if(p==='reports')repRows=null;if(p==='audit')auditRows=null;if(p==='qc')qcHist=null;
  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
- $('pageTitle').textContent={dashboard:'Production Dashboard',batch:'Batch & BMR',handover:'Shift Handover',qc:'QC Samples & Results',materials:'Raw Material Management',reports:'Reports',audit:'Audit Trail',settings:'Admin Settings',suggestions:'Suggestions',overtime:'Overtime',users:'User Management'}[p];
+ $('pageTitle').textContent={dashboard:'Production Dashboard',batch:'Batch & BMR',handover:'Shift Handover',qc:'QC Samples & Results',materials:'Raw Material Management',reports:'Reports',archive:'BMR Archive',audit:'Audit Trail',settings:'Admin Settings',suggestions:'Suggestions',overtime:'Overtime',users:'User Management'}[p];
  refreshAll();renderNewPage(p);}
 function refreshAll(){buildNav();renderProcTabs();fillSelects();renderDash();if(currentPage==='batch'){if(!window._bInit)newDraft();$('stepsView').textContent=cfg().steps;renderDrafts();renderOpen();renderReadings();$('stepsView').textContent=cfg().steps;applyBatchTab();derived()}if(currentPage==='handover')renderHandover();if(currentPage==='qc')renderQC();if(currentPage==='materials')renderMaterials();if(currentPage==='reports')renderReports();if(currentPage==='audit')renderAudit();if(currentPage==='settings'&&typeof mdHome==='function')mdHome()}
 /* ---------- helpers ---------- */
