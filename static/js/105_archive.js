@@ -11,7 +11,7 @@ async function archiveLoad(page){
   const q=new URLSearchParams({q:AR.q,limit:String(AR.limit),offset:String(AR.page*AR.limit)});
   const r=await api('GET','/api/archive?'+q.toString());
   const rows=r.rows||[];
-  table.innerHTML=rows.length?'<table><thead><tr><th>Batch</th><th>Process</th><th>Status</th><th>Completed / verified</th><th>Revision</th><th></th></tr></thead><tbody>'+
+  table.innerHTML=rows.length?'<table><thead><tr><th>Batch</th><th>Process</th><th>Status</th><th>Record updated</th><th>Revision</th><th></th></tr></thead><tbody>'+
    rows.map(x=>'<tr><td><b>'+esc(x.batch_no)+'</b></td><td>'+esc(x.process)+'</td><td><span class="pill">'+esc(x.source_status)+'</span></td><td>'+esc(fmt(x.source_updated_at))+'</td><td>'+esc(x.current_revision)+'</td><td><button class="btn small" onclick="archiveOpen(\''+esc(x.batch_no)+'\')">Open record</button></td></tr>').join('')+
    '</tbody></table>':'<div class="empty">No archived batches match this search.</div>';
   $('archivePager').innerHTML='<button class="btn small secondary" '+(AR.page?'':'disabled')+' onclick="archiveLoad('+(AR.page-1)+')">‹ Previous</button><span class="sub">Page '+(AR.page+1)+'</span><button class="btn small secondary" '+(r.hasMore?'':'disabled')+' onclick="archiveLoad('+(AR.page+1)+')">Next ›</button>';
