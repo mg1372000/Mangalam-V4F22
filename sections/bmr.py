@@ -1182,26 +1182,24 @@ def bmr_master_save():
         sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")}, {"admin"})
         links = link_labels(process, cur)
         m = clean_master(b.get("data"), process, None, links)
+        # Serialize master saves per process so concurrent Admin saves cannot allocate
+        # the same next version. This lock is transaction-scoped and requires no schema change.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("bmr-master:" + process,))
         old = latest_master(cur, process)
         if old and json.dumps(old["data"], sort_keys=True) == json.dumps(m, sort_keys=True):
             raise ApiError("No changes.")
-        ver = old["version"] if old else 1
+        ver = (old["version"] + 1) if old else 1
         if old:
-            # Snapshot all batches before touching the shared master row. This is additive and
-            # leaves completed/in-progress batch content attached to its original master data.
+            # Freeze every existing batch against its current master before publishing
+            # the next version. Historical master rows are never overwritten or deleted.
             _snapshot_process_batches(cur, process)
-        changed = apply_cfg(cur, u, process, derive_cfg(m, process, links),
-                            "BMR master v%d updated in place: %s" % (ver, reason), no_change_ok=True)
-        if old:
-            cur.execute("UPDATE bmr_masters SET data=%s, reason=%s, created_by=%s, signed_by=%s WHERE id=%s",
-                        (json.dumps(m), reason, u["id"], sg["id"], old["id"]))
-            mid = old["id"]
-        else:
-            cur.execute("INSERT INTO bmr_masters (process, version, data, reason, created_by, signed_by) "
-                        "VALUES (%s,1,%s,%s,%s,%s) RETURNING id",
-                        (process, json.dumps(m), reason, u["id"], sg["id"]))
-            mid = cur.fetchone()["id"]
-        audit(cur, "BMR MASTER", "[%s] version %d updated in place (BMR %s-%s) e-signed by %s | Reason: %s" % (
+        apply_cfg(cur, u, process, derive_cfg(m, process, links),
+                  "BMR master v%d: %s" % (ver, reason), no_change_ok=True)
+        cur.execute("INSERT INTO bmr_masters (process, version, data, reason, created_by, signed_by) "
+                    "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+                    (process, ver, json.dumps(m), reason, u["id"], sg["id"]))
+        mid = cur.fetchone()["id"]
+        audit(cur, "BMR MASTER", "[%s] new version %d (BMR %s-%s) e-signed by %s | Reason: %s" % (
             process, ver, m["header"]["bmrNo"], m["header"]["revision"], sg["id"], reason))
         cache_clear()
     return jsonify({"ok": True, "version": ver, "id": mid})
@@ -1263,7 +1261,7 @@ def bmr_process_new():
 
 # ---------------------------------------------------------------- per-batch record
 def _snapshot_process_batches(cur, process):
-    """Pin every existing batch to the exact master data it was using before an in-place master edit."""
+    """Pin every existing batch to the exact master data it was using before a new master version is published."""
     # Prevent a new batch being inserted between the batch inventory and the master update.
     cur.execute("LOCK TABLE batches, batch_bmr IN SHARE ROW EXCLUSIVE MODE")
     cur.execute("SELECT b.batch_no, b.created_at FROM batches b LEFT JOIN batch_bmr bb ON bb.batch_no=b.batch_no "
