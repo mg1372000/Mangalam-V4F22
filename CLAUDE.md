@@ -2,9 +2,9 @@
 
 Repository: `mg1372000/Mangalam-V4F22`
 Active branch: `p0-sample-management`
-Audit-start branch HEAD: `e2679f8a109a99993a525c9cf465375797f2646b` (verified from branch API)
+Audit checkpoint HEAD before cross-chat reconciliation: `a64bc91c7b4c4548f62021db4e4130d6bca31377`
 Latest fully tested code SHA: `c218a906e113aeee299d9200adb8955a9356d47b`
-Latest automatic CI: [P0 Cloud Verification #51805037432](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/51805037432) — all three jobs PASS.
+Latest code CI checkpoint: [P0 Cloud Verification #52103382383](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/52103382383) — source compile/session tests PASS; PostgreSQL and browser jobs FAIL. See `CLAUDE_P0_INTEGRATION_TASK.md` for suite-level evidence.
 
 ## Scope and guardrails
 - Work only on `p0-sample-management`; never modify `main`.
@@ -90,3 +90,10 @@ Release remains **NOT READY** until the final historical BMR/sample/QC data, sig
 - Not verified from repository alone: production `.env`/secret values, actual PostgreSQL role grants/least privilege, network firewall, reverse-proxy/TLS policy, backup encryption/restore, host patching and deployed runtime configuration. No production environment was accessed.
 - Next: remove default credential bootstrap for production, add deployment security headers/HTTPS enforcement strategy, verify DB grants and environment using a controlled deployment checklist, enable branch protection, and add tests for bootstrap and headers. Never print or commit secrets.
 
+
+
+## Cross-chat requirement added — existing BMR batch-number edit
+The user-approved requirement is an Admin ON/OFF control. When enabled, Operator, Supervisor and Manager can edit the batch number on an existing started BMR. The current eBMR UI displays the number read-only, `_save_batch()` does not rename it, and no matching Admin setting was found. The batch number is a primary key with dependent references; map every reference and define a transaction-safe rename before implementation. Preserve all history and write an immutable old/new audit event. `sections/batches.py` overlaps with developer/ui-design work, so report and coordinate before modifying it. Do not touch security-hardening.
+
+## Branch reconciliation note — 2026-12-27
+At the verified P0 checkpoint, P0 is diverged from main (200 commits ahead, 16 behind). PR #2 and #7 are merged into main; PR #3, #4 and #5 are merged into P0; PR #1 is closed unmerged. Review new main commits independently; do not merge/rebase or deploy without approval.
