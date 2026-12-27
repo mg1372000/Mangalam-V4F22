@@ -1,9 +1,9 @@
 # SECTION: Batches (BMR)
-# VERSION: 1.0
+# VERSION: 1.1
 # OWNS: Batch lifecycle: drafts, Start Batch, edit, readings, consumption, yield, hold/complete/verify/release, overlap rule, reactor status.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Batches (BMR)'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
 from decimal import Decimal
