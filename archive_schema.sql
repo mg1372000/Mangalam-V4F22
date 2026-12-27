@@ -5,7 +5,7 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS archive_batches (
   batch_no          TEXT PRIMARY KEY,
   process           TEXT NOT NULL,
-  source_status     TEXT NOT NULL CHECK (source_status IN ('Verified','Released')),
+  source_status     TEXT NOT NULL CHECK (source_status = 'Released'),
   source_updated_at TIMESTAMPTZ,
   checksum          CHAR(64) NOT NULL,
   current_revision  INTEGER NOT NULL CHECK (current_revision >= 1),
