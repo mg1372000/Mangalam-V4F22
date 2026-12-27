@@ -52,7 +52,7 @@ class TransferPoolQueryTests(unittest.TestCase):
                 if "FROM batches WHERE status='Running'" in self.last_sql:
                     return [
                         {"batch_no": "B-001", "reactor": "R-1", "process": "Esterification",
-                         "start_at": datetime(2026, 1, 1), "reaction_start": None},
+                         "start_at": datetime(2026, 1, 1), "reaction_start": datetime(2026, 1, 1)},
                         {"batch_no": "B-002", "reactor": "R-2", "process": "Esterification",
                          "start_at": datetime(2026, 1, 1), "reaction_start": None},
                     ]
