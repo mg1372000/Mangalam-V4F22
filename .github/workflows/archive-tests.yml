@@ -25,5 +25,5 @@ jobs:
           pip install -r requirements.txt
       - name: Check archive UI JavaScript syntax
         run: node --check static/js/105_archive.js
-      - name: Run archive unit tests
-        run: python -m unittest discover -s tests -p 'test_archive*.py' -v
+      - name: Run application unit tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
