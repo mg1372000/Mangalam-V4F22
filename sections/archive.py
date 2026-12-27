@@ -64,6 +64,11 @@ def _archive_revision_for(existing_checksum, new_checksum, current_revision):
     return "new_revision", int(current_revision or 0) + 1
 
 
+def _archive_eligible(status):
+    """Only Released is terminal; Verified BMRs remain editable in this build."""
+    return status == "Released"
+
+
 def _rows(cur, table, sql, params):
     cur.execute("SELECT to_regclass(%s) AS t", ("public." + table,))
     if not cur.fetchone()["t"]:
@@ -82,8 +87,8 @@ def _snapshot_batch(batch_no):
         if not batch:
             raise ApiError("Batch not found in the active database.", 404)
         batch = _normalise(dict(batch))
-        if batch["status"] not in ("Verified", "Released"):
-            raise ApiError("Only supervisor-verified or released batches can be archived.", 409)
+        if not _archive_eligible(batch["status"]):
+            raise ApiError("Only Released batches can be archived. Verified batches remain editable until final release.", 409)
 
         tables = {}
         tables["temperature_readings"] = _rows(
@@ -510,12 +515,10 @@ def archive_pdf(no):
 
 
 @app.after_request
-def _archive_after_verified(response):
-    """Queue and attempt the transfer only after the verify request committed."""
+def _archive_after_release(response):
+    """Queue and attempt the transfer only after final release has committed."""
     try:
-        body = request.get_json(silent=True) or {}
-        if (request.endpoint == "batch_action" and response.status_code < 400
-                and body.get("action") == "verify"):
+        if request.endpoint == "release" and response.status_code < 400:
             no = (request.view_args or {}).get("no")
             if no:
                 enqueue_archive(no)
@@ -525,7 +528,7 @@ def _archive_after_verified(response):
                 except Exception:
                     # Verification remains successful; pending/failed outbox state
                     # is visible to Admin and can be retried after archive recovery.
-                    app.logger.exception("Verified batch %s is queued for archive retry", no)
+                    app.logger.exception("Released batch %s is queued for archive retry", no)
     except Exception:
         app.logger.exception("Archive post-verification hook failed")
     return response
