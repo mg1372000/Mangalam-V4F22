@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - p0-sample-management
+      - 'perf/**'
     paths:
       - "app.py"
       - "core.py"
@@ -36,7 +37,7 @@ jobs:
       - name: Checkout P0
         uses: actions/checkout@v4
         with:
-          ref: p0-sample-management
+          ref: ${{ github.ref_name }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -72,7 +73,7 @@ jobs:
       - name: Checkout P0
         uses: actions/checkout@v4
         with:
-          ref: p0-sample-management
+          ref: ${{ github.ref_name }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -146,7 +147,7 @@ jobs:
       - name: Checkout P0
         uses: actions/checkout@v4
         with:
-          ref: p0-sample-management
+          ref: ${{ github.ref_name }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
