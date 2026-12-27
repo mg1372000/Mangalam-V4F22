@@ -96,5 +96,5 @@ The current test file does not substitute for integration acceptance. Before pro
 - No production database was accessed or changed by this implementation.
 - No live migration, transfer, deployment or production test has been run.
 - Original active BMR, QC, sample, signature and audit records are retained; no automatic deletion or active-to-archive cutover is implemented.
-- The current historical archive API is available, but the existing BMR screen/list has not been redesigned to merge archive records into the active batch list.
+- A dedicated **BMR Archive** page is now included in the application navigation for all roles; server-side process access is enforced. The normal Batch / BMR active list remains separate and is not mixed with archive rows.
 - Transfer and PDF features must pass the disposable-database integration checks and a security review before production activation.
