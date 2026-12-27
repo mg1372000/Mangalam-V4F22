@@ -70,6 +70,17 @@ They cover stable/changed checksums, append-only revision decisions, PostgreSQL 
 
 The `.github/workflows/archive-tests.yml` workflow runs this suite on pushes and pull requests targeting `p0-sample-management`.
 
+
+### Current execution evidence
+
+GitHub Actions run `52040775820` completed successfully on commit
+`dc1761c4c39776c40e92d536522a268209795650` and ran 8 archive unit tests.
+Four additional transfer/retrieval endpoint tests and subsequent archive code
+refinements were committed after that run. They are present in the current
+12-test suite, but a successful run against the final branch tip has not been
+confirmed. Treat those final tests as **not independently verified** until
+the next Actions run completes.
+
 The current test file does not substitute for integration acceptance. Before production use, test with two disposable PostgreSQL databases:
 1. Verified batch with all dependent BMR/QC/history rows transfers and counts/checksum reconcile.
 2. Duplicate transfer is idempotent; changed source snapshot creates a new revision.
