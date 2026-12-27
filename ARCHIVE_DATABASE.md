@@ -52,6 +52,7 @@ All endpoints require an authenticated session. Operator access is limited by th
 - `GET /api/archive/<batch_no>/revisions` — list immutable revisions.
 - `GET /api/archive/<batch_no>/revisions/<revision>` — retrieve one historical revision.
 - `GET /api/archive/<batch_no>/pdf` — generate and download a PDF from the selected latest snapshot on request; no PDF is generated during transfer.
+- `GET /api/archive/jobs` — Admin/Supervisor view of pending, failed, processing and completed transfer jobs.
 - `POST /api/archive/<batch_no>/transfer` — Admin/Supervisor retry for one eligible batch.
 - `POST /api/archive/retry` — Admin/Supervisor retry for pending, failed or stale processing jobs (up to 100 per request).
 
