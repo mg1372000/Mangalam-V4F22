@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - p0-sample-management
+      - 'perf/**'
   pull_request:
     branches:
       - p0-sample-management
