@@ -127,3 +127,31 @@ The continuation audit above remains valid: latest P0 code CI reported four API 
 - P0 compares as diverged from `main` (200 commits ahead, 16 behind at this checkpoint). Do not merge or rebase automatically; review the 16 commits now on main separately.
 - PR #2 (H1/M1) and PR #7 (MPIN hardening) are now closed as merged into `main`. PR #3 (UI responsive), #4 (QA integration) and #5 (H1/M1 into P0) are closed as merged into P0. PR #1 is closed without merge. No open PR was returned by the repository-wide PR listing.
 - No merge, deployment, production database access or security-hardening branch edit was performed in this reconciliation.
+
+
+## Active implementation update — BMR version history — 2026-12-27
+
+**Implementation branch:** `p0-sample-management` only. MTCMS and HR workstreams are explicitly out of the current assignment.
+
+### Fix committed
+- `55b8e6272b947191fdc60120e718ad68fc37b641` — `sections/bmr.py`: every changed Admin BMR master save now inserts the next immutable version; prior rows are not updated or deleted. Existing batch snapshots are pinned before publishing the new version. A transaction-scoped per-process advisory lock serializes version allocation. Existing signature/reason validation and audit logging remain in place.
+- `e597791876820022153bbe395ed351b50fa95196` — `test_b.py`: asserts next version increments, previous master row remains unchanged, version history includes all rows, and restoring an old version creates a new latest version.
+- `f85c6af477ae70391a33a99ad813756c28f91433` — `ui_b.py`: corrected stale test descriptions for version 9.
+
+### Verification at HEAD `f85c6af477ae70391a33a99ad813756c28f91433`
+- P0 Cloud Verification run: [52115625686](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/52115625686).
+- Source compile + session-security unit tests: PASS.
+- PostgreSQL 16 API/regression suites: PASS (the workflow completed all configured API suites).
+- Chromium browser regression suites: IN PROGRESS at the last check; no browser pass is claimed yet.
+- Archive tests: run on prior code checkpoint `55b8e627` and passed; the final commit's archive workflow is separate and must be checked.
+
+### Consolidation
+- Current comparisons show `developer` and `ui-design` have no commits ahead of P0; their applicable work is already contained in P0. No cherry-pick or wholesale merge is required.
+- Do not merge `security-hardening`; it remains independently owned. Security changes already merged into P0 through reviewed PRs remain intact.
+- P0 remains diverged from `main`; do not merge/rebase automatically.
+
+### Next approved P0 item — Admin-controlled batch-number edit
+- Admin ON/OFF configuration; when enabled, Operator, Supervisor and Manager can change the batch number on an already-started BMR.
+- Preserve all batch, QC, sample, source, material, BMR snapshot, request-id and signature links; never rewrite append-only audit events or archived records.
+- Before implementation, map every FK and non-FK reference, prevent collisions/reuse of historical numbers, reject archived/released records, write an immutable old/new history event, and add API + browser regression tests.
+- This touches shared `sections/batches.py`, `sections/admin.py`, schema and eBMR UI. Scope is approved for P0 only; keep `core.py`, auth/session/MPIN files and `security-hardening` untouched.
