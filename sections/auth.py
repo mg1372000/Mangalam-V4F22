@@ -19,7 +19,8 @@ from core import (
     db,
     out_iso,
     pw_ok,
-    require)
+    require,
+    revoke_user_sessions)
 
 
 # Names this section uses from other sections. app.py links them after all sections are loaded (avoids circular imports).
@@ -46,6 +47,8 @@ def profile_out(cur, uid):
 def me():
     if not g.user:
         return jsonify({"user": None})
+    if g.user.get("mustChange"):
+        return jsonify({"user": {"id": g.user["id"], "role": g.user["role"], "mustChange": True}})
     with db() as conn:
         pr = profile_out(conn.cursor(), g.user["id"])
     out = dict(g.user)
@@ -87,10 +90,14 @@ def login():
         audit(cur, "LOGIN", "Signed in", user=uid, role=u["role"])
         pr = profile_out(cur, uid)
     _SESS[token] = [uid, datetime.now(timezone.utc).timestamp(), datetime.now(timezone.utc).timestamp()]
-    return jsonify({"token": token, "user": {"id": uid, "role": u["role"], "mustChange": u["must_change"],
+    if u["must_change"]:
+        user_out = {"id": uid, "role": u["role"], "mustChange": True}
+    else:
+        user_out = {"id": uid, "role": u["role"], "mustChange": False,
                     "name": pr["name"], "empNo": pr["empNo"], "designation": pr["designation"], "plant": pr["plant"],
                     "department": pr["department"], "email": pr["email"], "departments": pr["departments"],
-                    "lastLogin": pr["lastLogin"], "mpinSet": pr["mpinSet"]}})
+                    "lastLogin": pr["lastLogin"], "mpinSet": pr["mpinSet"]}
+    return jsonify({"token": token, "user": user_out})
 
 @app.route("/api/logout", methods=["POST"])
 def logout():
@@ -118,4 +125,6 @@ def change_password():
         cur.execute("UPDATE app_users SET pw_hash=%s, must_change=FALSE WHERE id=%s",
                     (generate_password_hash(new), u["id"]))
         audit(cur, "PASSWORD CHANGED", u["id"])
+        # Option A: invalidate every session, including the token used by this request.
+        revoke_user_sessions(cur, u["id"])
     return jsonify({"ok": True})

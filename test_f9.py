@@ -6,8 +6,22 @@ import app as A
 from datetime import timedelta
 N = [0]; F = [0]
 def cl(uid, pw):
-    c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: c.post("/api/change-password", json={"old": pw, "new": pw + "9x"})
+    c = A.app.test_client()
+    r = c.post("/api/login", json={"id": uid, "password": pw})
+    assert r.status_code == 200, r.json
+
+    if r.json["user"]["mustChange"]:
+        new_pw = pw + "9x"
+        changed = c.post(
+            "/api/change-password",
+            json={"old": pw, "new": new_pw},
+        )
+        assert changed.status_code == 200, changed.json
+
+        r = c.post("/api/login", json={"id": uid, "password": new_pw})
+        assert r.status_code == 200, r.json
+        assert not r.json["user"]["mustChange"], r.json
+
     return c
 def P(c, u, j=None): r = c.post(u, json=j if j is not None else {}); return r.status_code, r.json
 G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
