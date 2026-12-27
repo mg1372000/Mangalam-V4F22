@@ -266,6 +266,21 @@ def transfer_batch(batch_no, actor="system"):
         raise
 
 
+def _archive_released_batch_if_needed(batch_no, actor):
+    if not batch_no:
+        return
+    with db() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT status FROM batches WHERE batch_no=%s", (batch_no,))
+        row = cur.fetchone()
+    if row and row["status"] == "Released":
+        enqueue_archive(batch_no)
+        try:
+            transfer_batch(batch_no, actor)
+        except Exception:
+            app.logger.exception("Released batch %s needs archive retry after a QC update", batch_no)
+
+
 def _archive_access(payload, user):
     process = payload.get("batch", {}).get("process")
     if user.get("role") == "operator" and process not in allowed_procs(user):
@@ -516,19 +531,43 @@ def archive_pdf(no):
 
 @app.after_request
 def _archive_after_release(response):
-    """Queue and attempt the transfer only after final release has committed."""
+    """Archive after final release, and append a new revision after later QC changes."""
     try:
-        if request.endpoint == "release" and response.status_code < 400:
-            no = (request.view_args or {}).get("no")
-            if no:
-                enqueue_archive(no)
-                actor = (g.get("user") or {}).get("id") or "system"
+        if response.status_code >= 400:
+            return response
+        actor = (g.get("user") or {}).get("id") or "system"
+        endpoint = request.endpoint
+        if endpoint == "release":
+            _archive_released_batch_if_needed((request.view_args or {}).get("no"), actor)
+        elif endpoint in {"send_sample", "receive_sample", "sample_result",
+                          "sample_decision", "sample_edit", "approve_all"}:
+            nos = set()
+            if endpoint == "send_sample":
+                no = (request.view_args or {}).get("no")
+                if no:
+                    nos.add(no)
+            elif endpoint == "approve_all":
+                # Approve-all can touch several released batches in one request.
+                with db() as conn:
+                    cur = conn.cursor()
+                    cur.execute("SELECT DISTINCT s.batch_no FROM samples s "
+                                "JOIN batches b ON b.batch_no=s.batch_no "
+                                "WHERE b.status='Released' AND s.decided_at >= now() - interval '2 minutes'")
+                    nos.update(r["batch_no"] for r in cur.fetchall())
+            else:
+                sid = (request.view_args or {}).get("sid")
+                if sid is not None:
+                    with db() as conn:
+                        cur = conn.cursor()
+                        cur.execute("SELECT batch_no FROM samples WHERE id=%s", (sid,))
+                        row = cur.fetchone()
+                    if row:
+                        nos.add(row["batch_no"])
+            for no in nos:
                 try:
-                    transfer_batch(no, actor)
+                    _archive_released_batch_if_needed(no, actor)
                 except Exception:
-                    # Release remains successful; pending/failed outbox state is
-                    # visible to Admin and can be retried after archive recovery.
-                    app.logger.exception("Released batch %s is queued for archive retry", no)
+                    app.logger.exception("QC change for released batch %s needs archive retry", no)
     except Exception:
-        app.logger.exception("Archive post-release hook failed")
+        app.logger.exception("Archive post-release/QC hook failed")
     return response
