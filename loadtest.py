@@ -1,39 +1,116 @@
-"""Simple load test for the Mangalam Production Monitor (plain Python 3, no extra packages).
-Usage:  python loadtest.py --url http://192.168.1.141:5000 --user supervisor --password YOURPASS --users 5 --seconds 60
-Every virtual user signs in separately, then repeats: ping, full state, batch list, QC list, search - with a 1 s pause.
-Prints request count, errors and response times (median, 95th percentile, slowest). Run it for 5, 10, 25 and 50 users and
-write down the numbers you measure on YOUR server PC; results from another computer do not apply to it.
-Use a Supervisor or Admin account that has no 'must change password' flag (sign in once in the browser first)."""
-import argparse, json, threading, time, statistics, urllib.request, http.cookiejar
+"""Read-only Mangalam API load test.
+
+Usage:
+  MANGALAM_TEST_PASSWORD='...' python loadtest.py --url http://127.0.0.1:5000 --user supervisor --users 5 --seconds 60
+
+Each virtual user signs in separately and sends the returned X-Session token on
+subsequent API calls, matching the application's browser authentication model.
+The workload is read-only: ping, state, batch history, sample history and search.
+Use only a test/staging database and a dedicated test account.
+"""
+import argparse
+import json
+import math
+import os
+import statistics
+import threading
+import time
+import urllib.error
+import urllib.request
+
 ap = argparse.ArgumentParser()
-ap.add_argument("--url", default="http://127.0.0.1:5000"); ap.add_argument("--user", required=True); ap.add_argument("--password", required=True)
-ap.add_argument("--users", type=int, default=5); ap.add_argument("--seconds", type=int, default=30)
+ap.add_argument("--url", default="http://127.0.0.1:5000")
+ap.add_argument("--user", required=True)
+ap.add_argument("--password", default=os.getenv("MANGALAM_TEST_PASSWORD"))
+ap.add_argument("--users", type=int, default=5)
+ap.add_argument("--seconds", type=int, default=30)
 a = ap.parse_args()
-lat, errs, lock = [], [], threading.Lock()
-def call(op, method, path, body=None):
-    t0 = time.perf_counter()
+
+if not a.password:
+    ap.error("Set MANGALAM_TEST_PASSWORD or pass --password.")
+if a.users < 1 or a.seconds < 1:
+    ap.error("--users and --seconds must both be positive.")
+
+base_url = a.url.rstrip("/")
+latencies, errors = [], []
+lock = threading.Lock()
+
+
+def request_json(method, path, token=None, body=None):
+    headers = {"Accept": "application/json"}
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    if token:
+        headers["X-Session"] = token
+    req = urllib.request.Request(base_url + path, method=method, data=data, headers=headers)
+    started = time.perf_counter()
     try:
-        req = urllib.request.Request(a.url + path, method=method, data=json.dumps(body or {}).encode() if method != "GET" else None, headers={"Content-Type": "application/json"})
-        with op.open(req, timeout=30) as r:
-            r.read()
-        ok = True
-    except Exception as e:
-        ok = False
-        with lock: errs.append("%s %s: %s" % (method, path, e))
-    if ok:
-        with lock: lat.append((time.perf_counter() - t0) * 1000)
-    return ok
-def worker(i):
-    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-    if not call(op, "POST", "/api/login", {"id": a.user, "password": a.password}): return
-    end = time.time() + a.seconds
-    while time.time() < end:
-        for p in ("/api/ping", "/api/state", "/api/batches?limit=25", "/api/samples?limit=25", "/api/search?q=II"):
-            call(op, "GET", p)
+        with urllib.request.urlopen(req, timeout=30) as response:
+            raw = response.read()
+            status = response.status
+        payload = json.loads(raw.decode("utf-8")) if raw else {}
+        return status, payload, (time.perf_counter() - started) * 1000
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise RuntimeError("%s %s: %s" % (method, path, exc)) from exc
+
+
+def record_error(message):
+    with lock:
+        errors.append(message)
+
+
+def worker(_index):
+    try:
+        status, payload, _ = request_json(
+            "POST", "/api/login", body={"id": a.user, "password": a.password}
+        )
+        token = payload.get("token") if status == 200 else None
+        if not token:
+            record_error("POST /api/login: no session token returned (HTTP %s)" % status)
+            return
+    except Exception as exc:
+        record_error(str(exc))
+        return
+
+    deadline = time.monotonic() + a.seconds
+    paths = (
+        "/api/ping",
+        "/api/state",
+        "/api/batches?limit=25",
+        "/api/samples?limit=25",
+        "/api/search?q=II",
+    )
+    while time.monotonic() < deadline:
+        for path in paths:
+            try:
+                status, _payload, elapsed = request_json("GET", path, token=token)
+                if status < 200 or status >= 300:
+                    record_error("GET %s: HTTP %s" % (path, status))
+                else:
+                    with lock:
+                        latencies.append(elapsed)
+            except Exception as exc:
+                record_error(str(exc))
         time.sleep(1)
-ts = [threading.Thread(target=worker, args=(i,)) for i in range(a.users)]
-t0 = time.time(); [t.start() for t in ts]; [t.join() for t in ts]; el = time.time() - t0
-lat.sort()
-print("users=%d seconds=%.0f requests=%d errors=%d" % (a.users, el, len(lat) + len(errs), len(errs)))
-if lat: print("median %.0f ms | 95th percentile %.0f ms | slowest %.0f ms | requests/s %.1f" % (statistics.median(lat), lat[int(len(lat) * .95) - 1], lat[-1], len(lat) / el))
-for e in errs[:5]: print("ERROR", e)
+
+
+threads = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(a.users)]
+started = time.monotonic()
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+elapsed = max(time.monotonic() - started, 0.001)
+
+latencies.sort()
+total = len(latencies) + len(errors)
+print("users=%d elapsed=%.1fs requests=%d successful=%d errors=%d" %
+      (a.users, elapsed, total, len(latencies), len(errors)))
+if latencies:
+    p95_index = min(len(latencies) - 1, max(0, math.ceil(0.95 * len(latencies)) - 1))
+    print("median=%.0fms p95=%.0fms max=%.0fms successful_rps=%.2f" %
+          (statistics.median(latencies), latencies[p95_index], latencies[-1], len(latencies) / elapsed))
+for message in errors[:10]:
+    print("ERROR", message)
