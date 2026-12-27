@@ -89,7 +89,18 @@ function editBatch(no){const b=DB.batches.find(x=>x.no===no);if(!b)return;closeM
  const locked=!(['Running','Hold'].includes(b.status)||(b.status==='Completed'&&isR(SUP))||ME.role==='admin');$('lockMsg').innerHTML=locked?`<div class="notice bad">This batch is ${esc(b.status)} and locked. Only Admin can modify it.</div>`:'';formActions();if(locked)$('saveEditBtn').disabled=true;setBatchTab('form');window.scrollTo({top:$('batchForm').offsetTop,behavior:'smooth'})}
 async function saveEdit(){if(!dtOk(DT_IDS))return;const o=collect();o.no=FS.no;o.version=FS.version;o.batchSize=nv('batchSize');const c=cfg();
  if(getDT('settleEnd')&&getDT('settleStart')){const s=hrs(getDT('settleStart'),getDT('settleEnd'));if(s!==null&&s<c.settle&&!confirm(`Settling time ${s.toFixed(2)} h is below BMR ${c.settle} h. Save anyway?`))return}
- try{const r=await overlapRetry(rm=>api('POST','/api/batches',rm?{...o,overlapRemark:rm}:o));await loadState();alert('Batch record saved: '+r.batch.no);refreshAll();editBatch(r.batch.no)}catch(x){alert(x.message)}}
+ const rec=DB.batches.find(x=>x.no===FS.no)||{},TL={reactionStart:'Reaction start',reactionEnd:'Reaction end',settleStart:'Settling start',settleEnd:'Settling end'},nt=v=>String(v||'').slice(0,16).replace(' ','T');
+ const ch=Object.keys(TL).filter(k=>rec[k]&&nt(rec[k])!==nt(o[k]));let corrNote='';
+ if(ch.length){/* recorded cycle times change only through an audited correction: reason + MPIN, checked by the server */
+  const ans=await ask('Correct a recorded time',[{id:'reason',label:'Reason for the correction',required:true},SIGN],'Correct',ch.map(k=>TL[k]+': recorded <b>'+esc(fmt(rec[k]))+'</b> → <b>'+(o[k]?esc(fmt(o[k])):'(cleared)')+'</b>').join('<br>')+'<br>The old time stays on the record.');
+  if(!ans)return;
+  const sig=FS.no+'|'+ch.map(k=>k+'='+nt(o[k])).join(',');if(!window._cx||window._cx.sig!==sig)window._cx={sig,rid:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)};
+  const fl={};ch.forEach(k=>fl[k]=o[k]);
+  try{const r=await api('POST','/api/bmr/batch/'+encodeURIComponent(FS.no)+'/patch',{fields:fl,reason:ans.reason,secret:ans.password,rid:window._cx.rid});window._cx=null;
+   const nv2=(r.batchRec||{}).version;if(nv2!=null){o.version=nv2;FS.version=nv2}corrNote='Cycle-time correction saved and recorded in the BMR corrections list.'}
+  catch(x){alert('The correction was not confirmed by the server: '+x.message+'\nNothing else was saved. Press Save again to retry – the same correction is never recorded twice.');return}}
+ try{const r=await overlapRetry(rm=>api('POST','/api/batches',rm?{...o,overlapRemark:rm}:o));await loadState();alert((corrNote?corrNote+'\n':'')+'Batch record saved: '+r.batch.no);refreshAll();editBatch(r.batch.no)}
+ catch(x){if(corrNote){await loadState();const nb=DB.batches.find(z=>z.no===FS.no);if(nb)FS.version=nb.version;alert(corrNote+'\nThe other changes were NOT saved: '+x.message+'\nThey are still on the screen; press Save again after fixing the problem.')}else alert(x.message)}}
 function feed(){if(PROC!==EST)return;const c=cfg();const aa=(nv('freshAA')*nv('freshPurity')/100+nv('recAA')*nv('recPurity')/100)/c.mwAA,tc=(nv('recAA')*nv('recTC')/100+nv('camphene')*nv('camPurity')/100)/c.mwTC,r=tc?aa/tc:0;
  $('feedCalc').innerHTML=`Total AA = <b>${aa.toFixed(3)} kmol</b> · Total T+C = <b>${tc.toFixed(3)} kmol</b> · AA/T+C = <b>${r.toFixed(3)}</b> ${r?(r>=c.ratioMin&&r<=c.ratioMax?'<span style="color:green">Within BMR range</span>':'<span style="color:#b45309">Outside '+c.ratioMin+'–'+c.ratioMax+' – check</span>'):''}`;return r}
 function timeCalc(){const r=hrs(getDT('reactionStart'),getDT('reactionEnd')),s=hrs(getDT('settleStart'),getDT('settleEnd'));

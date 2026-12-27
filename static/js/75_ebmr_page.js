@@ -33,8 +33,32 @@ function e2Toast(msg,bad){let t=$('e2Toast');if(!t){t=document.createElement('di
 /* Which box started the save. A box whose save failed keeps what was typed (marked red) until a save from it succeeds. */
 const e2ElKey=el=>el.id||(el.getAttribute&&el.getAttribute('onchange'))||'';
 let E2LAST=null;
-document.addEventListener('change',e=>{const t=e.target,h=$('ebView');E2LAST=(t&&h&&h.contains(t)&&e2ElKey(t))||null},true);
+document.addEventListener('change',e=>{const t=e.target,h=$('ebView');E2LAST=(t&&h&&h.contains(t)&&e2ElKey(t))||null;E2BASE=E2LAST?(t.dataset.base??(t.tagName==='SELECT'?null:e2Dflt(t))):null;
+ /* the box being replaced by the redraw after your own save raises its change on the way out */
+ const rb=E2.rebase;if(rb&&rb.key===E2LAST&&rb.from.includes(E2BASE))E2BASE=rb.to},true);
 function e2Src_(){const k=E2LAST;E2LAST=null;return k}
+/* The value a box showed when it was drawn (kept through redraws while someone is typing in it). The server refuses to
+   overwrite anything else, so a value written meanwhile by another person is never replaced without being seen. */
+let E2BASE=null;const E2MINE={};
+const e2Dflt=el=>el.tagName==='SELECT'?([...el.options].find(o=>o.defaultSelected)||el.options[0]||{}).value||'':el.defaultValue;
+function e2Base(no,path,body,dom,sent){const who=(typeof ME!=='undefined'&&ME&&ME.id)||'-';
+ const one=(key,cur,val)=>{const k=who+'|'+no+'|'+key,mine=E2MINE[k]||(E2MINE[k]=[]),list=[dom??cur??''].concat(mine.map(m=>m.v)),me={v:val??'',lost:false};mine.push(me);sent.push({k,me,list});return list};
+ const seen=E2.seen&&E2.seen.no===no?E2.seen:null,b=(seen?seen.b:DB.batches.find(x=>x.no===no))||{},x=(seen?seen.x:E2.d&&E2.d.extra)||{};
+ if(path==='patch'){const base={};Object.entries(body.fields||{}).forEach(([k,v])=>base[k]=one('f.'+k,b[k]??(b.inputs||b.inp||{})[k],v));
+  Object.entries(body.inp||{}).forEach(([k,v])=>base[k]=one('i.'+k,(b.inputs||b.inp||{})[k]??b[k],v));
+  if(body.sources){dom=null;base.sources=one('sources',((seen?seen.src:b.sources)||[]).filter(s=>s.src&&s.kg>0),body.sources)}return base}
+ const step=((x.steps||{})[body.index])||{};
+ if(body.op==='stepVal')return one('v.'+body.index+'.'+body.key,(step.vals||{})[body.key],body.value);
+ if(body.op==='stepTime')return one('t.'+body.index+'.'+body.key,step[body.key],body.value);
+ if(body.op==='bomAr')return one('a.'+body.key,((x.bom||{})[body.key]||{}).ar,body.ar);
+ if(body.op==='dehSet'){dom=null;return one('d.'+body.key,(((x.deh||{})[body.key])||{}).value,body.value)}
+ if(body.op==='breakdowns'){dom=null;return one('bd',x.breakdowns||[],body.rows)}
+ return null}
+/* after a save: drop its value (and older lost ones); after a refusal: drop it; with no reply: keep it, it may be stored */
+function e2Sent(sent,how){sent.forEach(({k,me})=>{const l=E2MINE[k]||[];if(how==='lost')me.lost=true;else E2MINE[k]=l.filter(m=>m!==me&&!(how==='ok'&&m.lost))})}
+/* what the page is showing now: polling refreshes the data behind it without redrawing */
+function e2Snap(){const b=e2b();if(!E2.no||!b){E2.seen=null;return}const c=v=>JSON.parse(JSON.stringify(v??null)),old=E2.seen&&E2.seen.no===E2.no?E2.seen:null;
+ E2.seen={no:E2.no,b:c(b),x:c(E2.d&&E2.d.extra),src:b.sources&&b.sources.local&&old?old.src:c(b.sources||[])}}
 /* ---- Entries that could not be saved. Kept per signed-in user and batch, in this browser, until a save is confirmed or the operator discards them.
    They are never sent again by themselves: only the Retry button sends them. MPIN / passwords are never stored. */
 const E2MEM={};
@@ -46,19 +70,20 @@ function e2dSave(no,d){d.at=Date.now();e2dPut(no,e2dGet(no).filter(x=>x.id!==d.i
 function e2dDel(no,id){if(!id)return;const l=e2dGet(no);if(l.some(x=>x.id===id))e2dPut(no,l.filter(x=>x.id!==id))}
 const e2Rid=()=>(Date.now().toString(36)+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6));
 /* an "add" entry that failed keeps its request ID, so sending it again can never create a second record */
-function e2RidFor(no,pre,body){const strip=o=>JSON.stringify(Object.assign({},o,{rid:0,at:0})),a=strip(body),d=e2dGet(no).find(x=>String(x.id).indexOf(pre+'#')===0&&x.body&&strip(x.body)===a);return d?d.body.rid:e2Rid()}
+function e2RidFor(no,pre,body){const strip=o=>JSON.stringify(Object.assign({},o,{rid:0,retry:0})),a=strip(body),d=e2dGet(no).find(x=>String(x.id).indexOf(pre+'#')===0&&x.body&&strip(x.body)===a);return d?d.body.rid:e2Rid()}
 const e2Did=(pre,body)=>pre+'#'+body.rid;
 function e2Find(k){const h=$('ebView');if(!h)return null;return[...h.querySelectorAll('input,select,textarea')].find(el=>!el.classList.contains('dttxt')&&e2ElKey(el)===k)||null}
 function e2Lab(el){if(!el)return'';const f=el.closest('.field');const l=f&&f.querySelector('label');if(l)return l.textContent.trim().replace(/\s+/g,' ').slice(0,50);
  const tr=el.closest('tr'),tb=tr&&tr.closest('table');if(tr&&tb){const i=[...tr.children].findIndex(c=>c.contains(el)),th=tb.querySelectorAll('thead th')[i];if(th&&th.textContent.trim())return th.textContent.trim().slice(0,50)}
  const st=el.closest('.e2step');if(st)return'Step '+((st.querySelector('.e2sn')||{}).textContent||'').trim();const pn=el.closest('.panel'),h=pn&&pn.querySelector('b,h3');return h?h.textContent.trim().slice(0,50):''}
 function e2DraftBar(){const l=e2dGet(E2.no);if(!l.length)return'';
- return`<div class="notice bad" id="e2Drafts" role="alert"><b>Not saved</b> – ${l.length===1?'this entry is':l.length+' entries are'} waiting. Nothing is sent again by itself.${l.map(d=>{const e=encodeURIComponent(d.id).replace(/'/g,'%27');return`<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(d.label||'Entry')} <span class="sub">${esc(new Date(d.at).toLocaleString('en-GB',{timeZone:'Asia/Kolkata'}))}</span></span><button type="button" class="btn small" onclick="e2dRetry(decodeURIComponent('${e}'))">Retry</button><button type="button" class="btn small secondary" onclick="e2dDiscard(decodeURIComponent('${e}'))">Discard</button></div>`}).join('')}</div>`}
+ return`<div class="notice bad" id="e2Drafts" role="alert"><b>Not saved</b> – ${l.length===1?'this entry is':l.length+' entries are'} waiting. Nothing is sent again by itself.${l.map(d=>{const e=encodeURIComponent(d.id).replace(/'/g,'%27');return`<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(d.label||'Entry')} <span class="sub">${esc(new Date(d.at).toLocaleString('en-GB',{timeZone:'Asia/Kolkata'}))}</span></span>${d.conflict?'':`<button type="button" class="btn small" onclick="e2dRetry(decodeURIComponent('${e}'))">Retry</button>`}<button type="button" class="btn small secondary" onclick="e2dDiscard(decodeURIComponent('${e}'))">Discard</button></div>`}).join('')}</div>`}
 function e2dApply(host,find,keep){const typed=new Set(((keep&&keep.vals)||[]).map(x=>x[0]));e2dGet(E2.no).forEach(d=>Object.entries(d.fields||{}).forEach(([k,v])=>{const el=find(k);if(!el)return;if(typed.has(k))return;if(el.value!==v){el.value=v;if(el._dtSync)el._dtSync()}
   const m=el._dtx?el.parentNode.querySelector('.dttxt'):el;if(m){m.style.outline='2px solid #c0392b';m.title='Not saved yet'}}))}
 async function e2dRetry(id){const no=E2.no,d=e2dGet(no).find(x=>x.id===id);if(!d)return;
  if(d.kind==='reading')return e2ReadingSend(no,d.body,d.fields);
- return e2Save(d.path,d.body,d.path==='patch'?e2PatchApply:()=>{},{id:d.id,fields:d.fields})}
+ /* an entry stored without its starting value (saved by an earlier build) may fill an empty box, never replace a value */
+ return e2Save(d.path,d.body.base||d.body.op==='logAdd'||d.body.op==='deviationAdd'?d.body:Object.assign({},d.body,{retry:1}),d.path==='patch'?e2PatchApply:()=>{},{id:d.id,fields:d.fields,label:d.label})}
 function e2dDiscard(id){if(!confirm('Discard this unsaved entry? What was typed will be lost.'))return;const d=e2dGet(E2.no).find(x=>x.id===id);
  if(d){delete E2.failed[d.id];Object.keys(d.fields||{}).forEach(k=>delete E2.failed[k]);
   if(d.kind==='reading')E2.drop=/^rd(T2|P22|At2)$/;else if(d.body&&d.body.op==='logAdd')E2.drop=new RegExp('^lg\\d*_'+d.body.table+'_')}
@@ -67,12 +92,21 @@ function e2dDiscard(id){if(!confirm('Discard this unsaved entry? What was typed 
 let E2Q=Promise.resolve();const E2PEND=new Map();
 function e2Save(path,body,apply,meta){meta=meta||{};const no=E2.no,url='/api/bmr/batch/'+encodeURIComponent(no)+'/'+path,key=url+JSON.stringify(body),src=e2Src_(),did=meta.id||src||null;
  if(E2PEND.has(key))return E2PEND.get(key);
+ const dom=src?E2BASE:null;E2BASE=null;
+ const sent=[];
+ if(!meta.id){const base=e2Base(no,path,body,dom,sent);if(base&&(path!=='patch'||Object.keys(base).length))body=Object.assign({},body,{base})}
  if(body&&('secret' in body)&&_signerPending){body=Object.assign({},body,{signerId:_signerPending});_signerPending=''}
  e2Flash('Saving…');
- const p=E2Q.then(async()=>{try{const r=await api('POST',url,body);apply(r,no);e2dDel(no,did);
-   if(E2.no===no){E2.d=r;if(src)delete E2.failed[src];if(body.op==='logAdd')E2.drop=new RegExp('^lg\\d*_'+body.table+'_');e2Flash('Saved '+nowLocal().slice(11));e2Draw()}
+ const p=E2Q.then(async()=>{try{const r=await api('POST',url,body);apply(r,no);e2dDel(no,did);e2Sent(sent,'ok');
+   if(E2.no===no){E2.d=r;if(src)delete E2.failed[src];if(body.op==='logAdd')E2.drop=new RegExp('^lg\\d*_'+body.table+'_');e2Flash('Saved '+nowLocal().slice(11));
+     /* a box being typed in again was based on the value just saved over: it now rests on the saved one */
+     const m=sent.length===1&&src?sent[0]:null;E2.rebase=m?{key:src,from:m.list.map(String),to:String(m.me.v)}:null;e2Draw();E2.rebase=null}
    e2Toast('Saved');return true}
-  catch(e){if(did&&!('secret' in body)&&!('password' in body)){const el=src?e2Find(src):null;e2dSave(no,{id:did,kind:'save',path,body,fields:meta.fields||(el?{[src]:el.value}:{}),label:meta.label||e2Lab(el)||'Entry',tab:E2.tab})}
+  catch(e){e2Sent(sent,e.data?'refused':'lost');if(e.data&&e.data.conflict){const el=src?e2Find(src):null;
+    if(did&&!('secret' in body)&&!('password' in body)){const typed=String((el?el.value:Object.values(body.fields||body.inp||{}).join(', ')||body.value||body.ar)||'');e2dSave(no,{id:did,kind:'save',conflict:true,path,body,fields:{},label:(meta.label||e2Lab(el)||'Entry')+(typed?' – you typed “'+typed.slice(0,200)+'”':'')+' – changed by another entry, not saved',tab:E2.tab})}
+    try{await loadState();const d=await api('GET','/api/bmr/batch/'+encodeURIComponent(no));if(E2.no===no)E2.d=d}catch(x){}
+    if(E2.no===no){const drop=[src,...Object.keys(meta.fields||{})].filter(Boolean);drop.forEach(k=>delete E2.failed[k]);E2.dropKeys=drop;e2Flash('Not saved',true);e2Draw()}e2Toast('Not saved: '+e.message,true);alert(e.message);return false}
+   if(did&&!('secret' in body)&&!('password' in body)){const el=src?e2Find(src):null;e2dSave(no,{id:did,kind:'save',path,body,fields:meta.fields||(el?{[src]:el.value}:{}),label:meta.label||e2Lab(el)||'Entry',tab:E2.tab})}
    if(E2.no===no){e2Flash('Not saved',true);
     if(src&&!('secret' in body)){E2.failed[src]=1;e2Draw()}else e2Draw()}
    e2Toast('Not saved: '+e.message,true);alert(e.message);return false}
@@ -83,21 +117,21 @@ const e2PatchApply=(r,no)=>{const i=DB.batches.findIndex(x=>x.no===no);if(i>=0&&
 function e2Patch(body){return e2Save('patch',body,e2PatchApply)}
 /* A redraw of the same tab keeps the cursor, anything typed in the add-reading / add-row boxes, and any box whose save failed. */
 function e2Keep(host){const id=(E2.no||'')+'|'+E2.tab;if(E2.drawn!==id){E2.drawn=id;E2.failed={};E2.drop=null;return null}
- const drop=E2.drop;E2.drop=null;const vals=[];let focus=null;
+ const drop=E2.drop,dropKeys=E2.dropKeys||[];E2.drop=E2.dropKeys=null;const vals=[];let focus=null;
  host.querySelectorAll('input,select,textarea').forEach(el=>{if(el.classList.contains('dttxt')||/checkbox|radio/.test(el.type))return;const k=e2ElKey(el);if(!k)return;
-  if(drop&&drop.test(el.id))return;
+  if(dropKeys.includes(k)||(drop&&drop.test(el.id)))return;
   const draft=/^(lg\d*_|rdT2$|rdP22$|rdAt2$)/.test(el.id),dirty=el.tagName==='SELECT'?[...el.options].some(o=>o.selected!==o.defaultSelected):el.value!==el.defaultValue;
-  if((draft&&dirty)||E2.failed[k]||el===document.activeElement)vals.push([k,el.value])});
+  if((draft&&dirty)||E2.failed[k]||(el===document.activeElement&&dirty)){let base=el.dataset.base??e2Dflt(el);const rb=E2.rebase;if(rb&&rb.key===k&&rb.from.includes(base))base=rb.to;vals.push([k,el.value,base])}});
  const a=document.activeElement;
- if(a&&host.contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){const r=a.classList.contains('dttxt')?a.parentNode.querySelector('input.dt, input[data-dtw]'):null;
-  focus={k:e2ElKey(r||a),dt:!!r,v:a.value,s:null,e:null};try{focus.s=a.selectionStart;focus.e=a.selectionEnd}catch(x){}}
+ if(a&&host.contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&(a.classList.contains('dttxt')?a.parentNode.querySelector('input.dt, input[data-dtw]'):a)&&e2ElKey(a.classList.contains('dttxt')?a.parentNode.querySelector('input.dt, input[data-dtw]'):a)!==''&&!dropKeys.includes(e2ElKey(a.classList.contains('dttxt')?a.parentNode.querySelector('input.dt, input[data-dtw]'):a))){const r=a.classList.contains('dttxt')?a.parentNode.querySelector('input.dt, input[data-dtw]'):null;
+  focus={k:e2ElKey(r||a),dt:!!r,v:a.value,typed:r?a.value!==dtToText(r.defaultValue,r.type==='datetime-local'):false,s:null,e:null};try{focus.s=a.selectionStart;focus.e=a.selectionEnd}catch(x){}}
  return{vals,focus,y:window.scrollY}}
 function e2Restore(host,keep){if(typeof dtScan==='function')dtScan();
  const all=[...host.querySelectorAll('input,select,textarea')].filter(el=>!el.classList.contains('dttxt')),find=k=>all.find(el=>e2ElKey(el)===k);
  e2dApply(host,find,keep);if(!keep)return;
- keep.vals.forEach(([k,v])=>{const el=find(k);if(!el)return;el.value=v;if(el._dtSync)el._dtSync()});
+ keep.vals.forEach(([k,v,base])=>{const el=find(k);if(!el)return;if(base!==undefined&&base!==e2Dflt(el))el.dataset.base=base;el.value=v;if(el._dtSync)el._dtSync()});
  Object.keys(E2.failed).forEach(k=>{const el=find(k);if(!el)return;const m=el._dtx?el.parentNode.querySelector('.dttxt'):el;m.style.outline='2px solid #c0392b';m.title='Not saved yet'});
- const f=keep.focus;if(f&&f.k){let el=find(f.k);if(el&&f.dt){el=el.parentNode.querySelector('.dttxt');if(el)el.value=f.v}
+ const f=keep.focus;if(f&&f.k){let el=find(f.k);if(el&&f.dt){el=el.parentNode.querySelector('.dttxt');if(el&&f.typed)el.value=f.v}
   if(el){el.focus({preventScroll:true});try{if(f.s!=null)el.setSelectionRange(f.s,f.e)}catch(x){}
    /* the browser fires no change event for text put back by script, so it is raised on leaving the box */
    if(!f.dt&&el.value!==(el.tagName==='SELECT'?([...el.options].find(o=>o.defaultSelected)||el.options[0]||{}).value:el.defaultValue)){let done=false;
@@ -122,7 +156,7 @@ function e2Acts(b){const no=b.no,st=b.status,h=[];const q=(a,t,c)=>h.push(`<butt
 function e2RoleName(r){return ({qa:'QA',manager:'Production Manager',qc:'QC',qc_supervisor:'QC Supervisor',supervisor:'Supervisor',operator:'Operator'})[r]||r}
 const e2dt=(id,iso,dis,ty)=>`<input id="${id}" class="dt" type="${ty||'datetime-local'}" value="${iso||''}" ${dis?'disabled':''}>${dis?'':` <button type="button" class="btn small secondary" onclick="setNow('${id}')">Now</button>`}`;
 /* ------------------------------------------------ main draw */
-function e2Draw(){const host=$('ebView');if(!host)return;const nw=!E2.no,b=nw?null:e2b();if(!nw&&!b)return;const md=E2.md,hd=md.header;
+function e2Draw(){const host=$('ebView');if(!host)return;const nw=!E2.no,b=nw?null:e2b();if(!nw&&!b)return;e2Snap();const md=E2.md,hd=md.header;
  const closed=!nw&&e2closed(b),can=!nw&&isR(['operator','supervisor','qc','qc_supervisor','manager','admin','qa'])&&!closed,ed=nw?true:(can&&ME.role!=='qa');E2.ed=ed;E2.can=can;
  const prog=nw?0:e2Progress(),proc=nw?PROC:b.process,tabs=f1Tabs(nw,md,proc);if(!tabs.some(t=>t[0]===String(E2.tab)))E2.tab='1';
  const hdr=`<div class="ebhead"><div class="ebt"><span class="pill ebno">${esc(hd.bmrNo)}-${esc(hd.revision)}</span><div><div class="ebh1">${esc(hd.title||proc)}</div><div class="sub">${esc(proc)} · ${E2.d?'master v'+E2.d.master.version:'latest master'} · 21 CFR Part 11 e-signatures (MPIN)</div></div>
@@ -146,9 +180,14 @@ function e2Equip(nw,b,ed){const md=E2.md,x=nw?{equipment:E2.nf.eq}:E2.d.extra,rg
  /* Tanks and other equipment are no longer selected here. What older batches recorded stays visible, read-only. */
  const old=nw?[]:Object.entries(x.equipment||{}).filter(([g,v])=>(!rg||g!==rg.name)&&(v||[]).length);
  const others=old.length?`<div class="panel" id="e2EqHist"><b>Equipment recorded earlier</b> <span class="sub">read-only, kept from the previous BMR workflow</span>${old.map(([g,v])=>`<div>${esc(g)}: ${v.map(esc).join(', ')}</div>`).join('')}</div>`:'';
+ const todo=(nw||!ed||E2.d.workflow)?[]:md.equipment.filter(g=>g!==rg&&g.items.length&&!((x.equipment||{})[g.name]||[]).length),pick=E2.eqPick||(E2.eqPick={});
+ const record=todo.map(g=>{const k=E2.no+'|'+g.name,sel=pick[k]||[];return`<div class="panel"><b>${esc(g.name)}</b> <span class="sub">older batch: tick what was used, then Record. It cannot be changed afterwards.</span><div class="e2items">${g.items.map(i=>`<label class="e2chk"><input type="checkbox" class="e2eqp" data-g="${esc(g.name)}" value="${esc(i)}" ${sel.includes(i)?'checked':''} onchange="e2EqPick(this)"> ${esc(i)}</label>`).join('')}</div><button type="button" class="btn small" data-rec="${esc(g.name)}" onclick="e2EqRecord(this.dataset.rec)">Record</button></div>`}).join('');
  const basic=(md.header.notes||'').trim();
  return`<div class="grid2"><div class="panel"><b>Pre-start checklist</b><div class="f1cks">${chk}</div></div><div class="panel"><b>Reactor selection</b><div class="sub">Choose once. Every step then uses this reactor.</div><div class="f1rxs">${rx}</div></div></div>
- ${basic?`<div class="panel"><b>Basic instruction</b><div class="f1basic">${esc(basic)}</div></div>`:''}${others}${nw?'':`<div class="panel"><b>Started:</b> ${esc(fmt(b.startAt))}</div>`}`}
+ ${basic?`<div class="panel"><b>Basic instruction</b><div class="f1basic">${esc(basic)}</div></div>`:''}${others}${record}${nw?'':`<div class="panel"><b>Started:</b> ${esc(fmt(b.startAt))}</div>`}`}
+function e2EqPick(el){const k=E2.no+'|'+el.dataset.g,s=new Set(E2.eqPick[k]||[]);el.checked?s.add(el.value):s.delete(el.value);E2.eqPick[k]=[...s]}
+function e2EqRecord(g){const sel=(E2.eqPick||{})[E2.no+'|'+g]||[];if(!sel.length)return alert('Tick at least one item for '+g+'.');
+ if(!confirm('Record '+g+': '+sel.join(', ')+'? It cannot be changed afterwards.'))return;e2Post('entry',{op:'equipment',selected:{[g]:sel}})}
 function e2Eq(g,item,on){if(E2.no)return;E2.nf.reactor=on?item:'';E2.nf.eq={[g]:on?[item]:[]};e2Draw()}
 /* ---------- tab 2 */
 function e2Bom(nw,b,ed){const md=E2.md,proc=nw?PROC:b.process,x=nw?{bom:{}}:E2.d.extra,pd=pdef(proc)||{};
@@ -170,9 +209,11 @@ function e2EstExtra(nw,b,ed){const f=[['freshPurity','Fresh AA purity (%)'],['re
 function e2Pur(k,v){if(!E2.no){E2.nf.pur[k]=v;return}e2Patch({fields:{[k]:e2n(v)}})}
 function e2Sources(nw,b,ed){const S=nw?E2.nf.sources:(b.sources||[]);
  return`<div class="panel"><b>Material received from Saponification (R-501) – batch and kg taken</b>${S.map((s,i)=>`<div class="e2row"><select ${ed?'':'disabled'} onchange="e2Src(${i},'src',this.value)">${(()=>{SRC=S.map(x=>({src:x.src,kg:x.kg}));return poolOptions(s.src)})()}</select><input type="number" step=".01" value="${s.kg||''}" ${ed?'':'disabled'} onchange="e2Src(${i},'kg',this.value)" placeholder="kg"> ${ed?`<button class="btn small secondary" onclick="e2SrcDel(${i})">✕</button>`:''}</div>`).join('')}${ed?'<button class="btn small secondary" onclick="e2SrcAdd()">＋ Add R-501 batch</button>':''}</div>`}
-function e2SrcAdd(){if(!E2.no){E2.nf.sources.push({src:'',kg:0});e2Draw()}else{const S=(e2b().sources||[]).map(x=>({...x}));S.push({src:'',kg:0});e2b().sources=S;e2Draw()}}
-function e2Src(i,k,v){const S=E2.no?(e2b().sources=(e2b().sources||[]).map(x=>({...x}))):E2.nf.sources;S[i][k]=k==='kg'?(+v||0):v;if(E2.no&&S.every(s=>s.src&&s.kg>0))e2Patch({sources:S.map(s=>({src:s.src,kg:s.kg}))});else e2Draw()}
-function e2SrcDel(i){const S=E2.no?(e2b().sources||[]).map(x=>({...x})):E2.nf.sources;S.splice(i,1);if(E2.no){e2b().sources=S;if(S.length&&S.every(s=>s.src&&s.kg>0))e2Patch({sources:S.map(s=>({src:s.src,kg:s.kg}))});else e2Draw()}else e2Draw()}
+/* edits start from the lines on screen, not from what polling may have fetched since */
+const e2SrcLines=()=>{const b=e2b();return((b.sources&&b.sources.local)||!E2.seen?b.sources:E2.seen.src)||[]};
+function e2SrcAdd(){if(!E2.no){E2.nf.sources.push({src:'',kg:0});e2Draw()}else{const S=(e2b().sources||[]).map(x=>({...x}));if(E2.seen&&!(e2b().sources||{}).local)E2.seen.src=S.map(x=>({...x}));S.push({src:'',kg:0});S.local=true;e2b().sources=S;e2Draw()}}
+function e2Src(i,k,v){const S=E2.no?(e2b().sources=e2SrcLines().map(x=>({...x}))):E2.nf.sources;if(E2.no)S.local=true;S[i][k]=k==='kg'?(+v||0):v;if(E2.no&&S.every(s=>s.src&&s.kg>0))e2Patch({sources:S.map(s=>({src:s.src,kg:s.kg}))});else e2Draw()}
+function e2SrcDel(i){const S=E2.no?e2SrcLines().map(x=>({...x})):E2.nf.sources;S.splice(i,1);if(E2.no){S.local=true;e2b().sources=S;if(S.length&&S.every(s=>s.src&&s.kg>0))e2Patch({sources:S.map(s=>({src:s.src,kg:s.kg}))});else e2Draw()}else e2Draw()}
 async function e2Used(k,v,rowKey){const val=e2n(v);if(!E2.no){E2.nf.inp[k]=val;e2Draw();return}const b=e2b(),est=b.process===EST,old=+(e2val(b,k,b.process)||0),cell=(E2.d.extra.bom||{})[rowKey]||{};
  const signed=E2.md.bomSigns.some(s=>cell[s.key])||(typeof f1BomLocked==='function'&&f1BomLocked(rowKey));let extra={};
  if(signed&&old>0&&val!==old){const o=await ask('Correct a signed quantity',[{id:'reason',label:'Reason for the correction (the old value stays visible, struck through)',required:true},SIGN],'Correct');if(!o){e2Draw();return}extra={reason:o.reason,secret:o.password}}
@@ -259,6 +300,8 @@ function e2Final(b,ed,can,closed){const md=E2.md,x=E2.d.extra,c=cfgOf(b.process)
   ${lv('e2il','initialLevel',esc('Initial level ('+(pd.levelUnit||'%')+')'),b.initialLevel)}${lv('e2fl','finalLevel',esc('Final level ('+(pd.levelUnit||'%')+')'),b.finalLevel)}${lv('e2fq','finalQty','Quantity manufactured (D) kg'+(calc!=null?' · calculated '+calc.toFixed(2):''),b.finalQty)}</div></div>
  <div class="panel"><b>Yield reconciliation</b> <span class="pill ${b.yield==null?'':yieldOk(c,b.yield)?'g':'r'}">${b.yield==null?'Awaiting data':b.yield+' %'}</span><div class="sub">Acceptance: ${esc(yieldText(c))}</div><div class="sub">${esc(pd.yieldFormula||'')}</div>
   ${pct.length?`<div class="formgrid">${pct.map(f=>`<div class="field"><label>${esc(f.label)}</label><input type="number" step=".01" value="${(b.inputs||{})[f.k]??''}" ${ed?'':'disabled'} onchange="e2Inp('${f.k}',this.value)"></div>`).join('')}</div>`:''}<div class="sub">Yield is calculated by the system from the quantities above and the approved QC results; it is provisional until the final sample is approved.</div></div></div>
+ <div class="panel"><b>Reaction &amp; settling times</b><div class="sub">A time that is already recorded can only be changed with a reason and your MPIN; the old time stays on the record (see the correction footnotes below).</div><div class="formgrid" id="e2Times">
+  ${dTime('reactionStart','Reaction start')}${dTime('reactionEnd','Reaction end')}${dTime('settleStart','Settling start')}${dTime('settleEnd','Settling end')}</div></div>
  <div class="panel"><b>Remarks / deviations</b><div class="formgrid">
   <div class="field" style="grid-column:1/-1"><textarea rows="2" ${ed?'':'disabled'} onchange="e2Fld('remarks',this.value)">${esc(b.remarks||'')}</textarea></div></div></div>
  <div class="panel"><b>Breakdown report</b> · total ${bd.reduce((a,r)=>a+r.hrs,0).toFixed(2)} h<div class="tw"><table><thead><tr><th>Sr.</th><th class="l">Type</th><th>Start</th><th>End</th><th>Hours</th><th class="l">Remarks</th></tr></thead><tbody>${bd.map((r,i)=>`<tr><td>${i+1}</td><td class="l">${esc(r.type)}</td><td>${esc(r.start?fmt(r.start):'')}</td><td>${esc(r.end?fmt(r.end):'')}</td><td>${r.hrs}</td><td class="l">${esc(r.remark)}</td></tr>`).join('')}</tbody></table></div>${ed?`<button class="btn secondary sm" onclick="ebBd2()">＋ Add breakdown</button> ${bd.length?'<button class="btn secondary sm" onclick="ebBdDel2()">Remove last</button>':''}`:''}</div>
@@ -268,7 +311,7 @@ function e2Final(b,ed,can,closed){const md=E2.md,x=E2.d.extra,c=cfgOf(b.process)
 async function e2Fld(k,v){const b=e2b();const val=['remarks','tank'].includes(k)?v:e2n(v);await e2Patch({fields:{[k]:val===''?(k==='remarks'||k==='tank'?'':null):val}})}
 async function e2Inp(k,v){await e2Patch({inp:{[k]:e2n(v)===''?0:e2n(v)}})}
 document.addEventListener('change',async e=>{const t=e.target;if(!t||!t.id||!E2.no)return;const m=/^e2d_(reactionStart|reactionEnd|settleStart|settleEnd)$/.exec(t.id);if(!m)return;
- const old=(e2b()||{})[m[1]]||'',v=t.value||'';if(old===v)return;
+ const nt=x=>String(x||'').slice(0,16).replace(' ','T'),old=(e2b()||{})[m[1]]||'',v=t.value||'';if(nt(old)===nt(v))return;
  if(old){const o=await ask('Correct a recorded time',[{id:'reason',label:'Reason for the correction',required:true},SIGN],'Correct','Recorded now: <b>'+esc(fmt(old))+'</b>. The old time stays on the record; the new one is <b>'+esc(v?fmt(v):'(cleared)')+'</b>.');if(!o){e2Draw();return}
   return e2Patch({fields:{[m[1]]:v},reason:o.reason,secret:o.password})}
  e2Patch({fields:{[m[1]]:v}})});

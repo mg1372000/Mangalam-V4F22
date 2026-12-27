@@ -8,6 +8,8 @@ SECTION = 'BMR master'
 VERSION = '1.0'
 
 import copy
+from decimal import Decimal
+from datetime import datetime
 import json
 import re
 from flask import Flask, jsonify, request, g
@@ -16,7 +18,7 @@ from werkzeug.security import check_password_hash
 import pdefs
 from core import app
 from core import (
-    ApiError, AREAS, PROC_NAMES, PROCESS, ALL_ACCESS, DEFAULT_CFG,
+    ApiError, AREAS, PROD, PROC_NAMES, PROCESS, ALL_ACCESS, DEFAULT_CFG,
     audit, cache_clear, csv_list, db, get_all_cfg, get_cfg, now_ist, out_iso, pkey, req_seen, require, sign, to_num)
 
 NEEDS_FROM = {
@@ -1316,6 +1318,48 @@ def _locked_bt(cur, no):
     cur.execute("SELECT * FROM batches WHERE batch_no=%s FOR UPDATE", (no,))
     return cur.fetchone()
 
+_DT = re.compile(r"(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)(?::00(?:\.0{1,6})?)?")
+
+def _time(v, label, part=False):
+    """A recorded time in one written form only (plant local time, no zone or other suffix), so that comparing text compares time.
+    part=True also accepts a date alone or a time alone (BMR steps that ask for just one of them)."""
+    s = str(v or "").strip()
+    if not s:
+        return ""
+    m = _DT.fullmatch(s)
+    out, fmt = (m.group(1) + "T" + m.group(2), "%Y-%m-%dT%H:%M") if m else (s, None)
+    if not m and part:
+        fmt = "%Y-%m-%d" if re.fullmatch(r"\d{4}-\d\d-\d\d", s) else "%H:%M" if re.fullmatch(r"\d\d:\d\d", s) else None
+    try:
+        datetime.strptime(out, fmt)
+    except (TypeError, ValueError):
+        raise ApiError("%s: invalid date/time '%s'." % (label, s[:40]))
+    return out
+
+def _same(cur, other, zero=False):
+    """Is a stored value the one the sender was looking at? Numbers compare as numbers; zero=True treats 0 and an empty box alike."""
+    if isinstance(cur, list):
+        rows = lambda v: [tuple(str((x or {}).get(k) or "") for k in ("type", "start", "end", "remark")) for x in v]
+        return isinstance(other, list) and rows(cur) == rows(other)
+    empty = lambda v: v is None or v == "" or (zero and v in (0, "0"))
+    if empty(cur) or empty(other):
+        return empty(cur) and empty(other)
+    if isinstance(cur, (int, float, Decimal)):
+        try:
+            return float(other) == float(cur)
+        except (TypeError, ValueError):
+            return False
+    text = lambda v: _DT.sub(r"\1T\2", str(v).replace("\r\n", "\n").strip())
+    return text(cur) == text(other)
+
+def _refuse_stale(label, cur, new, bases, zero=False):
+    """bases = the value(s) the sender saw before changing this entry (None: the caller does not say). A different value written
+    meanwhile is never replaced; the sender has to look at it and enter theirs again."""
+    if bases is None or _same(cur, new, zero) or any(_same(cur, x, zero) for x in bases):
+        return
+    now = "%d line(s)" % len(cur) if isinstance(cur, list) else ("empty" if cur in (None, "") else str(cur)[:200])
+    raise ApiError("%s was changed by another entry (now: %s). Your value was not saved; check it and enter it again." % (label, now), 409, {"conflict": True})
+
 @app.route("/api/bmr/batch/<path:no>/entry", methods=["POST"])
 def bmr_batch_entry(no):
     """op = equipment | bomAr | logAdd | logStrike | breakdowns | deviationAdd | deviationStrike"""
@@ -1328,6 +1372,9 @@ def bmr_batch_entry(no):
         r, m = batch_master(cur, bt)
         d, md = r["data"], m["data"]
         sg = None
+        bases = b.get("base") if isinstance(b.get("base"), list) else None
+        if bases is None and b.get("retry"):
+            bases = [[] if op == "breakdowns" else ""]
         if op in ("logAdd", "deviationAdd") and req_seen(cur, b.get("rid"), no, op):
             return jsonify(_out(cur, bt))          # already saved earlier; only the reply was lost
         if op == "equipment":
@@ -1335,8 +1382,9 @@ def bmr_batch_entry(no):
             if not isinstance(sent, dict):
                 raise ApiError("Invalid equipment selection.")
             new_wf = bool(bt.get("workflow"))
+            rx_group = next((g_["name"] for g_ in md["equipment"] if re.search("reactor", g_["name"], re.I)), None)   # same rule as the page
             for gr in md["equipment"]:
-                is_rx = bool(re.fullmatch(r"\s*reactors?\s*", gr["name"], re.I))
+                is_rx = gr["name"] == rx_group
                 had = list(old_eq.get(gr["name"]) or [])
                 if gr["name"] not in sent:      # not part of this request: what the batch already recorded stays as it is
                     if gr["name"] in old_eq:
@@ -1367,6 +1415,7 @@ def bmr_batch_entry(no):
                 raise ApiError("BOM line not found.")
             cell = d.setdefault("bom", {}).setdefault(row["key"], {})
             newar = _s(b.get("ar"), "A.R. / batch no.", mx=60)
+            _refuse_stale("A.R. / batch no. of %s" % row["name"], cell.get("ar"), newar, bases)
             if cell.get("ar") and cell["ar"] != newar:      # changing an entered value = numbered strike-through correction
                 rs = _s(b.get("reason"), "reason", True, 300)
                 sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")}, ENTRY_ROLES)
@@ -1397,6 +1446,7 @@ def bmr_batch_entry(no):
                 except ValueError:
                     raise ApiError("Enter the quantity in kg.")
             old = (d.setdefault("deh", {}).get(k) or {}).get("value")
+            _refuse_stale("This entry", old, val, bases)
             if old not in (None, "", val):
                 rs = _s(b.get("reason"), "reason", True, 300)
                 sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")}, ENTRY_ROLES)
@@ -1468,6 +1518,7 @@ def bmr_batch_entry(no):
                     if hrs < 0:
                         raise ApiError("Breakdown end is before its start.")
                 out.append({"type": x["type"], "start": s_, "end": e_, "hrs": hrs, "remark": _s(x.get("remark"), "remark", mx=300)})
+            _refuse_stale("The breakdown list", d.get("breakdowns") or [], out, bases)
             d["breakdowns"] = out
             what = "Breakdown report: %d line(s), %.2f h" % (len(out), sum(o["hrs"] for o in out))
         elif op == "deviationAdd":
@@ -1508,6 +1559,7 @@ def bmr_batch_entry(no):
                         raise ApiError("Choose one of the listed options.")
                 vals = sx.setdefault("vals", {})
                 old = vals.get(f["key"], "")
+                _refuse_stale("Step %d %s" % (_sn(md, i), f["label"]), old, val, bases)
                 signed = any(sx.get(sl["key"]) for sl in md["stepSigns"])
                 if old not in ("", None) and old != val and signed:
                     rs = _s(b.get("reason"), "reason", True, 300)
@@ -1521,9 +1573,10 @@ def bmr_batch_entry(no):
                 key = b.get("key")
                 if key not in ("date", "from", "to"):
                     raise ApiError("Unknown step time field.")
-                val = _s(b.get("value"), "time", mx=20)
+                val = _time(_s(b.get("value"), "time", mx=30), "Step %d %s" % (_sn(md, i), key), part=True)
                 old = sx.get(key, "")
-                if old and old[:16].replace(" ", "T") != val[:16].replace(" ", "T"):      # a recorded time is never overwritten silently: signed or not, it needs a correction (reason + MPIN)
+                _refuse_stale("Step %d %s" % (_sn(md, i), key), old, val, bases)
+                if old and _DT.sub(r"\1T\2", old) != val:      # a recorded time is never overwritten silently: signed or not, it needs a correction (reason + MPIN)
                     rs = _s(b.get("reason"), "reason", True, 300)
                     sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")}, ENTRY_ROLES)
                     n = _corr(d, "Step %d %s %s \u2192 %s" % (_sn(md, i), key, old, val), rs, sg, {"step": i, "field": {"date": "Date", "from": "From", "to": "To"}[key], "key": key, "old": old, "new": val, "unit": ""})
@@ -1575,6 +1628,9 @@ def bmr_batch_patch(no):
         else:
             key2lab = {f["k"]: f["label"] for f in pdefs.PDEF[process]["inputs"]}
         need, changes, tchanges = False, [], []
+        for k in ("reactionStart", "reactionEnd", "settleStart", "settleEnd"):
+            if k in fields:
+                fields[k] = _time(fields[k], k)
         for k, v in list(fields.items()) + list(inp.items()):
             if k not in key2lab:
                 continue
@@ -1590,14 +1646,45 @@ def bmr_batch_patch(no):
                 changes.append((row, oldv, newv))
         for k in ("reactionStart", "reactionEnd", "settleStart", "settleEnd"):
             if k in fields:
-                oldt, newt = ex.get(k) or "", str(fields[k] or "")
-                if oldt and oldt[:16].replace(" ", "T") != newt[:16].replace(" ", "T"):
+                oldt, newt = ex.get(k) or "", fields[k]
+                if oldt and oldt != newt:
                     need = True
                     tchanges.append((k, oldt, newt))
         sg = None
+        rid = str(b.get("rid") or "").strip()[:80]
+        if rid and (tchanges or changes):
+            cur.execute("SELECT 1 FROM request_ids WHERE req_id=%s AND batch_no=%s", (rid, no))
+            if cur.fetchone():                      # this correction was already stored (only the reply was lost): change nothing
+                out = _out(cur, bt)
+                out["batchRec"] = ex
+                out["duplicate"] = True
+                return jsonify(out)
+        seen = b.get("base") if isinstance(b.get("base"), dict) else {}
+        for group, values in (("fields", fields), ("inp", inp)):
+            for k, v in values.items():
+                bases = seen.get(k) if isinstance(seen.get(k), list) else ([""] if b.get("retry") else None)
+                if bases is not None:
+                    cur_v = (ex.get("inputs") or {}).get(k) if group == "inp" else ex.get(k)
+                    _refuse_stale(key2lab.get(k) or k, cur_v, v, bases, zero=group == "inp" or k in key2lab)
+        if b.get("sources") is not None:
+            bases = seen.get("sources") if isinstance(seen.get("sources"), list) else ([[]] if b.get("retry") else None)
+            if bases is not None:
+                lines = lambda v: sorted((str((x or {}).get("src") or "").strip(), float((x or {}).get("kg") or 0)) for x in v or [])
+                cur.execute("SELECT src_batch AS src, kg FROM batch_sources WHERE batch_no=%s", (no,))
+                stored = lines(cur.fetchall())
+                if stored != lines(b["sources"]) and all(stored != lines(x) for x in bases):
+                    raise ApiError("The R-501 source lines were changed by another entry. Your change was not saved; check them and enter it again.", 409, {"conflict": True})
+        if tchanges:
+            # Cycle-time correction (Batches page): Operator / Supervisor / Admin only; locked (completed/on-hold-released) batch: Admin only
+            if u["role"] not in PROD:
+                raise ApiError("Your role may not correct recorded cycle times.", 403)
+            if bt["status"] not in ("Running", "Hold") and u["role"] != "admin":
+                raise ApiError("Batch is %s and locked. Only Admin can correct its cycle times." % bt["status"], 403)
         if need:
             rs = _s(b.get("reason"), "reason", True, 300)
-            sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")}, ENTRY_ROLES)
+            sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")}, PROD if tchanges else ENTRY_ROLES)
+            if tchanges and bt["status"] not in ("Running", "Hold") and sg["role"] != "admin":
+                raise ApiError("Batch is %s and locked. Only Admin can correct its cycle times." % bt["status"], 403)
         from core import BATCH_MAP
         rec = {jk: ex.get(jk) for jk, _c, _k in BATCH_MAP}
         rec["inp"] = dict(ex.get("inputs") or {})
@@ -1622,8 +1709,10 @@ def bmr_batch_patch(no):
             _corr(d, "%s %s \u2192 %s" % (TL[k], oldt, newt or "(cleared)"), rs, sg, {"field": TL[k], "key": k, "old": oldt, "new": newt, "unit": ""})
             audit(cur, "BMR CORRECTION", "[%s] %s %s -> %s" % (no, TL[k], oldt, newt or "(cleared)"))
         if changes or tchanges:
+            if req_seen(cur, rid, no, "patch"):
+                raise ApiError("This correction was already saved. Reload the batch.", 409)
             _save(cur, no, d)
-    resp = _save_batch(u, rec, corrected=True, after=after)
+    resp = _save_batch(u, rec, corrected=bool(tchanges), after=after)   # the time guard stays on unless a correction was signed
     with db() as conn:
         cur = conn.cursor()
         bt = _locked_bt(cur, no)

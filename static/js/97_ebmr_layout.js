@@ -38,7 +38,10 @@ function f1Tg(b){const c=b.nextElementSibling;c.classList.toggle('f1shut');b.cla
 async function f1Correct(i,id){const its=f1Items(i),z=its.find(q=>q.id===id)||its[0];if(!z)return;
  const o=await ask('Correct an entry – step '+f1No(i),[{id:'fld',label:'Process field to correct',type:'select',options:its.map(q=>q.label)},{id:'val',label:'Corrected value',required:true},{id:'reason',label:'Reason for the correction (mandatory)',type:'textarea',required:true},SIGN],'Submit correction','Recorded now: '+its.map(q=>esc(q.label)+' = <b>'+esc(q.time?fmt(q.cur):q.cur)+(q.unit?' '+esc(q.unit):'')+'</b>').join(' · ')+'. The previous value stays on the record; date and time are taken from the server.');
  if(!o)return;const t=its.find(q=>q.label===o.fld)||z,v=o.val;
- if(t.time)return e2Post('entry',{op:'stepTime',index:i,key:t.time,value:v,reason:o.reason,secret:o.password});
+ if(t.time){const kind=(E2.md.steps[i]||{}).timing,tm=/^\s*(\d{1,2}):(\d\d)\s*$/.exec(v);
+  const iso=kind==='time'?(tm?tm[1].padStart(2,'0')+':'+tm[2]:null):kind==='date'?dtFromText(v,false):(/\d:\d\d\s*$/.test(v)?dtFromText(v,true):null);
+  if(!iso&&!(kind==='date'?/^\d{4}-\d\d-\d\d$/:kind==='time'?/^$/:/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d$/).test(v.trim()))return alert('Write it as '+(kind==='time'?'HH:MM':kind==='date'?'DD/MM/YYYY':'DD/MM/YYYY HH:MM')+' (24-hour).');
+  return e2Post('entry',{op:'stepTime',index:i,key:t.time,value:iso||v.trim(),reason:o.reason,secret:o.password})}
  if(t.row){const n=e2n(v);if(n===''||isNaN(+n))return alert('Enter a number.');return e2Patch(Object.assign(e2b().process===EST?{fields:{[t.k]:n}}:{inp:{[t.k]:n}},{reason:o.reason,secret:o.password}))}
  return e2Post('entry',{op:'stepVal',index:i,key:t.key,value:v,reason:o.reason,secret:o.password})}
 function f1Steps(html,P,md){const d=document.createElement('div');d.innerHTML=html;const kids=[...d.children],sx=(E2.d&&E2.d.extra.steps)||{};
