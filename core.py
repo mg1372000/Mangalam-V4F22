@@ -236,15 +236,6 @@ def _unhandled(e):
 _DB_POOL = None
 _DB_POOL_LOCK = threading.Lock()
 
-def _database_conninfo():
-    return " ".join((
-        "host=" + os.getenv("DB_HOST", "localhost"),
-        "port=" + os.getenv("DB_PORT", "5432"),
-        "dbname=" + os.getenv("DB_NAME", "mangalam_production"),
-        "user=" + os.getenv("DB_USER", "postgres"),
-        "password=" + (os.getenv("DB_PASSWORD") or ""),
-    ))
-
 def db():
     """Return a pooled connection context in normal operation; preserve direct connections when pooling is disabled."""
     global _DB_POOL
@@ -261,11 +252,19 @@ def db():
                 min_size = max(1, int(os.getenv("DB_POOL_MIN_SIZE", "1")))
                 max_size = max(min_size, int(os.getenv("DB_POOL_MAX_SIZE", "10")))
                 _DB_POOL = ConnectionPool(
-                    conninfo=_database_conninfo(),
+                    conninfo="",
                     min_size=min_size,
                     max_size=max_size,
                     timeout=float(os.getenv("DB_POOL_TIMEOUT", "10")),
-                    kwargs={"row_factory": dict_row, "options": "-c timezone=Asia/Kolkata"},
+                    kwargs={
+                        "host": os.getenv("DB_HOST", "localhost"),
+                        "port": os.getenv("DB_PORT", "5432"),
+                        "dbname": os.getenv("DB_NAME", "mangalam_production"),
+                        "user": os.getenv("DB_USER", "postgres"),
+                        "password": os.getenv("DB_PASSWORD"),
+                        "row_factory": dict_row,
+                        "options": "-c timezone=Asia/Kolkata",
+                    },
                     open=True,
                 )
     return _DB_POOL.connection()
