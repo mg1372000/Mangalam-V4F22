@@ -62,7 +62,7 @@ class TransferPoolQueryTests(unittest.TestCase):
         cfg = {"qcFirst": 4, "qcRepeat": 4, "readingInterval": 0}
         with (
             patch.object(core, "get_all_cfg", return_value={"Esterification": cfg}),
-            patch.object(core, "refresh_area_alerts"),
+            patch.object(core, "refresh_area_alerts", create=True),
         ):
             core.refresh_alerts(cur)
 
