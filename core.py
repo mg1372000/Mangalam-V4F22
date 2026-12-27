@@ -12,11 +12,13 @@ import os
 import re
 import secrets
 import time
+import threading
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 import pdefs
 import psycopg
+from psycopg_pool import ConnectionPool
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from dotenv import load_dotenv
@@ -231,13 +233,42 @@ def _unhandled(e):
     app.logger.exception("Unhandled error")
     return jsonify({"error": "Server error. See server log."}), 500
 
+_DB_POOL = None
+_DB_POOL_LOCK = threading.Lock()
+
+def _database_conninfo():
+    return " ".join((
+        "host=" + os.getenv("DB_HOST", "localhost"),
+        "port=" + os.getenv("DB_PORT", "5432"),
+        "dbname=" + os.getenv("DB_NAME", "mangalam_production"),
+        "user=" + os.getenv("DB_USER", "postgres"),
+        "password=" + (os.getenv("DB_PASSWORD") or ""),
+    ))
+
 def db():
-    return psycopg.connect(
-        host=os.getenv("DB_HOST", "localhost"), port=os.getenv("DB_PORT", "5432"),
-        dbname=os.getenv("DB_NAME", "mangalam_production"), user=os.getenv("DB_USER", "postgres"),
-        password=os.getenv("DB_PASSWORD"), row_factory=dict_row,
-        options="-c timezone=Asia/Kolkata",
-    )
+    """Return a pooled connection context in normal operation; preserve direct connections when pooling is disabled."""
+    global _DB_POOL
+    if os.getenv("DB_POOL_ENABLED", "1").strip().lower() in ("0", "false", "no", "off"):
+        return psycopg.connect(
+            host=os.getenv("DB_HOST", "localhost"), port=os.getenv("DB_PORT", "5432"),
+            dbname=os.getenv("DB_NAME", "mangalam_production"), user=os.getenv("DB_USER", "postgres"),
+            password=os.getenv("DB_PASSWORD"), row_factory=dict_row,
+            options="-c timezone=Asia/Kolkata",
+        )
+    if _DB_POOL is None:
+        with _DB_POOL_LOCK:
+            if _DB_POOL is None:
+                min_size = max(1, int(os.getenv("DB_POOL_MIN_SIZE", "1")))
+                max_size = max(min_size, int(os.getenv("DB_POOL_MAX_SIZE", "10")))
+                _DB_POOL = ConnectionPool(
+                    conninfo=_database_conninfo(),
+                    min_size=min_size,
+                    max_size=max_size,
+                    timeout=float(os.getenv("DB_POOL_TIMEOUT", "10")),
+                    kwargs={"row_factory": dict_row, "options": "-c timezone=Asia/Kolkata"},
+                    open=True,
+                )
+    return _DB_POOL.connection()
 
 def num(v):
     return float(v) if isinstance(v, Decimal) else v
