@@ -65,6 +65,8 @@ function dtEnhance(real){if(real._dtx)return;real._dtx=1;const time=real.type===
  const parse=()=>{const iso=dtFromText(t.value,time);if(iso===null){t.style.borderColor='#c0392b';t.title='Write the date as '+(time?'DD/MM/YYYY HH:MM (24-hour)':'DD/MM/YYYY');return}t.style.borderColor='';t.title='';if(real.value!==iso){real.value=iso;real.dispatchEvent(new Event('input',{bubbles:true}));real.dispatchEvent(new Event('change',{bubbles:true}))}};
  t.addEventListener('input',()=>{let v=t.value.replace(/[^0-9\/: ]/g,'');t.value=v;const iso=dtFromText(v,time);if(iso)parse()});t.addEventListener('blur',()=>{parse();if(dtFromText(t.value,time)===null&&t.value.trim()){real.value='';real.dispatchEvent(new Event('change',{bubbles:true}))}if(dtFromText(t.value,time)!==null)sync()});t.addEventListener('keydown',e=>{if(e.key==='Enter')parse()});
  real.addEventListener('change',()=>{t.style.borderColor='';t.value=dtToText(real.value,time)});
- b.onclick=()=>{try{real.showPicker()}catch(e){real.focus()}};real._dtSync=sync;t.value=dtToText(real.value,time);real.dataset.dtw='1'}
+ b.onclick=()=>{try{real.showPicker()}catch(e){real.focus()}};real._dtSync=sync;t.value=dtToText(real.value,time);real.dataset.dtw='1';sync()}
 function dtScan(){document.querySelectorAll('input[type=datetime-local],input[type=date]').forEach(i=>{if(!i._dtx)dtEnhance(i);else if(i._dtSync)i._dtSync()})}
 setInterval(dtScan,400);
+/* A new date box is converted in the same frame it is added, so the browser's own calendar icon is never shown before the 📅 button. */
+new MutationObserver(()=>{if([...document.querySelectorAll('input[type=datetime-local],input[type=date]')].some(i=>!i._dtx))dtScan()}).observe(document.documentElement,{childList:true,subtree:true});

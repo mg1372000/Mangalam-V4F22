@@ -27,7 +27,7 @@ const _dehAdd=e2LogAdd;
 function dehCheckRow(v){if(!String(v[1]||'').trim()||!/^(fresh|spent)$/i.test(String(v[1]).trim()))return'Type must be Fresh or Spent.';if(!String(v[2]||'').trim())return'Enter the A.R. / batch no. of the catalyst.';if(!(+v[3]>0))return'Enter the CuO quantity in kg.';return''}
 e2LogAdd=function(id,n){const b=e2b();if(!dehIs(b)||id!=='t3')return _dehAdd(id,n);const v=[];for(let j=0;j<n;j++)v.push($('lg_'+id+'_'+j).value);dehLogPost(v)};
 function dehLogAdd(i,n){const v=[];for(let j=0;j<n;j++)v.push($('lg'+i+'_t3_'+j).value);dehLogPost(v)}
-function dehLogPost(v){if(!String(v[0]||'').trim())v[0]=fmt(nowLocal());const e=dehCheckRow(v);if(e)return alert(e);v[1]=/^f/i.test(v[1].trim())?'Fresh':'Spent';e2Post('entry',{op:'logAdd',table:'t3',values:v})}
+function dehLogPost(v){if(!String(v[0]||'').trim())v[0]=fmt(nowLocal());const e=dehCheckRow(v);if(e)return alert(e);v[1]=/^f/i.test(v[1].trim())?'Fresh':'Spent';{const body={op:'logAdd',table:'t3',values:v};body.rid=e2RidFor(E2.no,'add:log:t3',body);e2Post('entry',body,{id:e2Did('add:log:t3',body),label:'New row in Dehydrogenation log'})}}
 function dehRdHint(rows){const ok=rows.filter(r=>r.at).map(r=>new Date(String(r.at).replace(' ','T')).getTime()).filter(x=>!isNaN(x));let h='';
  if(ok.length>1){const hr=(Math.max(...ok)-Math.min(...ok))/36e5,bad=hr<6||hr>8;h=`Total reaction time <b class="${bad?'red':''}">${hr.toFixed(1)} h</b> (limit 6–8 h).`}else h='Total reaction time is calculated from the readings: 6–8 h.';
  return`<div class="sub" style="margin:4px 0 8px">Reading every 2 hours · temperature 194 ± 4 °C (190–198) · pressure 0.1–0.5 kg/cm². ${h}</div>`}

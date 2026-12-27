@@ -25,3 +25,11 @@ CREATE TABLE IF NOT EXISTS batch_bmr (
   data       JSONB NOT NULL DEFAULT '{}'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Request IDs of "add" entries (readings, log rows, deviations). A repeated send of the same ID (for example after a lost reply) is recognised and not stored twice. Additive; nothing is changed or dropped.
+CREATE TABLE IF NOT EXISTS request_ids (
+  req_id     TEXT PRIMARY KEY,
+  batch_no   TEXT NOT NULL,
+  user_id    TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

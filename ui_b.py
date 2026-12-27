@@ -1,4 +1,8 @@
 import os, sys, subprocess, json
+
+def _nullwf(no):
+    """Make a batch look like one that existed before the reactor-only workflow (its workflow is empty), the way an upgraded database holds it."""
+    subprocess.run(["psql", "-h", os.environ.get("PGHOST", "127.0.0.1"), "-p", "5433", "-U", "pgtest", "-d", os.environ.get("PGDB", "cfui"), "-qc", "UPDATE batches SET workflow=NULL WHERE batch_no='%s'" % no], capture_output=True, text=True)
 from datetime import datetime
 from playwright.sync_api import sync_playwright
 URL = "http://127.0.0.1:5055/"; errs = []; N = [0]; F = [0]; DLG = []
@@ -58,8 +62,12 @@ with sync_playwright() as pw:
     ok("batch page shows BMR badge with revision", "BMR BMR/CAM/20-02" in ad.inner_text("#bmrBadge"), ad.inner_text("#bmrBadge"))
     ad.evaluate("e2Open(%s,1)" % json.dumps(no)); ad.wait_for_timeout(1400)
     ok("e-BMR page shows header with BMR no/revision and six tabs", "BMR/CAM/20-02" in ad.inner_text("#ebView") and ad.locator("#ebView .ebtabs button").count() >= 1, ad.inner_text("#ebView")[:200])
-    ad.check("input[name='eq_Sparkler Filter'][onchange*='SF-301F']"); ad.wait_for_timeout(900)
-    ok("equipment saved automatically", ad.locator("input[name='eq_Sparkler Filter'][onchange*='SF-301F']").is_checked())
+    ok("no tank / filter selection on the e-BMR any more", ad.locator("#ebView input[name^='eq_']").count() == 0)
+    refused = ad.evaluate("""async()=>{try{await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'equipment',selected:{'Sparkler Filter':['SF-301F']}});return false}catch(e){return true}}""")
+    ok("server refuses a filter on a new-workflow batch", refused)
+    _nullwf(no)      # now treat it as an older batch that had the filter recorded
+    ad.evaluate("""async()=>{E2.d=await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'equipment',selected:{'Sparkler Filter':['SF-301F']}});e2Draw()}"""); ad.wait_for_timeout(900)
+    ok("equipment recorded by the old workflow is shown read-only", "SF-301F" in ad.locator("#e2EqHist").inner_text())
     ad.locator("#ebView .ebtabs button:has-text('Yield and batch action')").first.click(); ad.wait_for_timeout(300)
     ok("BOM tab lists tank T-539 and material", "T-539" in ad.inner_text("#ebView") and "Distilled Alpha Pinene" in ad.inner_text("#ebView"))
     ad.fill("#ebView input.e2t >> nth=0", "INP/2612/009"); ad.dispatch_event("#ebView input.e2t >> nth=0", "change"); ad.wait_for_timeout(900)
