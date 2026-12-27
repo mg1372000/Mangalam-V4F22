@@ -4,8 +4,8 @@
 **Branch:** `p0-sample-management`  
 **Current branch HEAD:** `31a32091e2e9d6dfeeb276550bc6511e994090eb` (documentation-only update)
 **Latest fully tested code SHA:** `c218a906e113aeee299d9200adb8955a9356d47b`  
-**Latest automatic CI:** [P0 Cloud Verification #51805037432](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/51805037432)  
-**CI result:** ALL THREE JOBS PASS  
+**Latest automatic CI:** [P0 Cloud Verification #52103382383](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/52103382383)  
+**CI result:** FAILED — source compile/session tests PASS; PostgreSQL and browser regression jobs FAIL.  
 **Release status:** **NOT READY — final data-integrity and release review remains**
 
 ## Latest verification evidence
@@ -76,3 +76,31 @@ Use a literal forward slash `/` as the path separator in ordinary URLs. Example:
 - Password/session/MPIN protections are present, but first-boot known default credentials and plain HTTP serving are release-blocking deployment risks. The branch protection API reports protection disabled.
 - Production secrets, PostgreSQL grants, network/TLS termination, backup/restore and host configuration were not inspected; no production system was accessed.
 - No source-code change or production action was made during this audit. The audit rows above mean source review completed, not remediation complete. Release remains NOT READY.
+
+
+## Continuation audit — 2026-12-27 (current HEAD d029b888)
+
+### Current branch and CI evidence
+- Verified branch: `p0-sample-management`; HEAD: `d029b88811b04844b7ec3bcea56e1de0ab2ade19` (commit: "Lock batch links during master snapshot backfill").
+- Latest Archive tests workflow: PASS on this SHA.
+- Latest P0 Cloud Verification: FAIL on this SHA. Source compile/session-security job PASS. PostgreSQL API/regression job FAIL in `test_b.py`; Chromium browser job FAIL in `ui_b.py`.
+- PostgreSQL run: `test_fix4.py` passed 82 checks. `test_b.py` reported 4 failed assertions. Remaining PostgreSQL suites (`test_f22.py`, `test_f9.py`, `test_f11.py`, `test_f20.py`, `test_c.py`, `test_sm.py`) did not run because the workflow stops at the first failing suite.
+- Browser run: `ui_b.py` reported 70 checks with 2 failures. `ui_dev123.py` and `ui_fix4.py` did not run because the workflow stops at the first failing suite.
+- The 4 API and 2 browser failures concern BMR master versioning. `BMR_MASTER.md` states that every save creates a new version and historical versions remain available. The current `sections/bmr.py::bmr_master_save()` updates the latest `bmr_masters` row in place and returns the same version number. This conflicts with the documented behavior and the version-increment assertions in `test_b.py` / `ui_b.py`; do not relabel these as merely stale tests or weaken the assertions.
+- No code change has been made for this finding yet. A safe fix needs a coordinated change to `sections/bmr.py`, preserving old master rows and pinning existing batches to their prior master snapshot.
+
+### Shared-file coordination before BMR fix
+- Current branch comparisons show overlapping changes between P0 and `developer`, `ui-design`, and `security-hardening`. The BMR implementation file is changed across these branches; security-related shared files including `core.py` and `sections/auth.py` also overlap.
+- `security-hardening` was not modified. Do not edit `core.py`, authentication, MPIN or session code as part of this P0 continuation without a separately coordinated scope.
+- The P0 branch currently has no open pull request, and the GitHub branch API reports branch protection disabled. No PR was created, no branch protection was changed, and no merge/deployment was performed.
+
+### Sample lifecycle / cooldown source audit
+- Reactor-process sending uses `sections/qc.py::send_sample()` via `POST /api/batches/<batch>/samples`.
+- Column and Flaker sending use `sections/areas.py::area_send_sample()` via `POST /api/area/samples`.
+- BMR step and Dehydrogenation sample actions call the reactor batch sample endpoint; BMR step identity is currently carried in a free-text remark (for example, `[Step N]`), not a structured step/equipment key.
+- The send routes create a new sample record; no shared server-side cooldown/reuse guard was found. Existing `qcFirst` / `qcRepeat` and Column/Flaker intervals drive due alerts, not send-time blocking or result reuse.
+- Column sending is linked to the active Column batch; Flaker sending is linked to the selected active grade/batch. QC results are stored on the sample and decisions/history are audited.
+- Cooldown/result reuse remains unimplemented. Before implementation, confirm the matching key (process + stage/step + sample type + equipment/tank), cooldown HH:MM scope, authorized override roles/reason, and the exact definition of a reusable valid QC result. Do not infer these business rules or add a migration yet.
+
+### Current release status
+**NOT READY.** Latest HEAD has failing P0 CI, BMR version-history behavior conflicts with the documented requirement, sample cooldown/result reuse is not implemented, and final historical BMR/sample/QC, signature, audit, permission and migration review remains outstanding.
