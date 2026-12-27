@@ -35,3 +35,8 @@ CREATE TABLE IF NOT EXISTS clog_sheets (
 
 -- F20: highlighted sums with specification (e.g. Alpha + Beta + T+C, NLT 90 %)
 ALTER TABLE clog_columns ADD COLUMN IF NOT EXISTS sums JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- Optional explicit link to the existing Column Master equipment record.
+-- Nullable rollout preserves all existing logsheet IDs and historical sheet rows.
+ALTER TABLE clog_columns ADD COLUMN IF NOT EXISTS equipment_name TEXT;
+CREATE INDEX IF NOT EXISTS ix_clog_equipment_name ON clog_columns (equipment_name);
