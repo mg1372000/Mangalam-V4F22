@@ -3,7 +3,7 @@
 # OWNS: Shared lists of QC components, equipment and materials; picking rules; rename that shows the new name everywhere.
 # To change this section: replace only this file (plus schema/120_master_lists.sql and static/js/90_master_data.js) and bump VERSION.
 SECTION = 'Master lists'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
 import pdefs
