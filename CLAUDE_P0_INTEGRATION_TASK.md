@@ -155,3 +155,35 @@ The continuation audit above remains valid: latest P0 code CI reported four API 
 - Preserve all batch, QC, sample, source, material, BMR snapshot, request-id and signature links; never rewrite append-only audit events or archived records.
 - Before implementation, map every FK and non-FK reference, prevent collisions/reuse of historical numbers, reject archived/released records, write an immutable old/new history event, and add API + browser regression tests.
 - This touches shared `sections/batches.py`, `sections/admin.py`, schema and eBMR UI. Scope is approved for P0 only; keep `core.py`, auth/session/MPIN files and `security-hardening` untouched.
+
+
+## Latest P0 test-fixture and authorization update — 2026-12-27
+
+**Branch:** `p0-sample-management`  
+**Code HEAD before this documentation update:** `40a323eb27cb10caebda2c87f8ec3eddfeb64e16`
+
+### Test-only corrections committed
+- `c155159bc8f0c581d876da984e19189c2c6bb268` — `test_fix4.py`: assign the test operator to the active production roster through the Admin roster API before MPIN-signed time corrections; use a six-digit wrong-MPIN case.
+- `a67180299110c9ea66c4fafebef60266fc289e47` — `test_b.py`: seed production and QC roster entries before signature tests.
+- `759162a7f2b7e27b1297129bf02907fd98707970` — `test_f22.py`: seed the production roster before Dehydrogenation operator-signature tests.
+- `19e66248bc1185215c08965ef9b4ffe3fde319c5` — `test_c.py`: add production/QC roster fixtures and align MPIN test values with the six-digit policy.
+- `dde3d035f68bcc22f6d5726332395ee7e669abb9` — `test_f9.py`: seed the production roster before step-signature tests.
+- `93e18e00417ba1884ea43990a42169b6474923c8` — `test_f11.py`: seed the production roster before operator-only signature tests.
+- `fadd04f230a65d38d3a0e05996a5ed0aa39fe2f3` — `test_c.py`: correct a remaining four-digit QC old-MPIN fixture.
+- `40a323eb27cb10caebda2c87f8ec3eddfeb64e16` — `test_c.py`: align the lockout assertion with the authenticated actor policy. Failed delegated MPIN attempts lock the logged-in actor, not the target signer.
+
+These commits modify test files only. No production authorization, MPIN, session, database migration, BMR or QC implementation file was changed.
+
+### Latest CI evidence
+- P0 Cloud Verification run: [52149032175](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/52149032175), tested code HEAD `40a323eb27cb10caebda2c87f8ec3eddfeb64e16`.
+- Source compile + session-security unit tests: PASS.
+- PostgreSQL 16: `test_fix4.py` 83 checks / 0 failed; `test_b.py` 49 / 0; `test_f22.py` 21 / 0; `test_f9.py` 8 / 0; `test_f11.py` 10 / 0; `test_f20.py` 32 / 0.
+- `test_c.py`: MPIN six-digit, delegated signing, actor lockout/expiry, reset and quick-switch checks now pass. Its final Manager/QA sign-off checks fail because `core.py::mpin_signer_allowed()` rejects the `manager` and `qa` roles with “This person is not on the current shift signing roster.” The test's approved final-signature workflow expects Production Manager then QA.
+- `test_sm.py` was not reached because the PostgreSQL runner stops at the failing `test_c.py` suite.
+- Chromium browser regression job was still running at the last check; do not claim browser tests passed until the workflow reports completion.
+
+### Shared-file overlap — stop before implementation
+The Manager/QA final-signature rejection requires review of signer eligibility in `core.py`. This is a security-sensitive shared file and overlaps with the separately owned security-hardening work. **No change has been made.** Coordinate with that owner and obtain explicit approval before modifying `core.py`; do not bypass or weaken roster/MPIN enforcement. Until resolved and retested, P0 status is **NOT READY FOR RELEASE REVIEW**.
+
+### Historical note reconciliation
+The earlier section titled “BMR master version-history regression — confirmed blocker” is a historical finding and is superseded by the later BMR version-history implementation update and its commits (`55b8e6272b947191fdc60120e718ad68fc37b641`, `e597791876820022153bbe395ed351b50fa95196`, `f85c6af477ae70391a33a99ad813756c28f91433`). Do not treat that earlier failure description as the current BMR version-history status without a fresh regression result.
