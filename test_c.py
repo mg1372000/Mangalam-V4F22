@@ -37,14 +37,14 @@ ad, op, sv, qc = cl("admin","admin123"), cl("operator","operator123"), cl("super
 now = A.now_ist(); T0 = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
 # ---- first use
 s, j = G(op, "/api/me"); ok("new user has no MPIN yet (mpinSet false)", s == 200 and j["user"].get("mpinSet") is False, j)
-s, j = P(op, "/api/mpin/set", {"password": "wrong", "mpin": "4827"}); ok("first MPIN needs the account password", s == 403, j)
-for bad in ("1234", "1111", "12", "abcd", "48271"):
+s, j = P(op, "/api/mpin/set", {"password": "wrong", "mpin": "628419"}); ok("first MPIN needs the account password", s == 403, j)
+for bad in ("1234", "1111", "12", "abcd", "6284191"):
     s, j = P(op, "/api/mpin/set", {"password": "operator1239x", "mpin": bad}); ok("weak/invalid MPIN refused: " + bad, s == 400, j)
-s, j = P(op, "/api/mpin/set", {"password": "operator1239x", "mpin": "4827"}); ok("operator sets MPIN", s == 200, j)
+s, j = P(op, "/api/mpin/set", {"password": "operator1239x", "mpin": "628419"}); ok("operator sets MPIN", s == 200, j)
 ok("mpinSet true after setting", G(op, "/api/me")[1]["user"].get("mpinSet") is True)
-s, j = P(op, "/api/mpin/set", {"oldMpin": "0000", "mpin": "5938"}); ok("change needs the old MPIN", s == 403, j)
-s, j = P(op, "/api/mpin/set", {"oldMpin": "4827", "mpin": "5938"}); ok("change with old MPIN works", s == 200, j)
-P(op, "/api/mpin/set", {"oldMpin": "5938", "mpin": "4827"})
+s, j = P(op, "/api/mpin/set", {"oldMpin": "0000", "mpin": "593817"}); ok("change needs the old MPIN", s == 403, j)
+s, j = P(op, "/api/mpin/set", {"oldMpin": "628419", "mpin": "593817"}); ok("change with old MPIN works", s == 200, j)
+P(op, "/api/mpin/set", {"oldMpin": "593817", "mpin": "628419"})
 # ---- batch to sign on
 iso_b = {"reactor":"R-301F","operator":"operator","shift":"A","startAt":T0,"checklistDone":True,"inp":{"alphaPinene":11000,"slurryAP":100,"tio2FreshCharge":12,"tio2SpentCharge":18,"feedPct":95}}
 s, j = P(op, "/api/drafts", {"payload": iso_b, "process": "Isomerisation"}); s, j = P(op, "/api/drafts/%d/start" % j["id"]); b = j["batch"]["no"]
@@ -52,7 +52,7 @@ r = G(op, "/api/bmr/batch/" + b)[1]; key = r["master"]["data"]["bom"][0]["key"]
 bom_signs = r["master"]["data"].get("bomSigns") or []
 ok("approved Isomerisation master has no BOM signature slots", bom_signs == [], bom_signs)
 SG = "/api/bmr/batch/%s/sign" % b; EN = "/api/bmr/batch/%s/entry" % b
-s, j = P(op, SG, {"target": "step:0:op", "secret": "4827"}); ok("MPIN signature works", s == 200 and j["extra"]["steps"]["0"]["op"]["by"] == "operator", j)
+s, j = P(op, SG, {"target": "step:0:op", "secret": "628419"}); ok("MPIN signature works", s == 200 and j["extra"]["steps"]["0"]["op"]["by"] == "operator", j)
 s, j = P(op, SG, {"target": "step:0:op", "secret": "operator123"}); ok("account password no longer signs", s == 403, j)
 s, j = P(op, SG, {"target": "step:0:op", "secret": "12"}); ok("MPIN must be 4 digits", s == 403, j)
 # ---- sign for another person
@@ -84,12 +84,12 @@ s, j = P(ad, "/api/users/nobody/mpin-reset", {}); ok("reset of unknown user is 4
 ok("users list shows mpinSet", any(u["id"] == "qc" and u["mpinSet"] is False for u in G(ad, "/api/users")[1]["users"]), G(ad, "/api/users")[1])
 P(qc, "/api/mpin/set", {"password": "qc123A9x", "mpin": "3846"})
 # ---- BOM signature policy: the approved F6 master intentionally has no BOM sign-off slots
-s, j = P(op, SG, {"target": "bom:%s:weighed" % key, "secret": "4827"})
+s, j = P(op, SG, {"target": "bom:%s:weighed" % key, "secret": "628419"})
 ok("BOM signing is rejected when the approved master has no BOM signature slots", s == 400 and "Signature slot not found" in j.get("error", ""), j)
 # ---- quick switch
 sv = change_and_relogin(sv, "supervisor", "super1239x", "super1239xA")
 s, j = P(op, "/api/quick-switch", {"userId": "supervisor", "mpin": "0000"}); ok("quick switch wrong MPIN refused", s == 403, j)
-s, j = P(op, "/api/quick-switch", {"userId": "operator", "mpin": "4827"}); ok("cannot switch to yourself", s == 400)
+s, j = P(op, "/api/quick-switch", {"userId": "operator", "mpin": "628419"}); ok("cannot switch to yourself", s == 400)
 s, j = P(op, "/api/quick-switch", {"userId": "supervisor", "mpin": "7251"}); ok("quick switch with MPIN gives a session for that user", s == 200 and j["user"]["id"] == "supervisor" and j["token"], j)
 c2 = A.app.test_client(); r = c2.get("/api/me", headers={"X-Session": j["token"]}); ok("new token is really the supervisor", r.status_code == 200 and r.json["user"]["id"] == "supervisor", r.json)
 ok("old tab session untouched", G(op, "/api/me")[1]["user"]["id"] == "operator")
@@ -115,9 +115,9 @@ s, j = P(qa, "/api/drafts", {"payload": iso_b, "process": "Isomerisation"}); ok(
 s, j = P(op, SG.replace("sign", "entry"), {"op": "bomAr", "key": key, "ar": "INP/2612/001"}); ok("A.R. entered first time (no correction)", s == 200 and not j["extra"].get("corrections"), j)
 s, j = P(op, EN, {"op": "bomAr", "key": key, "ar": "INP/2612/002"}); ok("changing an entered A.R. needs a reason + MPIN", s == 400, j)
 s, j = P(op, EN, {"op": "bomAr", "key": key, "ar": "INP/2612/002", "reason": "typo", "secret": "bad1"}); ok("A.R. change with wrong MPIN refused", s == 403, j)
-s, j = P(op, EN, {"op": "bomAr", "key": key, "ar": "INP/2612/002", "reason": "typo", "secret": "4827"}); ok("A.R. change recorded as correction ①", s == 200 and j["extra"]["corrections"][0]["no"] == 1 and j["extra"]["corrections"][0]["mark"] == "①" and j["extra"]["corrections"][0]["by"] == "operator", j)
+s, j = P(op, EN, {"op": "bomAr", "key": key, "ar": "INP/2612/002", "reason": "typo", "secret": "628419"}); ok("A.R. change recorded as correction ①", s == 200 and j["extra"]["corrections"][0]["no"] == 1 and j["extra"]["corrections"][0]["mark"] == "①" and j["extra"]["corrections"][0]["by"] == "operator", j)
 s, j = P(op, EN, {"op": "logAdd", "table": "t3", "values": ["03/12/2026", "10:00", "1.2", "2", "4", "50", "INP/2612/001"]})
-s, j = P(op, EN, {"op": "logStrike", "table": "t3", "index": 0, "reason": "wrong qty", "secret": "4827"}); ok("strike-through is correction ②", s == 200 and j["extra"]["corrections"][-1]["no"] == 2 and j["extra"]["corrections"][-1]["mark"] == "②", j)
+s, j = P(op, EN, {"op": "logStrike", "table": "t3", "index": 0, "reason": "wrong qty", "secret": "628419"}); ok("strike-through is correction ②", s == 200 and j["extra"]["corrections"][-1]["no"] == 2 and j["extra"]["corrections"][-1]["mark"] == "②", j)
 ok("struck row is kept and carries the mark", j["extra"]["logs"]["t3"][0]["struck"] and j["extra"]["logs"]["t3"][0]["values"][0], j)
 print("\nTOTAL %d  FAILED %d" % (N[0], F[0]))
 sys.exit(1 if F[0] else 0)
