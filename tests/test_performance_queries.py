@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime
 from unittest.mock import patch
 
 import core
@@ -60,8 +60,10 @@ class TransferPoolQueryTests(unittest.TestCase):
 
         cur = AlertCursor()
         cfg = {"qcFirst": 4, "qcRepeat": 4, "readingInterval": 0}
-        with patch.object(core, "get_all_cfg", return_value={"Esterification": cfg}), \\
-             patch.object(core, "refresh_area_alerts"):
+        with (
+            patch.object(core, "get_all_cfg", return_value={"Esterification": cfg}),
+            patch.object(core, "refresh_area_alerts"),
+        ):
             core.refresh_alerts(cur)
 
         self.assertEqual(len(cur.calls), 3)
@@ -72,8 +74,10 @@ class TransferPoolQueryTests(unittest.TestCase):
         original = core._ALERT_T[0]
         core._ALERT_T[0] = 100.0
         try:
-            with patch.object(core.time, "time", return_value=105.0), \\
-                 patch.object(core, "refresh_alerts") as refresh:
+            with (
+                patch.object(core.time, "time", return_value=105.0),
+                patch.object(core, "refresh_alerts") as refresh,
+            ):
                 core.maybe_refresh_alerts(object(), {}, force=False)
                 refresh.assert_not_called()
         finally:
