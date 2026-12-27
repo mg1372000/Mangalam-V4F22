@@ -135,6 +135,11 @@ s, j = P(op, UL + "/entry", {"op": "equipment", "selected": {"Tank": tank["items
 s, j = P(op, UL + "/entry", {"op": "equipment", "selected": {rg: ["R-301G"]}}); ok("older: reactor-only save keeps tank and filter (PR behaviour kept)", s == 200 and G(op, UL)[1]["extra"]["equipment"] == rec, j)
 ok("unrelated modules unaffected: bomAr / patch still work", P(op, UN + "/patch", {"fields": {"remarks": "ok"}})[0] == 200)
 
+# A production operator must be on the active shift roster before signing corrections.
+# Use the normal Admin API so the test exercises the same roster contract as production.
+s, roster = P(ad, "/api/roster/prod", {"users": ["operator"]})
+ok("operator is assigned to the active production roster before signing", s == 200 and "operator" in roster.get("prod", []), (s, roster))
+
 print("--- 4 recorded times")
 si = next(i for i, s_ in enumerate(md["steps"]) if not s_.get("ins") and s_.get("timing", "range") != "none")
 E = lambda **k: P(op, UN + "/entry", dict({"op": "stepTime", "index": si, "key": "from"}, **k))
@@ -142,7 +147,7 @@ s, j = E(value="2026-12-10T08:15"); ok("empty step time saves with one call", s 
 s, j = E(value="2026-12-10T08:15"); ok("same value again is fine", s == 200, j)
 s, j = E(value="2026-12-17T17:09"); ok("recorded UNSIGNED time cannot be overwritten without a reason", s == 400 and G(op, UN)[1]["extra"]["steps"][str(si)]["from"] == "2026-12-10T08:15", j)
 s, j = E(value="2026-12-17T17:09", reason="clock was wrong"); ok("reason without MPIN refused", s in (400, 403), j)
-s, j = E(value="2026-12-17T17:09", reason="clock was wrong", secret="0000"); ok("wrong MPIN refused", s == 403, j)
+s, j = E(value="2026-12-17T17:09", reason="clock was wrong", secret="000000"); ok("wrong six-digit MPIN refused", s == 403, j)
 ok("value still the original after refusals", G(op, UN)[1]["extra"]["steps"][str(si)]["from"] == "2026-12-10T08:15")
 n0 = len(G(op, UN)[1]["extra"].get("corrections", []))
 s, j = E(value="2026-12-11T09:00", reason="clock was wrong", secret=OPW); x = j["extra"]; c = x["corrections"][-1] if s == 200 else {}
