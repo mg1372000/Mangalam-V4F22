@@ -64,7 +64,7 @@ s, j = P(op, URL + "/entry", {"op": "stepVal", "index": si, "key": fk, "value": 
 s, j = P(op, URL + "/entry", {"op": "stepVal", "index": si, "key": fk, "value": mid + 2, "reason": "typo", "secret": OPW}); ok("signed step value corrected (numbered ②)", s == 200 and j["extra"]["corrections"][-1]["no"] == 1 and j["extra"]["steps"][str(si)]["hist"][0]["value"] == mid + 1, j)
 s, j = P(op, URL + "/entry", {"op": "stepTime", "index": si, "key": "from", "value": (now - timedelta(hours=2, minutes=7)).strftime("%Y-%m-%dT%H:%M"), "reason": "clock", "secret": OPW}); ok("signed step time corrected (numbered ③)", s == 200 and j["extra"]["corrections"][-1]["no"] == 2, j)
 s, j = P(op, URL + "/patch", {"inp": {"alphaPinene": 11500}}); ok("signed quantity cannot be changed without reason", s == 400, j)
-s, j = P(op, URL + "/patch", {"inp": {"alphaPinene": 11500}, "reason": "scale error", "secret": "9999"}); ok("wrong MPIN refused", s == 403, j)
+s, j = P(op, URL + "/patch", {"inp": {"alphaPinene": 11500}, "reason": "scale error", "secret": "999000"}); ok("wrong MPIN refused", s == 403, j)
 s, j = P(op, URL + "/patch", {"inp": {"alphaPinene": 11500}, "reason": "scale error", "secret": OPW}); ok("signed quantity changed with reason + MPIN -> numbered correction", s == 200 and j["extra"]["corrections"][-1]["no"] == 3 and j["extra"]["bom"][key]["usedHist"][0]["value"] == 11000, j)
 # ---- out-of-range value is saved but flagged in the audit
 lim = [f for f in iso["steps"][si]["fields"] if f.get("max") is not None]
@@ -80,11 +80,11 @@ ok("the sample is in the QC queue with its step remark", any(str(x.get("sentRema
 # ---- roles on the new final slots
 s, j = P(sv, URL + "/sign", {"target": "final:qa", "secret": "super1239x"}); ok("supervisor cannot sign QA slot", s == 403, j)
 s, j = P(ad, "/api/users", {"id": "qa2", "password": "Passw0rd1", "role": "qa", "name": "QA Two", "empNo": "Q2"}); ok("QA user created", s == 200, j)
-qa = cl("qa2", "Passw0rd1"); P(qa, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "6402"})
-s, j = P(qa, URL + "/sign", {"target": "final:qa", "secret": "6402"}); ok("QA refused before the Production Manager", s == 409, j)
-P(ad, "/api/users", {"id": "mg2", "password": "Passw0rd1", "role": "manager", "name": "Mgr Two", "empNo": "M2"}); mg2 = cl("mg2", "Passw0rd1"); P(mg2, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "8159"})
-s, j = P(mg2, URL + "/sign", {"target": "final:mgr", "secret": "8159"}); ok("Production Manager signs first", s == 200, j)
-s, j = P(qa, URL + "/sign", {"target": "final:qa", "secret": "6402"}); ok("QA signs final", s == 200, j)
+qa = cl("qa2", "Passw0rd1"); P(qa, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "640283"})
+s, j = P(qa, URL + "/sign", {"target": "final:qa", "secret": "640283"}); ok("QA refused before the Production Manager", s == 409, j)
+P(ad, "/api/users", {"id": "mg2", "password": "Passw0rd1", "role": "manager", "name": "Mgr Two", "empNo": "M2"}); mg2 = cl("mg2", "Passw0rd1"); P(mg2, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "815926"})
+s, j = P(mg2, URL + "/sign", {"target": "final:mgr", "secret": "815926"}); ok("Production Manager signs first", s == 200, j)
+s, j = P(qa, URL + "/sign", {"target": "final:qa", "secret": "640283"}); ok("QA signs final", s == 200, j)
 s, j = P(qa, URL + "/patch", {"fields": {"remarks": "qa edit"}}); ok("QA cannot edit batch fields", s == 403, j)
 # ---- state still lists every process
 st = G(ad, "/api/state")[1]

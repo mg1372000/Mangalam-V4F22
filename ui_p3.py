@@ -18,7 +18,7 @@ def login(p, u, pw, newpw=None):
         p.wait_for_timeout(1200)
     p.wait_for_timeout(900)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
-        p.fill("#mpOld", (newpw if (newpw and u!="x") else pw)); p.fill("#mpNew","4827"); p.fill("#mpNew2","4827"); p.click("#modalBody button.btn"); p.wait_for_timeout(600)
+        p.fill("#mpOld", (newpw if (newpw and u!="x") else pw)); p.fill("#mpNew","482715"); p.fill("#mpNew2","482715"); p.click("#modalBody button.btn"); p.wait_for_timeout(600)
 def nav(p, page): p.click("#nav button[data-page=%s]" % page); p.wait_for_timeout(900)
 def navs(p): return [b.inner_text().strip()[1:] for b in p.locator("#nav button").all() if b.is_visible()]
 def api(p, m, u, body=None): return p.evaluate("([m,u,b])=>api(m,u,b)", [m, u, body])

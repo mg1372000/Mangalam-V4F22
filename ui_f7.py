@@ -12,11 +12,11 @@ def http(m, path, body=None, tok=None):
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin123"})["token"]
 http("POST", "/api/change-password", {"old": "admin123", "new": "admin1239x"}, adm)
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin1239x"})["token"]   # the change ended the old session
-http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "4827"}, adm)
+http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "482715"}, adm)
 op = http("POST", "/api/login", {"id": "operator", "password": "operator123"})["token"]
 http("POST", "/api/change-password", {"old": "operator123", "new": "operator1239x"}, op)
 op = http("POST", "/api/login", {"id": "operator", "password": "operator1239x"})["token"]   # the change ended the old session
-http("POST", "/api/mpin/set", {"password": "operator1239x", "mpin": "4827"}, op)
+http("POST", "/api/mpin/set", {"password": "operator1239x", "mpin": "482715"}, op)
 import datetime
 T0 = (datetime.datetime.now() - datetime.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
 b_ = {"reactor": "R-301F", "operator": "operator", "shift": "A", "startAt": T0, "checklistDone": True, "inp": {"alphaPinene": 11000, "slurryAP": 100, "tio2FreshCharge": 12, "tio2SpentCharge": 18, "feedPct": 95}}
@@ -25,7 +25,7 @@ def login(p, u, pw):
     p.goto(URL); p.fill("#loginUser", u); p.fill("#loginPass", pw); p.click("#loginGate button.btn"); p.wait_for_timeout(1500)
 B = "/api/bmr/batch/%s/" % no
 http("POST", B + "entry", {"op": "bomAr", "key": "b1", "ar": "INP/1226/001"}, op)
-for i in range(3): http("POST", B + "sign", {"target": "step:%d:op" % i, "secret": "4827"}, op)
+for i in range(3): http("POST", B + "sign", {"target": "step:%d:op" % i, "secret": "482715"}, op)
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-proxy-server"])
     ctx = b.new_context(viewport={"width": 1400, "height": 1400}); p = ctx.new_page()
@@ -37,7 +37,7 @@ with sync_playwright() as pw:
     for val, why in (("11500", "scale reading"), ("11800", "re-weighed"), ("12000", "final weighing")):
         p.locator("#ebView .f1cw > .f1pen").first.click(); p.wait_for_timeout(300)
         p.locator("#ebView .f1cc button[title=Correct]").first.click(); p.wait_for_timeout(700)
-        p.fill("#ak_val", val); p.fill("#ak_reason", why); p.fill("#ak_password", "4827"); p.click("#akOk"); p.wait_for_timeout(1500)
+        p.fill("#ak_val", val); p.fill("#ak_reason", why); p.fill("#ak_password", "482715"); p.click("#akOk"); p.wait_for_timeout(1500)
     p.locator("#ebView .f1cw > .f1pen").first.click(); p.wait_for_timeout(300)
     txt = p.locator("#ebView .f1cc").first.inner_text()
     ok("card shows the strike-through chain and three footnotes ➀ ➁ ➂", all(x in txt for x in ("➀", "➁", "➂")), txt)

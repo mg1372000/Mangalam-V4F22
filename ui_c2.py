@@ -6,7 +6,7 @@ def ok(t, c, info=""):
     print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 def mk(ctx):
     p = ctx.new_page(); p.on("pageerror", lambda e: errs.append(str(e))); p.on("dialog", lambda d: (DLG.append(d.message), d.accept())); return p
-def login(p, u, pw, newpw=None, mpin="4827"):
+def login(p, u, pw, newpw=None, mpin="482715"):
     p.goto(URL); p.fill("#loginUser", u); p.fill("#loginPass", pw); p.click("#loginGate button.btn"); p.wait_for_timeout(900)
     if p.locator("#cpOld").count() and p.locator("#cpOld").is_visible():
         p.fill("#cpOld", pw); p.fill("#cpNew", newpw); p.fill("#cpNew2", newpw); p.click("#modalBody button.btn"); p.wait_for_timeout(1300)
@@ -18,7 +18,7 @@ def login(p, u, pw, newpw=None, mpin="4827"):
         p.fill("#mpOld", newpw or pw); p.fill("#mpNew", mpin); p.fill("#mpNew2", mpin); p.click("#modalBody button.btn"); p.wait_for_timeout(900)
 def nav(p, page): p.click("#nav button[data-page=%s]" % page); p.wait_for_timeout(900)
 def api(p, m, u, body=None): return p.evaluate("([m,u,b])=>api(m,u,b)", [m, u, body])
-def sign(p, mpin="4827", who=None):
+def sign(p, mpin="482715", who=None):
     p.wait_for_selector("#askModal:not(.hidden)")
     if who: p.select_option("#ak_signer", who)
     p.fill("#ak_password", mpin); p.click("#akOk"); p.wait_for_timeout(1000)
@@ -36,9 +36,9 @@ with sync_playwright() as pw:
     for uid, role in (("qa1", "qa"), ("mgr1", "manager")):
         api(ad, "POST", "/api/users", {"id": uid, "password": "Passw0rd1", "role": role, "name": uid.upper()})
     op = mk(ctx); login(op, "operator", "operator123", "operator1239x")
-    sv = mk(ctx); login(sv, "supervisor", "super123", "super1239x", "7251")
-    qa = mk(ctx); login(qa, "qa1", "Passw0rd1", "Passw0rd19x", "6402")
-    mg = mk(ctx); login(mg, "mgr1", "Passw0rd1", "Passw0rd19x", "8159")
+    sv = mk(ctx); login(sv, "supervisor", "super123", "super1239x", "725194")
+    qa = mk(ctx); login(qa, "qa1", "Passw0rd1", "Passw0rd19x", "640283")
+    mg = mk(ctx); login(mg, "mgr1", "Passw0rd1", "Passw0rd19x", "815926")
     nav(op, "batch")
     ok("Batch/BMR shows the list and a New Batch button, no old form", op.locator("#ebList button:has-text('New Batch')").is_visible() and not op.locator("#batchForm").is_visible())
     op.click("#procTabs button:has-text('Isomerisation')"); op.wait_for_timeout(600)
@@ -73,7 +73,7 @@ with sync_playwright() as pw:
     op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).locator("td.f1s >> nth=0 >> button").click(); sign(op)
     ok("operator signed step", "operator" in op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).inner_text().lower() and "Sign (Operator)" not in op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).inner_text())
     # sign supervisor slot at operator's screen using supervisor MPIN via dropdown
-    op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).locator("td.f1s >> nth=1 >> button").click(); sign(op, "7251", "supervisor")
+    op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).locator("td.f1s >> nth=1 >> button").click(); sign(op, "725194", "supervisor")
     ok("supervisor signed at operator's screen via dropdown, shown as entered by operator", "supervisor" in op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).inner_text() and "entered by operator" in op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).inner_text(), op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).inner_text()[:300])
     # changing a signed value requires reason+MPIN
     f.fill("11500"); f.dispatch_event("change"); op.wait_for_selector("#askModal:not(.hidden)")
@@ -88,11 +88,11 @@ with sync_playwright() as pw:
     op.fill("#rdT2", "141"); op.fill("#rdP22", "540"); op.click("#ebView button:has-text('Add reading')"); op.wait_for_timeout(1200)
     ok("reading added in Table 04 inside the e-BMR", "141" in op.inner_text("#ebView"), "")
     op.locator("#ebView tr:has-text('141') button[title=Correct]").first.click(); op.wait_for_timeout(700)
-    op.fill("#ak_val", "142"); op.fill("#ak_reason", "thermometer misread"); op.fill("#ak_password", "4827"); op.click("#akOk"); op.wait_for_timeout(1800)
+    op.fill("#ak_val", "142"); op.fill("#ak_reason", "thermometer misread"); op.fill("#ak_password", "482715"); op.click("#akOk"); op.wait_for_timeout(1800)
     op.locator("#ebView .f1cw > .f1pen").last.click(); op.wait_for_timeout(300)
     _tx = op.inner_text("#ebView")
     ok("reading correction: new value current, old struck through, footnote with reason", "142" in _tx and "thermometer misread" in _tx and op.locator("#ebView .f1old").count() >= 1, _tx[-400:])
-    _r = op.evaluate("""async()=>{try{await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'logAdd',table:'t3',values:['TiO2','10','kg','x']});const d=await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'logCorrect',table:'t3',index:0,col:1,value:'12',reason:'typing error',secret:'4827'});const c=d.extra.corrections.filter(z=>z.table==='t3');return c.length+':'+d.extra.logs.t3[0].values[1]+':'+c[0].old}catch(e){return 'ERR '+e.message}}""")
+    _r = op.evaluate("""async()=>{try{await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'logAdd',table:'t3',values:['TiO2','10','kg','x']});const d=await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'logCorrect',table:'t3',index:0,col:1,value:'12',reason:'typing error',secret:'482715'});const c=d.extra.corrections.filter(z=>z.table==='t3');return c.length+':'+d.extra.logs.t3[0].values[1]+':'+c[0].old}catch(e){return 'ERR '+e.message}}""")
     ok("log table cell correction stored (old value kept in footnote)", _r == "1:12:10", _r)
     op.locator("#ebView .f1cc").last.scroll_into_view_if_needed(); op.screenshot(path="/tmp/shots/tblcorr.png")
     ok("Table shown in the e-BMR", op.locator("#ebView table").count() >= 1)
@@ -109,13 +109,13 @@ with sync_playwright() as pw:
     ok("tank levels saved to the batch (auto-save)", bt["initialLevel"] == 10 and bt["finalLevel"] == 40, (bt["initialLevel"], bt["finalLevel"]))
     # QA + manager sign on their own screens
     mg.goto(URL); mg.wait_for_timeout(900); nav(mg, "batch"); mg.click("#procTabs button:has-text('Isomerisation')"); mg.wait_for_timeout(600); mg.locator("#ebList button:has-text('Open e-BMR')").first.click(); mg.wait_for_timeout(1500); tab(mg, 5)
-    mg.locator("#ebView button:has-text('e-Sign (Production Manager)')").click(); sign(mg, "8159")
+    mg.locator("#ebView button:has-text('e-Sign (Production Manager)')").click(); sign(mg, "815926")
     ok("Production Manager signs final", "MGR1" in mg.inner_text("#ebView") or "mgr1" in mg.inner_text("#ebView").lower())
     qa.goto(URL); qa.wait_for_timeout(900); 
-    api(qa, "POST", "/api/mpin/set", {"oldMpin": "6402", "mpin": "6402"}) if False else None
+    api(qa, "POST", "/api/mpin/set", {"oldMpin": "640283", "mpin": "640283"}) if False else None
     nav(qa, "batch"); qa.click("#procTabs button:has-text('Isomerisation')"); qa.wait_for_timeout(600); qa.locator("#ebList button:has-text('Open e-BMR')").first.click(); qa.wait_for_timeout(1500)
     tab(qa, 5)
-    qa.locator("#ebView button:has-text('e-Sign (QA)')").click(); sign(qa, "6402")
+    qa.locator("#ebView button:has-text('e-Sign (QA)')").click(); sign(qa, "640283")
     ok("QA signs the final slot", "QA1" in qa.inner_text("#ebView") or "qa1" in qa.inner_text("#ebView").lower())
     tab(op, 5)
     _ph = op.evaluate("(async()=>{const d=await api('GET','/api/bmr/batch/'+E2.no);return ebPrintHtml(d,DB.batches.find(x=>x.no===E2.no))})()"); ok("printed BMR has equipment, operations table, BOM, yield", all(x in _ph for x in ("BMR instruction", "Date &amp; time", "Bill of materials", "Equipment")) and "Yield" in _ph, _ph[:200])

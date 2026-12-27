@@ -12,7 +12,7 @@ def http(m, path, body=None, tok=None):
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin123"})["token"]
 http("POST", "/api/change-password", {"old": "admin123", "new": "admin1239x"}, adm)
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin1239x"})["token"]   # the change ended the old session
-http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "4827"}, adm)
+http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "482715"}, adm)
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-proxy-server"])
     ctx = b.new_context(viewport={"width": 1400, "height": 1200}); p = ctx.new_page()

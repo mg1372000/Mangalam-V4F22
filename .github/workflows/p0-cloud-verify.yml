@@ -131,6 +131,7 @@ jobs:
           run_suite test_f20.py p0_test_f20
           run_suite test_c.py p0_test_c
           run_suite test_sm.py p0_test_sm
+          run_suite test_mpin6.py p0_test_mpin6
 
       - name: PostgreSQL diagnostics
         if: failure()

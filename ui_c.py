@@ -18,9 +18,9 @@ with sync_playwright() as pw:
     p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
     p.wait_for_timeout(1200)
     ok("MPIN dialog opens right after the forced password change", p.locator("#mpOld").is_visible() and "Set your MPIN" in p.inner_text("#modalBody"))
-    p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "1234"); p.fill("#mpNew2", "1234"); p.click("#modalBody button.btn"); p.wait_for_timeout(1000)
-    ok("weak MPIN 1234 refused with message", "too easy" in p.inner_text("#mpErr"), p.inner_text("#mpErr"))
-    p.fill("#mpNew", "4827"); p.fill("#mpNew2", "4827"); p.click("#modalBody button.btn"); p.wait_for_timeout(700)
+    p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "123456"); p.fill("#mpNew2", "123456"); p.click("#modalBody button.btn"); p.wait_for_timeout(1000)
+    ok("weak MPIN 123456 refused with message", "too easy" in p.inner_text("#mpErr"), p.inner_text("#mpErr"))
+    p.fill("#mpNew", "482715"); p.fill("#mpNew2", "482715"); p.click("#modalBody button.btn"); p.wait_for_timeout(700)
     ok("MPIN saved (confirmation shown)", any("MPIN saved" in d for d in DLG), DLG)
     ok("profile reports MPIN set", p.evaluate("ME.mpinSet") is True)
     # operator signs on a BMR with MPIN
@@ -32,12 +32,12 @@ with sync_playwright() as pw:
     o.wait_for_timeout(1200)
     o.click("#modalBody button.secondary"); o.wait_for_timeout(300)
     ok("'Later' lets the user continue", not o.locator("#mpOld").is_visible())
-    r = o.evaluate("async()=>{try{await api('POST','/api/mpin/set',{password:'operator1239x',mpin:'5938'});return 'ok'}catch(e){return e.message}}")
+    r = o.evaluate("async()=>{try{await api('POST','/api/mpin/set',{password:'operator1239x',mpin:'593826'});return 'ok'}catch(e){return e.message}}")
     ok("MPIN set via API from the page", r == "ok", r)
     # quick switch from the profile menu helper
-    r = o.evaluate("async()=>{try{const x=await api('POST','/api/quick-switch',{userId:'admin',mpin:'0000'});return 'ok'}catch(e){return e.message}}")
+    r = o.evaluate("async()=>{try{const x=await api('POST','/api/quick-switch',{userId:'admin',mpin:'000111'});return 'ok'}catch(e){return e.message}}")
     ok("quick switch with wrong MPIN shows a clear message", "wrong MPIN" in r, r)
-    r = o.evaluate("async()=>{const x=await api('POST','/api/quick-switch',{userId:'admin',mpin:'4827'});return x.user.id}")
+    r = o.evaluate("async()=>{const x=await api('POST','/api/quick-switch',{userId:'admin',mpin:'482715'});return x.user.id}")
     ok("quick switch with the right MPIN returns the admin", r == "admin", r)
     # Admin reset button
     p.evaluate("loadState&&0"); p.click("#nav button[data-page=users]"); p.wait_for_timeout(1000)

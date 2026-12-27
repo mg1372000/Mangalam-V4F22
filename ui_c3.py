@@ -13,7 +13,7 @@ def login(p, u, pw, newpw):
     p.fill("#loginUser", u); p.fill("#loginPass", newpw); p.click("#loginGate button.btn")
     p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
     p.wait_for_timeout(1200)
-    p.fill("#mpOld", newpw); p.fill("#mpNew", "4827"); p.fill("#mpNew2", "4827"); p.click("#modalBody button.btn"); p.wait_for_timeout(700)
+    p.fill("#mpOld", newpw); p.fill("#mpNew", "482715"); p.fill("#mpNew2", "482715"); p.click("#modalBody button.btn"); p.wait_for_timeout(700)
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-proxy-server"])
     ctx = b.new_context(viewport={"width": 1400, "height": 1000}); ad = mk(ctx); login(ad, "admin", "admin123", "admin1239x")

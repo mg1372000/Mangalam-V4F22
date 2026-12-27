@@ -1,8 +1,8 @@
-"""Test helper: lets the older API tests (which sign with the account password) sign with the 4-digit MPIN.
+"""Test helper: lets the older API tests (which sign with the account password) sign with the 6-digit MPIN.
 Whenever a test client sends its own current password in a signature call, it is replaced by that user's MPIN
 (set automatically on first use). Wrong values such as "bad" are left alone so that wrong-signature tests still test something."""
 from flask.testing import FlaskClient
-MP = "4827"
+MP = "482715"
 _orig = FlaskClient.open
 EXCL = ("/api/login", "/api/change-password", "/api/mpin/set", "/api/users", "/api/quick-switch", "/api/reset-password", "/api/bmr/batch")
 def _open(self, *a, **kw):

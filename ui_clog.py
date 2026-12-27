@@ -6,7 +6,7 @@ def ok(t, c, info=""):
     print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 def mk(ctx):
     p = ctx.new_page(); p.on("pageerror", lambda e: errs.append(str(e))); p.on("dialog", lambda d: (DLG.append(d.message), d.accept())); return p
-def login(p, u, pw, newpw=None, mpin="4827"):
+def login(p, u, pw, newpw=None, mpin="482715"):
     p.goto(URL); p.fill("#loginUser", u); p.fill("#loginPass", pw); p.click("#loginGate button.btn"); p.wait_for_timeout(900)
     if p.locator("#cpOld").count() and p.locator("#cpOld").is_visible():
         p.fill("#cpOld", pw); p.fill("#cpNew", newpw); p.fill("#cpNew2", newpw); p.click("#modalBody button.btn"); p.wait_for_timeout(1300)
@@ -18,7 +18,7 @@ def login(p, u, pw, newpw=None, mpin="4827"):
         p.fill("#mpOld", newpw or pw); p.fill("#mpNew", mpin); p.fill("#mpNew2", mpin); p.click("#modalBody button.btn"); p.wait_for_timeout(900)
 def nav(p, page): p.click("#nav button[data-page=%s]" % page); p.wait_for_timeout(900)
 def api(p, m, u, body=None): return p.evaluate("([m,u,b])=>api(m,u,b)", [m, u, body])
-def sign(p, mpin="4827", who=None):
+def sign(p, mpin="482715", who=None):
     p.wait_for_selector("#askModal:not(.hidden)")
     if who: p.select_option("#ak_signer", who)
     p.fill("#ak_password", mpin); p.click("#akOk"); p.wait_for_timeout(1000)
@@ -51,7 +51,7 @@ with sync_playwright() as pw:
     ok("switching with unsaved changes is refused", any("unsaved" in m.lower() for m in DLG) and "502C1" in ad.locator("#clogadm .calist.on").inner_text(), DLG[-1:])
     ad.click("#clogadm button:has-text('Discard changes')"); ad.wait_for_timeout(500)
     ad.locator("#clogadm table input").nth(0).fill("Feed flow"); ad.click("#caSave"); ad.wait_for_selector("#askModal:not(.hidden)")
-    ad.fill("#ak_reason", "UI test rename"); sign(ad, "4827"); ad.wait_for_timeout(1000)
+    ad.fill("#ak_reason", "UI test rename"); sign(ad, "482715"); ad.wait_for_timeout(1000)
     ok("saved: change log shows the entry", "UI test rename" in ad.inner_text("#clogadm"), ad.inner_text("#clogadm")[-300:])
     # ---- operator log sheet
     nav(op, "clog"); op.wait_for_timeout(900)
@@ -62,7 +62,7 @@ with sync_playwright() as pw:
     ok("8 hourly rows with FIC5101 header", op.locator("#clog table.cltab tbody tr").count() == 8 and "FIC5101" in op.inner_text("#clog table.cltab thead"))
     inp = op.locator("#clog table.cltab tbody tr").nth(0).locator("input.clin").nth(0)
     inp.fill("1200"); inp.dispatch_event("change"); op.wait_for_timeout(700)
-    op.locator("#clog table.cltab tbody tr").nth(0).locator("button:has-text('Sign')").click(); sign(op, "4827")
+    op.locator("#clog table.cltab tbody tr").nth(0).locator("button:has-text('Sign')").click(); sign(op, "482715")
     ok("hour signed: Hours signed 1 of 24 and row locked", "Hours signed 1 of 24" in op.inner_text("#clog") and op.locator("#clog table.cltab tbody tr").nth(0).locator("input.clin").nth(0).is_disabled())
     ok("Reviewed By locked until Done By (no sign button)", op.locator("#clog button:has-text('Sign')").count() >= 1 and "Reviewed By" in op.inner_text("#clog"))
     op.click("#clog button:has-text('Sample')"); op.wait_for_selector("#askModal:not(.hidden)"); op.fill("#ak_remark", "hourly"); op.click("#akOk"); op.wait_for_timeout(1000)

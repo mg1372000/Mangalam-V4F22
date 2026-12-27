@@ -37,8 +37,12 @@ reach the server.** Other roles (Manager, QA) are created in User Management.
 
 - New passwords need 8 or more characters with letters and digits.
 - A password change signs that user out everywhere; sign in again.
-- Signatures use a personal 4-digit MPIN, set after first sign-in. Five wrong tries lock it for a
-  time; an Admin can reset it.
+- Signatures use a personal 6-digit MPIN, set after first sign-in. No repeated or sequential digits,
+  employee number or 19xx/20xx year pattern. An older 4-digit MPIN must be changed before signing.
+- Wrong tries count against the signed-in account that typed them. Five lock it for 5 minutes, then
+  30 minutes, then 24 hours; an Admin MPIN reset clears the level.
+- Admin, supervisors, QC Supervisor, Manager and QA may sign at any time. Operators and QC must be
+  ticked on the duty roster; while nobody is ticked, all active operators / QC may sign.
 - Idle sign-out defaults to 15 minutes (Admin setting).
 
 ## Bulk users

@@ -6,7 +6,7 @@ def ok(t, c, info=""):
     print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 def mk(ctx):
     p = ctx.new_page(); p.on("pageerror", lambda e: errs.append(str(e))); p.on("dialog", lambda d: (DLG.append(d.message), d.accept())); return p
-def login(p, u, pw, newpw=None, mpin="4827"):
+def login(p, u, pw, newpw=None, mpin="482715"):
     p.goto(URL); p.fill("#loginUser", u); p.fill("#loginPass", pw); p.click("#loginGate button.btn"); p.wait_for_timeout(900)
     if p.locator("#cpOld").count() and p.locator("#cpOld").is_visible():
         p.fill("#cpOld", pw); p.fill("#cpNew", newpw); p.fill("#cpNew2", newpw); p.click("#modalBody button.btn"); p.wait_for_timeout(1300)

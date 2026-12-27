@@ -18,12 +18,12 @@ def ok(t, c, info=""):
 ad = cl("admin", "admin123")
 def mkuser(i, role):
     s, j = P(ad, "/api/users", {"id": i, "password": "Passw0rd1", "role": role, "name": i.upper(), "empNo": i}); assert s == 200, j
-    c = cl(i, "Passw0rd1"); P(c, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "4827"}); return c
+    c = cl(i, "Passw0rd1"); P(c, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "482715"}); return c
 op1, op2, op3, op4 = (mkuser("opa", "operator"), mkuser("opb", "operator"), mkuser("opc", "operator"), mkuser("opd", "operator"))
 sv1, sv2, sv3 = mkuser("sva", "supervisor"), mkuser("svb", "supervisor"), mkuser("svc", "supervisor")
 qa1, qa2 = mkuser("qca", "qc"), mkuser("qcb", "qc"); qm = mkuser("qcm", "qc_supervisor"); mg = mkuser("mgr", "manager")
 PR = "Isomerisation"
-def accept(c, hid, secret="4827", d="Confirmed", reason=""): return P(c, "/api/handovers/%d/decision" % hid, {"decision": d, "password": secret, "reason": reason})
+def accept(c, hid, secret="482715", d="Confirmed", reason=""): return P(c, "/api/handovers/%d/decision" % hid, {"decision": d, "password": secret, "reason": reason})
 # ---------------- operator handover to up to 3
 s, j = P(op1, "/api/handovers", {"process": PR, "incomings": ["opa", "opb"]}); ok("cannot hand over to yourself", s == 400, j)
 s, j = P(op1, "/api/handovers", {"process": PR, "incomings": ["opb", "opc", "opd", "operator"]}); ok("more than 3 incoming refused", s == 400, j)
@@ -39,7 +39,7 @@ ho = [x for x in G(op1, "/api/state")[1]["handovers"] if x["id"] == h1][0]; ok("
 # not picked
 s, j = P(op1, "/api/handovers", {"process": PR, "incomings": ["opb", "opc"]}); h2 = j["id"]
 s, j = accept(op4, h2); ok("someone who was not picked cannot accept", s == 403, j)
-s, j = accept(op2, h2, secret="1111"); ok("wrong MPIN does not accept", s == 403, j)
+s, j = accept(op2, h2, secret="111333"); ok("wrong MPIN does not accept", s == 403, j)
 s, j = accept(op2, h2, d="Rejected"); ok("decline needs a reason", s == 400, j)
 s, j = accept(op2, h2, d="Rejected", reason="busy"); ok("one declines: still waiting for the other", s == 200 and j.get("stillPending"), j)
 ho = [x for x in G(op1, "/api/state")[1]["handovers"] if x["id"] == h2][0]; ok("declined person removed from list; still Pending", ho["incomings"] == ["opc"] and ho["status"] == "Pending", ho)
@@ -72,7 +72,7 @@ s, j = P(sv1, "/api/roster/prod", {"users": ["opa", "sva"]}); ok("only operators
 s, j = P(sv1, "/api/roster/prod", {"users": ["opa", "opb"]}); ok("supervisor ticks opa, opb", s == 200 and j["prod"] == ["opa", "opb"], j)
 gj = G(op1, "/api/signers")[1]; sg = {u["id"] for u in gj["users"]}
 ok("signers list carries each section's ticked operators", gj["bySection"]["Isomerisation"] == ["opa", "opb"] and gj["bySection"]["Column"] == ["opa", "opb"], gj["bySection"])
-ok("operators are all listed; the screen filters by section", {"opa", "opb", "opc", "opd"} <= sg, sg)
+ok("once operators are ticked, only ticked operators are offered as signers", {"opa", "opb"} <= sg and not {"opc", "opd"} & sg, sg)
 ok("other roles unaffected (supervisors, QC, admin all still listed)", {"sva", "svb", "qca", "qcm", "admin"} <= sg)
 # ---- per-section lists
 s, j = P(sv1, "/api/roster/prod", {"sections": {"Isomerisation": ["opa"], "Esterification": ["opb", "opc"], "DCS": ["opd"]}}); ok("per-section lists saved (incl. DCS)", s == 200 and j["bySection"]["Isomerisation"] == ["opa"] and j["bySection"]["Esterification"] == ["opb", "opc"] and j["bySection"]["DCS"] == ["opd"], j.get("bySection"))

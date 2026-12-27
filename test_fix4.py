@@ -142,7 +142,7 @@ s, j = E(value="2026-12-10T08:15"); ok("empty step time saves with one call", s 
 s, j = E(value="2026-12-10T08:15"); ok("same value again is fine", s == 200, j)
 s, j = E(value="2026-12-17T17:09"); ok("recorded UNSIGNED time cannot be overwritten without a reason", s == 400 and G(op, UN)[1]["extra"]["steps"][str(si)]["from"] == "2026-12-10T08:15", j)
 s, j = E(value="2026-12-17T17:09", reason="clock was wrong"); ok("reason without MPIN refused", s in (400, 403), j)
-s, j = E(value="2026-12-17T17:09", reason="clock was wrong", secret="0000"); ok("wrong MPIN refused", s == 403, j)
+s, j = E(value="2026-12-17T17:09", reason="clock was wrong", secret="000111"); ok("wrong MPIN refused", s == 403, j)
 ok("value still the original after refusals", G(op, UN)[1]["extra"]["steps"][str(si)]["from"] == "2026-12-10T08:15")
 n0 = len(G(op, UN)[1]["extra"].get("corrections", []))
 s, j = E(value="2026-12-11T09:00", reason="clock was wrong", secret=OPW); x = j["extra"]; c = x["corrections"][-1] if s == 200 else {}
@@ -162,7 +162,7 @@ if bt.get("reactionStart"):
 s, j = P(op, UN + "/patch", {"fields": {"reactionStart": "2026-12-16T10:00"}}); ok("empty reaction start saves with one call", s == 200 and j["batchRec"]["reactionStart"] == "2026-12-16T10:00", j)
 s, j = P(op, UN + "/patch", {"fields": {"reactionStart": "2026-12-16T10:00"}}); ok("reaction start: same value again is fine", s == 200, j)
 s, j = P(op, UN + "/patch", {"fields": {"reactionStart": "2026-12-17T11:11"}}); ok("recorded reaction start cannot be overwritten without a reason", s == 400 and G(op, "/api/state")[1]["batches"][0] is not None and next(b_ for b_ in G(op, "/api/state")[1]["batches"] if b_["no"] == nb)["reactionStart"] == "2026-12-16T10:00", j)
-s, j = P(op, UN + "/patch", {"fields": {"reactionStart": "2026-12-17T11:11"}, "reason": "entered wrong day", "secret": "0000"}); ok("wrong MPIN refused", s == 403, j)
+s, j = P(op, UN + "/patch", {"fields": {"reactionStart": "2026-12-17T11:11"}, "reason": "entered wrong day", "secret": "000111"}); ok("wrong MPIN refused", s == 403, j)
 nc = len(G(op, UN)[1]["extra"].get("corrections", []))
 s, j = P(op, UN + "/patch", {"fields": {"reactionStart": "2026-12-17T11:11"}, "reason": "entered wrong day", "secret": OPW})
 cc = j["extra"]["corrections"][-1] if s == 200 else {}
