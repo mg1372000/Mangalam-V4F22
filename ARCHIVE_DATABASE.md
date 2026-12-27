@@ -12,7 +12,7 @@ The application keeps the active PostgreSQL database as the operational source o
 
 ## Eligibility and record coverage
 
-Only batches in `Verified` or `Released` status are eligible. The automatic trigger runs after the active verification request has committed. A failed archive connection/schema leaves the active BMR untouched and the outbox retryable.
+Only batches in `Released` status are eligible. A Verified batch can still be edited in the active application; automatic transfer therefore runs only after the final release request has committed and normal BMR edits are locked. A failed archive connection/schema leaves the active BMR untouched and the outbox retryable.
 
 Each snapshot includes the batch row and its known linked records:
 - BMR execution data, referenced master version and process metadata
