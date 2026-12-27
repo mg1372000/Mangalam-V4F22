@@ -95,6 +95,27 @@ def _snapshot_batch(batch_no):
             cur, "batch_sources",
             "SELECT * FROM batch_sources WHERE batch_no=%s OR src_batch=%s ORDER BY id",
             (batch_no, batch_no))
+        linked_batches = sorted({x.get("src_batch") for x in tables["batch_sources"] if x.get("src_batch")}
+                                | {x.get("batch_no") for x in tables["batch_sources"] if x.get("batch_no")}
+                                - {batch_no})
+        if linked_batches:
+            tables["related_batches"] = _rows(
+                cur, "batches",
+                "SELECT * FROM batches WHERE batch_no = ANY(%s) ORDER BY batch_no",
+                (linked_batches,))
+            tables["related_batch_samples"] = _rows(
+                cur, "samples",
+                "SELECT * FROM samples WHERE batch_no = ANY(%s) ORDER BY batch_no,id",
+                (linked_batches,))
+            related_sample_ids = [int(x["id"]) for x in tables["related_batch_samples"] if x.get("id") is not None]
+            tables["related_sample_history"] = _rows(
+                cur, "sample_history",
+                "SELECT * FROM sample_history WHERE sample_id = ANY(%s) ORDER BY id",
+                (related_sample_ids,)) if related_sample_ids else []
+        else:
+            tables["related_batches"] = []
+            tables["related_batch_samples"] = []
+            tables["related_sample_history"] = []
         tables["batch_bmr"] = _rows(
             cur, "batch_bmr",
             "SELECT * FROM batch_bmr WHERE batch_no=%s", (batch_no,))
@@ -422,7 +443,10 @@ def _build_archive_pdf(row):
                          ("batch_sources","Batch source traceability"),
                          ("material_transactions","Material transactions"),
                          ("qc_results","Legacy QC results"),
-                         ("audit_log_matches","Related audit-log matches")):
+                         ("audit_log_matches","Related audit-log matches"),
+                         ("related_batches","Source / linked batch snapshots"),
+                         ("related_batch_samples","Source batch QC samples"),
+                         ("related_sample_history","Source batch QC history")):
         records = tables.get(key) or []
         if records:
             story.append(Paragraph(heading, styles["ArchiveHeading"]))
