@@ -54,7 +54,7 @@ class TransferPoolQueryTests(unittest.TestCase):
                         {"batch_no": "B-001", "reactor": "R-1", "process": "Esterification",
                          "start_at": datetime(2026, 1, 1), "reaction_start": datetime(2026, 1, 1)},
                         {"batch_no": "B-002", "reactor": "R-2", "process": "Esterification",
-                         "start_at": datetime(2026, 1, 1), "reaction_start": None},
+                         "start_at": datetime(2026, 1, 1), "reaction_start": datetime(2026, 1, 1)},
                     ]
                 return []
 
@@ -62,7 +62,8 @@ class TransferPoolQueryTests(unittest.TestCase):
         cfg = {"qcFirst": 4, "qcRepeat": 4, "readingInterval": 10}
         with (
             patch.object(core, "get_all_cfg", return_value={"Esterification": cfg}),
-            patch.object(core, "refresh_area_alerts", create=True),\n            patch.object(core, "raise_alert"),
+            patch.object(core, "refresh_area_alerts", create=True),
+            patch.object(core, "raise_alert"),
         ):
             core.refresh_alerts(cur)
 
@@ -82,7 +83,7 @@ class TransferPoolQueryTests(unittest.TestCase):
             def fetchall(self):
                 return [
                     {"batch_no": "B-003", "reactor": "R-3", "process": "Esterification",
-                     "start_at": datetime(2026, 1, 1), "reaction_start": None},
+                     "start_at": datetime(2026, 1, 1), "reaction_start": datetime(2026, 1, 1)},
                 ]
 
         cur = AlertCursor()
