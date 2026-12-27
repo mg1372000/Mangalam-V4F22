@@ -2,7 +2,7 @@
 
 **Repository:** `mg1372000/Mangalam-V4F22`  
 **Branch:** `p0-sample-management`  
-**Current branch HEAD:** `31a32091e2e9d6dfeeb276550bc6511e994090eb` (documentation-only update)
+**Verified branch checkpoint before this documentation reconciliation:** `a64bc91c7b4c4548f62021db4e4130d6bca31377` (latest commit at audit start; documentation-only update)
 **Latest fully tested code SHA:** `c218a906e113aeee299d9200adb8955a9356d47b`  
 **Latest automatic CI:** [P0 Cloud Verification #52103382383](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/52103382383)  
 **CI result:** FAILED — source compile/session tests PASS; PostgreSQL and browser regression jobs FAIL.  
@@ -104,3 +104,26 @@ Use a literal forward slash `/` as the path separator in ordinary URLs. Example:
 
 ### Current release status
 **NOT READY.** Latest HEAD has failing P0 CI, BMR version-history behavior conflicts with the documented requirement, sample cooldown/result reuse is not implemented, and final historical BMR/sample/QC, signature, audit, permission and migration review remains outstanding.
+
+
+## Cross-chat backlog reconciliation — 2026-12-27
+
+### Existing-started-BMR batch-number editing — MISSING
+The user-approved requirement is: Admin controls an ON/OFF setting; when enabled, Operator, Supervisor and Manager may change the batch number on an already-started BMR. Server-side validation must reject duplicates transactionally and preserve all linked production records, signatures and audit history. The requested UI should support the change on an existing started BMR, not only before batch start.
+
+Current source evidence:
+- The eBMR metadata in `static/js/75_ebmr_page.js` renders the batch number as plain text; no edit control is present.
+- `sections/batches.py::_save_batch()` looks up the existing batch by `batch_no` and updates other fields, but does not implement batch-number rename or the requested role/config gate.
+- `core.py::DEFAULT_CFG` and the inspected Admin settings route contain no batch-number-edit setting.
+- `schema/020_batches.sql` defines `batches.batch_no` as the primary key and other tables reference it. A safe rename therefore requires a complete dependency/reference inventory and transactional strategy; changing only the batches row would break linked BMR, QC, sample, material, source and audit references.
+
+Status: not implemented; no code or migration changed in this audit. Before code changes, shared-file overlap must be coordinated: `sections/batches.py` differs across P0, developer and ui-design; `core.py` and related security-sensitive files also overlap with security-hardening. Do not edit security-hardening or weaken any permissions. Preserve the old/new batch number in an immutable audit event and retain all historical records.
+
+### BMR master version-history regression — confirmed blocker
+The continuation audit above remains valid: latest P0 code CI reported four API failures in `test_b.py` and two browser failures in `ui_b.py` because `bmr_master_save()` updates a version row in place, contrary to `BMR_MASTER.md`. A safe fix must preserve old master rows and existing batch snapshots. `sections/bmr.py` overlaps with developer/ui-design/security-hardening changes; this overlap is reported before any modification. No source change has been made.
+
+### Branch / PR reconciliation
+- P0 branch checkpoint at audit start: `a64bc91c7b4c4548f62021db4e4130d6bca31377`; the commit only updates this task document.
+- P0 compares as diverged from `main` (200 commits ahead, 16 behind at this checkpoint). Do not merge or rebase automatically; review the 16 commits now on main separately.
+- PR #2 (H1/M1) and PR #7 (MPIN hardening) are now closed as merged into `main`. PR #3 (UI responsive), #4 (QA integration) and #5 (H1/M1 into P0) are closed as merged into P0. PR #1 is closed without merge. No open PR was returned by the repository-wide PR listing.
+- No merge, deployment, production database access or security-hardening branch edit was performed in this reconciliation.
