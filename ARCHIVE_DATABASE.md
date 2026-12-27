@@ -73,13 +73,12 @@ The `.github/workflows/archive-tests.yml` workflow runs this suite on pushes and
 
 ### Current execution evidence
 
-GitHub Actions run `52040775820` completed successfully on commit
-`dc1761c4c39776c40e92d536522a268209795650` and ran 8 archive unit tests.
-Four additional transfer/retrieval endpoint tests and subsequent archive code
-refinements were committed after that run. They are present in the current
-12-test suite, but a successful run against the final branch tip has not been
-confirmed. Treat those final tests as **not independently verified** until
-the next Actions run completes.
+GitHub Actions run `52041432111` completed successfully on commit
+`66e23a636feb85c847e77ca6b87f079f37d29afe`: the archive UI JavaScript syntax
+check passed and all 13 archive unit tests passed. The P0 Cloud Verification
+workflow run `52041432103` also passed its source compile and session-security
+job. Its broader PostgreSQL API and Chromium regression jobs were still
+running when this note was written; check the run before release approval.
 
 The current test file does not substitute for integration acceptance. Before production use, test with two disposable PostgreSQL databases:
 1. Released batch with all dependent BMR/QC/history rows transfers and counts/checksum reconcile.
