@@ -82,4 +82,27 @@ ok("card: total production from shift totals", cc.get("totals", {}).get("feed") 
 ok("card: latest analysis from QC (A.R., total 100, IBA 90)", (cc.get("analysis") or {}).get("ar") == "INP/1226/501" and cc["analysis"]["total"] == 100 and cc["analysis"]["top"][0]["name"] == "IBA" and cc["analysis"]["bad"] is False, cc.get("analysis"))
 ok("card: status and last reading", cc.get("status") in ("Running", "Day signed") and cc.get("last") and cc["last"]["items"], cc)
 s, j = G(op, "/api/clog/dashboard?date=bad"); ok("dashboard refuses a bad date", s == 400, j)
+
+# ---- Column Master / logsheet association (non-destructive mapping)
+s, j = G(ad, "/api/clog/columns")
+ok("logsheet API exposes Column Master options", s == 200 and isinstance(j.get("equipmentOptions"), list), j.get("equipmentOptions"))
+if j.get("equipmentOptions"):
+    equip_name = j["equipmentOptions"][0]
+    linked = copy.deepcopy(cols["502C1"])
+    linked["equipmentName"] = equip_name
+    s, out = save(linked, reason="test explicit equipment mapping")
+    ok("existing logsheet can be linked to a Column Master record", s == 200 and out.get("version") == 2, out)
+    s, j2 = G(ad, "/api/clog/columns")
+    current = next((x for x in j2["columns"] if x["id"] == "502C1"), {})
+    ok("saved mapping is returned to the admin UI", current.get("equipmentName") == equip_name, current)
+    duplicate = copy.deepcopy(cols["503C1"])
+    duplicate["equipmentName"] = equip_name
+    s, out = save(duplicate, reason="test duplicate equipment mapping")
+    ok("one Column Master record cannot be linked twice", s == 400, out)
+else:
+    print("BLOCKED Column Master association tests: test database has no Column Master records")
+invalid = copy.deepcopy(cols["502C1"])
+invalid["equipmentName"] = "__NOT_A_REAL_COLUMN_MASTER_RECORD__"
+s, out = save(invalid, reason="test invalid equipment mapping")
+ok("unknown Column Master link is refused", s == 400, out)
 print("TOTAL", N[0], "FAIL", F[0])

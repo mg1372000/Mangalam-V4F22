@@ -51,10 +51,13 @@ function clDraw(){const el=$('clog');if(!el)return;const c=clCol();
  const sy=window.scrollY;$('clBody').innerHTML=CL.tab==='d'?clDaily(c):clShift(c,+CL.tab);window.scrollTo(0,sy)}
 async function renderClog(){const k=CL.keepOnce;CL.keepOnce=false;await clLoad(!!k)}
 /* ------------------------------------------------ Admin: Column editor */
-const CA={cols:[],sel:null,draft:null,dirty:false,units:[],equipment:[],log:[],orig:null};
+const CA={cols:[],sel:null,draft:null,dirty:false,units:[],equipment:[],log:[],orig:null,pendingEquipment:''};
 const caClone=o=>JSON.parse(JSON.stringify(o));
-async function renderClogAdm(){const r=await api('GET','/api/clog/columns');CA.cols=r.columns;CA.units=r.units;CA.equipment=r.equipmentOptions||[];const l=await api('GET','/api/clog/changes');CA.log=l.changes;if(!CA.sel||!CA.cols.find(c=>c.id===CA.sel)){CA.sel=(CA.cols[0]||{}).id;}caOpen(CA.sel,true)}
+async function renderClogAdm(){const r=await api('GET','/api/clog/columns');CA.cols=r.columns;CA.units=r.units;CA.equipment=r.equipmentOptions||[];const l=await api('GET','/api/clog/changes');CA.log=l.changes;
+ if(CA.pendingEquipment){const equip=CA.pendingEquipment;CA.pendingEquipment='';const linked=CA.cols.find(c=>c.equipmentName===equip);if(linked){caOpen(linked.id,true)}else{caNew();CA.draft.equipmentName=equip;CA.dirty=true;caDraw()}return}
+ if(!CA.sel||!CA.cols.find(c=>c.id===CA.sel)){CA.sel=(CA.cols[0]||{}).id;}caOpen(CA.sel,true)}
 function caOpen(id,force){if(!force&&CA.dirty){alert('You have unsaved changes. Save or discard them first.');return}const c=CA.cols.find(x=>x.id===id);CA.sel=id;CA.draft=c?caClone(c):null;CA.orig=c?c.id:null;CA.dirty=false;caDraw()}
+function openColumnLogsheet(equipmentName){CA.pendingEquipment=equipmentName;showPage('clogadm')}
 function caNew(){if(CA.dirty){alert('You have unsaved changes. Save or discard them first.');return}CA.draft={id:'',name:'',equipmentName:'',reviewer:'Checked By',active:true,params:[{name:'Feed',tag:'',unit:'Kg/Hr',min:null,max:null}],shifts:['07:00','15:00','23:00'],totals:{feed:true,top:true,bottom:true},comps:[],sums:[],signoff:{chk:true,qa:true}};CA.orig='';CA.sel='';CA.dirty=true;caDraw()}
 function caDup(){if(!CA.draft)return;if(CA.dirty){alert('Save or discard the changes first.');return}const d=caClone(CA.draft);d.id=d.id+'-COPY';d.params.forEach(p=>delete p.key);CA.draft=d;CA.orig='';CA.sel='';CA.dirty=true;caDraw()}
 function caSet(f,v){CA.draft[f]=v;CA.dirty=true;caDraw()}function caTxt(f,v){CA.draft[f]=v;CA.dirty=true;caMark()}

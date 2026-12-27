@@ -39,4 +39,4 @@ ALTER TABLE clog_columns ADD COLUMN IF NOT EXISTS sums JSONB NOT NULL DEFAULT '[
 -- Optional explicit link to the existing Column Master equipment record.
 -- Nullable rollout preserves all existing logsheet IDs and historical sheet rows.
 ALTER TABLE clog_columns ADD COLUMN IF NOT EXISTS equipment_name TEXT;
-CREATE INDEX IF NOT EXISTS ix_clog_equipment_name ON clog_columns (equipment_name);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_clog_equipment_name ON clog_columns (equipment_name) WHERE equipment_name IS NOT NULL;
