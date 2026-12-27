@@ -21,7 +21,7 @@ Each snapshot includes the batch row and its known linked records:
 - Material transactions, request IDs and alerts associated with the batch
 - Audit-log rows whose free-text detail contains the batch number (these are marked as matches because the source audit table has no batch foreign key)
 
-The archive payload is stored as JSONB with a SHA-256 checksum. A read-after-write checksum check verifies the stored payload. Identical retries do not create duplicate revisions. A changed snapshot creates a new immutable revision; earlier revisions remain available. No source rows are deleted.
+The archive payload is stored as JSONB with a SHA-256 checksum. A read-after-write checksum check verifies the stored payload. Identical retries do not create duplicate revisions. A changed snapshot creates a new immutable revision; earlier revisions remain available. Post-release QC sample receipt, result, decision and correction operations automatically refresh the released batch snapshot as a new revision. No source rows are deleted.
 
 ## Configuration and installation
 
