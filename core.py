@@ -1,9 +1,9 @@
 # SECTION: Core
-# VERSION: 1.0
+# VERSION: 1.1
 # OWNS: Flask app object, .env/config, db(), time and number helpers, audit(), config cache, permission/session helpers, alerts helpers. Every other section imports from here.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Core'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import base64
 import io
