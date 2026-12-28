@@ -1,4 +1,4 @@
--- SECTION: Column log sheet    FILE VERSION: 1.0
+-- SECTION: Column log sheet    FILE VERSION: 1.1
 -- Owns: hourly e-log sheets of the distillation columns (settings, change log, one sheet per column and date). Idempotent.
 CREATE TABLE IF NOT EXISTS clog_columns (
   id        TEXT PRIMARY KEY,
