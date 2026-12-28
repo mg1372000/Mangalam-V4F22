@@ -15,6 +15,7 @@ os.environ.update(
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mpin_patch
 import app as A
+import pdefs
 
 N, F = 0, 0
 def ok(label, condition, detail=""):
@@ -86,7 +87,7 @@ def submit_sample(sender, qc, qcs, process, batch_no, cfg, serial, step=None, pu
         body["step"] = step
     sent = must(sender, "post", "/api/batches/%s/samples" % batch_no, body)
     sid = sent["id"]
-    ar = "TEST-AR-%s-%03d" % (A.pdefs.PROC_CODE[process], serial)
+    ar = "TEST-AR-%s-%03d" % (pdefs.PROC_CODE[process], serial)
     must(qc, "post", "/api/samples/%d/receive" % sid, {"ar": ar})
     comps = sample_components(process, [x.strip() for x in cfg["qcComps"].split(",") if x.strip()])
     result = {"comps": comps, "remark": "Synthetic QC result"}
@@ -111,7 +112,7 @@ def exercise_bmr(sender, qc, qcs, supervisor, process, batch_no, master, cfg, se
                      if "reactor" in g["name"].lower()), None)
     assert rx_group, (process, data["equipment"])
     must(sender, "post", "/api/bmr/batch/%s/entry" % batch_no,
-         {"op": "equipment", "selected": {rx_group["name"]: [A.get_batch_for_test(batch_no)["reactor"]]}})
+         {"op": "equipment", "selected": {rx_group["name"]: [must(sender, "get", "/api/batch-detail?no=" + batch_no)["batch"]["reactor"]]}})
 
     # Record an A.R./batch number for every BOM row before any linked step is signed.
     for idx, row in enumerate(data.get("bom") or [], 1):
@@ -156,7 +157,7 @@ def exercise_bmr(sender, qc, qcs, supervisor, process, batch_no, master, cfg, se
         for slot in slots:
             role = slot["role"]
             signer = sender if role == "operator" else supervisor if role == "supervisor" else qcs if role in ("qc", "qc_supervisor") else None
-            if signer is None:
+            if signer is None or (step.get("signMode") == "op" and role == "supervisor"):
                 continue
             must(signer, "post", "/api/bmr/batch/%s/sign" % batch_no,
                  {"target": "step:%d:%s" % (i, slot["key"]),
@@ -280,9 +281,9 @@ for process in ("Esterification", "Isomerisation", "Saponification"):
     status, saved = call(operator, "post", "/api/batches", body)
     assert status == 200, (process, status, saved)
     must(operator, "post", "/api/batches/%s/readings" % no,
-         {"temp": {"Esterification": 45, "Isomerisation": 140,
-                   "Saponification": 160}[process],
-          "p2": {"Isomerisation": 540, "Saponification": 3.8}.get(process)})
+         ({"temp": 45} if process == "Esterification" else
+          {"temp": 140, "p2": 540} if process == "Isomerisation" else
+          {"temp": 160, "p2": 3.8}))
     must(supervisor, "post", "/api/batches/%s/action" % no,
          {"action": "hold", "reason": "Synthetic exercise hold"})
     must(operator, "post", "/api/batches/%s/action" % no, {"action": "resume"})
