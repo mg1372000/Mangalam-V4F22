@@ -224,34 +224,59 @@ def _clean(kind, b):
     except (TypeError, ValueError):
         raise ApiError("Limits must be numbers.")
     if kind in ("qc", "test"):
-        for x in (lo, hi) if kind == "qc" else ():
-            if x is not None and not 0 <= x <= 100:
-                raise ApiError("QC limits are percentages between 0 and 100.")
+        if kind == "qc":
+            for x in (lo, hi):
+                if x is not None and not 0 <= x <= 100:
+                    raise ApiError("QC limits are percentages between 0 and 100.")
         if lo is not None and hi is not None and lo > hi:
             raise ApiError("Minimum is above maximum.")
-    if kind not in ("qc", "test"):
+    else:
         lo = hi = None
-        density = b.get("density")
-    try:
-        density = None if density in (None, "") else float(density)
-    except (TypeError, ValueError):
-        raise ApiError("Material density must be a number in kg/L.")
-    if density is not None and density <= 0:
-        raise ApiError("Material density must be greater than zero.")
-    capacity = b.get("capacity_l")
-    try:
-        capacity = None if capacity in (None, "") else float(capacity)
-    except (TypeError, ValueError):
-        raise ApiError("Equipment capacity must be a number in litres.")
-    if capacity is not None and capacity <= 0:
-        raise ApiError("Equipment capacity must be greater than zero.")
+    density = capacity = None
+    if kind == "material":
+        try:
+            density = None if b.get("density") in (None, "") else float(b.get("density"))
+        except (TypeError, ValueError):
+            raise ApiError("Material density must be a number in kg/L.")
+        if density is not None and density <= 0:
+            raise ApiError("Material density must be greater than zero.")
+    if kind == "equip":
+        try:
+            capacity = None if b.get("capacity_l") in (None, "") else float(b.get("capacity_l"))
+        except (TypeError, ValueError):
+            raise ApiError("Equipment capacity must be a number in litres.")
+        if capacity is not None and capacity <= 0:
+            raise ApiError("Equipment capacity must be greater than zero.")
+    last_cal = b.get("last_calibration_date") or None
+    next_cal = b.get("next_calibration_due") or None
+    for value in (last_cal, next_cal):
+        if value:
+            try:
+                from datetime import date
+                date.fromisoformat(str(value))
+            except (TypeError, ValueError):
+                raise ApiError("Calibration dates must be valid YYYY-MM-DD dates.")
+    if last_cal and next_cal and str(next_cal) < str(last_cal):
+        raise ApiError("Next calibration due date cannot be before the last calibration date.")
     return {"name": name, "unit": str(b.get("unit") or "").strip()[:20], "lo": lo, "hi": hi,
             "tag": str(b.get("tag") or "").strip()[:30], "area": str(b.get("area") or "").strip()[:40],
             "density": density, "equipment_id": str(b.get("equipment_id") or "").strip()[:60],
             "equipment_type": str(b.get("equipment_type") or "").strip()[:40], "moc": str(b.get("moc") or "").strip()[:80],
             "material_name": str(b.get("material_name") or "").strip()[:100], "capacity_l": capacity,
-            "last_calibration_date": b.get("last_calibration_date") or None,
-            "next_calibration_due": b.get("next_calibration_due") or None}
+            "last_calibration_date": last_cal, "next_calibration_due": next_cal}
+
+
+def _validate_master_links(cur, kind, d, current_name=None):
+    if kind != "equip":
+        return
+    if d["material_name"]:
+        cur.execute("SELECT 1 FROM master_items WHERE kind='material' AND name=%s AND active", (d["material_name"],))
+        if not cur.fetchone():
+            raise ApiError("Select an active Material from Master Lists.")
+    if d["equipment_id"]:
+        cur.execute("SELECT 1 FROM master_items WHERE kind='equip' AND equipment_id=%s AND name<>COALESCE(%s,'')", (d["equipment_id"], current_name or ""))
+        if cur.fetchone():
+            raise ApiError("Equipment ID already exists. Enter a unique Equipment ID.", 409)
 
 
 @app.route("/api/masterlists/<kind>", methods=["POST"])
@@ -260,6 +285,7 @@ def ml_add(kind):
     d = _clean(kind, request.get_json(silent=True) or {})
     with db() as conn:
         cur = conn.cursor()
+        _validate_master_links(cur, kind, d)
         cur.execute("SELECT name FROM master_items WHERE kind=%s AND lower(name)=lower(%s)", (kind, d["name"]))
         if cur.fetchone():
             raise ApiError("%s '%s' is already in the list." % (KINDS[kind], d["name"]), 409)
@@ -399,6 +425,7 @@ def ml_edit(kind, name):
     with db() as conn:
         cur = conn.cursor()
         cur.execute("SELECT * FROM master_items WHERE kind=%s AND name=%s FOR UPDATE", (kind, name))
+        _validate_master_links(cur, kind, d, name)
         r = cur.fetchone()
         if not r:
             raise ApiError("Not found.", 404)
@@ -420,6 +447,8 @@ def ml_edit(kind, name):
         if renamed:
             bits.append("renamed '%s' → '%s' (%d place(s) updated) | Reason: %s" % (name, d["name"], moved, reason))
         f = lambda x: None if x is None else float(x)
+        if (kind == "material" and r.get("density") != d["density"]) or (kind == "equip" and (r.get("equipment_id") or "", r.get("equipment_type") or "", r.get("moc") or "", r.get("material_name") or "", r.get("capacity_l"), str(r.get("last_calibration_date") or "")[:10], str(r.get("next_calibration_due") or "")[:10]) != (d["equipment_id"], d["equipment_type"], d["moc"], d["material_name"], d["capacity_l"], d["last_calibration_date"] or "", d["next_calibration_due"] or "")):
+            bits.append("equipment/material details updated")
         if (r["unit"], f(r["lo"]), f(r["hi"]), r["tag"], r["area"]) != (d["unit"], d["lo"], d["hi"], d["tag"], d["area"]):
             bits.append("details: unit=%s limits=%s–%s tag=%s area=%s" % (d["unit"], d["lo"], d["hi"], d["tag"], d["area"]))
         if not bits:
