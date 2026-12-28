@@ -218,3 +218,35 @@ def save_config():
     with db() as conn:
         apply_cfg(conn.cursor(), u, process, new, reason, restore=bool(b.get("restore")))
     return jsonify({"ok": True})
+
+@app.route("/api/mpin-signing-settings", methods=["GET", "PUT"])
+def mpin_signing_settings():
+    """Admin-only, plant-wide post-logout MPIN grace period for the same browser."""
+    u = require({"admin"})
+    with db() as conn:
+        cur = conn.cursor()
+        if request.method == "PUT":
+            b = request.get_json() or {}
+            raw = b.get("graceMinutes")
+            try:
+                minutes = int(raw)
+            except (TypeError, ValueError):
+                raise ApiError("MPIN grace period must be a whole number of minutes.")
+            if str(raw).strip() != str(minutes) or not 0 <= minutes <= 60:
+                raise ApiError("MPIN grace period must be between 0 and 60 whole minutes.")
+            reason = str(b.get("reason") or "").strip()
+            if not reason:
+                raise ApiError("Reason is required for the audit trail.")
+            cur.execute(
+                "INSERT INTO app_settings (key,value,updated_by) VALUES ('mpin.grace_minutes',%s,%s) "
+                "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()",
+                (str(minutes), u["id"]),
+            )
+            audit(cur, "MPIN GRACE CONFIG", "Same-browser post-logout signing window set to %d minute(s). Reason: %s" % (minutes, reason))
+        cur.execute("SELECT value FROM app_settings WHERE key='mpin.grace_minutes'")
+        row = cur.fetchone()
+        try:
+            minutes = max(0, min(60, int(row["value"]))) if row else 10
+        except (TypeError, ValueError, KeyError):
+            minutes = 10
+    return jsonify({"graceMinutes": minutes})
