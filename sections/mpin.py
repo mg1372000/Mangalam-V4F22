@@ -12,7 +12,10 @@ from flask import jsonify, request, g
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from core import app
-from core import ApiError, audit, db, require, verify_mpin, out_iso, mpin_signer_allowed
+from core import (
+    ApiError, audit, db, require, verify_mpin, out_iso,
+    mpin_signer_allowed, mpin_signer_ids_for_device, current_mpin_device_hash,
+)
 
 NEEDS_FROM = {
     'auth': ['_SESS', 'profile_out'],
@@ -66,6 +69,7 @@ def mpin_reset(uid):
         cur.execute("UPDATE app_users SET mpin_hash=NULL, mpin_set_at=NULL, mpin_fails=0, mpin_lock_until=NULL, mpin_lock_level=0, mpin_version=4 WHERE id=%s RETURNING id", (uid,))
         if not cur.fetchone():
             raise ApiError("User not found.", 404)
+        cur.execute("DELETE FROM mpin_device_grants WHERE user_id=%s", (uid,))
         audit(cur, "MPIN RESET", "%s (user sets a new MPIN at next signing)%s" % (uid, (" | " + str(b.get("reason"))) if b.get("reason") else ""))
     return jsonify({"ok": True})
 
@@ -88,7 +92,7 @@ def quick_switch():
         if cur.fetchone()["must_change"]:
             raise ApiError("This user must first sign in normally and set a new password.", 403)
         token = secrets.token_urlsafe(32)
-        cur.execute("INSERT INTO app_sessions (token, uid) VALUES (%s,%s)", (token, uid))
+        cur.execute("INSERT INTO app_sessions (token, uid, device_hash) VALUES (%s,%s,%s)", (token, uid, current_mpin_device_hash()))
         cur.execute("UPDATE app_users SET prev_login=last_login, last_login=now() WHERE id=%s", (uid,))
         audit(cur, "QUICK SWITCH", "%s → %s (MPIN)" % (u["id"], uid), user=uid, role=t["role"])
         pr = profile_out(cur, uid)
@@ -109,7 +113,8 @@ def signers_list():
         from core import roster_ids
         from sections.roster import roster_by_section
         out = []
+        allowed = mpin_signer_ids_for_device(cur, (g.get("user") or {}).get("id"))
         for r in rows:
-            if mpin_signer_allowed(cur, r):
+            if r["id"] in allowed:
                 out.append({"id": r["id"], "name": r["emp_name"] or r["id"], "role": r["role"]})
         return jsonify({"users": out, "bySection": roster_by_section(cur)})
