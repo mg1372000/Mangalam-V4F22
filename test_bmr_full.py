@@ -118,7 +118,7 @@ def exercise_bmr(sender, qc, qcs, supervisor, process, batch_no, master, cfg, se
     for idx, row in enumerate(data.get("bom") or [], 1):
         must(sender, "post", "/api/bmr/batch/%s/entry" % batch_no,
              {"op": "bomAr", "key": row["key"],
-              "ar": "TEST-BOM-%s-%03d" % (A.pdefs.PROC_CODE[process], idx)})
+              "ar": "TEST-BOM-%s-%03d" % (pdefs.PROC_CODE[process], idx)})
 
     # Dehydrogenation requires the xylene source A.R. before step 4 is signed.
     if process == "Dehydrogenation":
@@ -173,7 +173,7 @@ def exercise_bmr(sender, qc, qcs, supervisor, process, batch_no, master, cfg, se
             label = col["label"].lower()
             if "date" in label: vals.append(A.now_ist().strftime("%d/%m/%Y"))
             elif "time" in label: vals.append(A.now_ist().strftime("%H:%M"))
-            elif "batch" in label or "a.r." in label: vals.append("TEST-AR-%s-%03d" % (A.pdefs.PROC_CODE[process], serial))
+            elif "batch" in label or "a.r." in label: vals.append("TEST-AR-%s-%03d" % (pdefs.PROC_CODE[process], serial))
             elif any(k in label for k in ("qty", "kg", "temp", "pressure", "hrs", "min")): vals.append("1")
             else: vals.append("TEST")
         out = must(sender, "post", "/api/bmr/batch/%s/entry" % batch_no,
@@ -186,7 +186,7 @@ def exercise_bmr(sender, qc, qcs, supervisor, process, batch_no, master, cfg, se
 
     # Add a reasoned deviation and a breakdown entry when the approved master defines one.
     must(sender, "post", "/api/bmr/batch/%s/entry" % batch_no,
-         {"op": "deviationAdd", "no": "TEST-DEV-%s-%03d" % (A.pdefs.PROC_CODE[process], serial),
+         {"op": "deviationAdd", "no": "TEST-DEV-%s-%03d" % (pdefs.PROC_CODE[process], serial),
           "desc": "Synthetic exercise: documented test deviation"})
     if data.get("breakdown"):
         must(sender, "post", "/api/bmr/batch/%s/entry" % batch_no,
