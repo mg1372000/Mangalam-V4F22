@@ -4,7 +4,7 @@
 #       daily totals and sign order, and the in-process analysis (Table 01) that reads its results from QC.
 # To change this section: replace only this file (plus schema/140_clog.sql) and bump VERSION.
 SECTION = 'Column log sheet'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
 import re
