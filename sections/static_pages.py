@@ -70,7 +70,7 @@ def home():
         html = f.read()
     html = _SRC_RE.sub(lambda m: "%s%s?v=%s%s" % (m.group(1), m.group(2), _asset_version(m.group(2)), m.group(3)), html)
     route_script = '<script src="/js/106_route_navigation.js?v=%s"></script>' % _asset_version("js/106_route_navigation.js")
-    html = html.replace("</body>", route_script + "</body>")
+    html = html.replace('<script src="js/99_boot.js">', route_script + '<script src="js/99_boot.js">')
     r = Response(html, mimetype="text/html")
     r.headers["Cache-Control"] = "no-cache"
     return r
