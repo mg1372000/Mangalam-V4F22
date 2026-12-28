@@ -63,6 +63,13 @@ s, j = P(op, SG, {"target": "step:0:op", "secret": "12"}); ok("MPIN must be six 
 # ---- sign for another person
 s, j = P(sv, SG, {"target": "step:0:sup", "secret": "999999", "signerId": "supervisor"}); ok("supervisor with no MPIN: MPIN_NOT_SET", s == 403 and "MPIN_NOT_SET" in j["error"], j)
 P(sv, "/api/mpin/set", {"password": "super1239x", "mpin": "725184"})
+# Supervisor authenticates on the Operator's browser, then logs out into the grace window.
+P(op, "/api/logout", {})
+r = op.post("/api/login", json={"id": "supervisor", "password": "super1239x"})
+ok("Supervisor can log in on the Operator browser", r.status_code == 200, r.json)
+P(op, "/api/logout", {})
+r = op.post("/api/login", json={"id": "operator", "password": "operator1239x"})
+ok("Operator can log back in on the same browser", r.status_code == 200, r.json)
 s, j = P(op, SG, {"target": "step:0:sup", "secret": "725184", "signerId": "supervisor"})
 ok("operator's PC, supervisor's MPIN: slot records the SUPERVISOR as signer", s == 200 and j["extra"]["steps"]["0"]["sup"]["by"] == "supervisor" and j["extra"]["steps"]["0"]["sup"]["role"] == "supervisor", j)
 with A.db() as c_:
@@ -70,6 +77,13 @@ with A.db() as c_:
 s, j = P(op, SG, {"target": "final:mgr", "secret": "725184", "signerId": "supervisor"}); ok("signer's role still enforced (supervisor cannot sign the manager slot)", s == 403, j)
 # ---- lockout
 P(qc, "/api/mpin/set", {"password": "qc123A9x", "mpin": "384619"})
+# QC authenticates on the Operator browser so the delegated MPIN test uses the same device.
+P(op, "/api/logout", {})
+r = op.post("/api/login", json={"id": "qc", "password": "qc123A9x"})
+ok("QC can log in on the Operator browser", r.status_code == 200, r.json)
+P(op, "/api/logout", {})
+r = op.post("/api/login", json={"id": "operator", "password": "operator1239x"})
+ok("Operator can resume after QC logout on the same browser", r.status_code == 200, r.json)
 for i in range(4):
     s, j = P(op, SG, {"target": "step:2:op", "secret": "000007", "signerId": "qc"})
 ok("4 wrong tries: still 'wrong MPIN'", s == 403 and "wrong MPIN" in j["error"], j)
@@ -138,9 +152,12 @@ s, j = P(mg, SG, {"target": "final:mgr", "secret": "815927", "signerId": "mgr1"}
 ok("expired Manager grant is rejected", s == 403 and "expired" in j["error"].lower(), j)
 # Admin controls the plant-wide grace period; only Admin can change it.
 s, j = G(ad, "/api/mpin-signing-settings"); ok("default MPIN grace period is 10 minutes", s == 200 and j["graceMinutes"] == 10, j)
-s, j = P(op, "/api/mpin-signing-settings", {"graceMinutes": 15, "reason": "test"}); ok("non-Admin cannot change MPIN grace period", s == 403, j)
-s, j = P(ad, "/api/mpin-signing-settings", {"graceMinutes": 61, "reason": "test"}); ok("Admin grace period is range-validated", s == 400, j)
-s, j = P(ad, "/api/mpin-signing-settings", {"graceMinutes": 10, "reason": "restore default after test"}); ok("Admin can save the configured grace period", s == 200 and j["graceMinutes"] == 10, j)
+s, j = P(op, "/api/mpin-signing-settings", {"graceMinutes": 15, "reason": "test"}, "put"); ok("non-Admin cannot change MPIN grace period", s == 403, j)
+s, j = P(ad, "/api/mpin-signing-settings", {"graceMinutes": 61, "reason": "test"}, "put"); ok("Admin grace period is range-validated", s == 400, j)
+s, j = P(ad, "/api/mpin-signing-settings", {"graceMinutes": 10, "reason": "restore default after test"}, "put"); ok("Admin can save the configured grace period", s == 200 and j["graceMinutes"] == 10, j)
+P(qa, "/api/logout", {})
+r = qa.post("/api/login", json={"id": "qa1", "password": "Passw0rd19x"})
+ok("QA can sign back into the same browser for the role-permission check", r.status_code == 200, r.json)
 s, j = P(qa, "/api/drafts", {"payload": iso_b, "process": "Isomerisation"}); ok("QA cannot start batches", s == 403, j)
 # ---- numbered corrections
 s, j = P(op, SG.replace("sign", "entry"), {"op": "bomAr", "key": key, "ar": "INP/2612/001"}); ok("A.R. entered first time (no correction)", s == 200 and not j["extra"].get("corrections"), j)
