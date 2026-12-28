@@ -83,9 +83,9 @@ function ask(title,fields,okLabel,note){const show=()=>new Promise(res=>{if(_ask
  $('akOk').onclick=()=>{const o={};for(const f of fields){let v=$('ak_'+f.id).value;if(f.type==='datetime-local'){v=parseDT(v);if(v===null){$('akErr').textContent='Use DD/MM/YYYY HH:MM (24-hour).';return}}if(f.type==='mpin'){if(!/^\d{6}$/.test(v)){$('akErr').textContent='Enter the 6-digit MPIN.';return}o.signer=$('ak_signer').value.trim();_signerPending=(o.signer&&ME&&o.signer!==ME.id)?o.signer:''}if(f.required&&!String(v).trim()){$('akErr').textContent=f.label+' is required.';return}o[f.id]=v}_askRes=null;$('askModal').classList.add('hidden');res(o)};
  $('akNo').onclick=()=>closeAsk();
  const first=$('askBody').querySelector('input,textarea,select');if(first)first.focus()});return fields.some(f=>f.type==='mpin')?loadSigners().then(show):show()}
-let _signerPending='';let SIGNERS=[],SIGNROS={};
-async function loadSigners(){try{const r=await api('GET','/api/signers');SIGNERS=r.users;SIGNROS=r.bySection||{}}catch(e){SIGNERS=[];SIGNROS={}}}
-function signersHere(){return SIGNERS.slice()}
+let _signerPending='';let SIGNERS=[],QUICK_SWITCH_SIGNERS=[],SIGNROS={};
+async function loadSigners(){try{const r=await api('GET','/api/signers');SIGNERS=r.users;QUICK_SWITCH_SIGNERS=r.quickSwitchUsers||[];SIGNROS=r.bySection||{}}catch(e){SIGNERS=[];QUICK_SWITCH_SIGNERS=[];SIGNROS={}}}
+function signersHere(){const sec=(typeof AREA!=='undefined'&&AREA)||(typeof PROC!=='undefined'&&PROC)||'',ro=SIGNROS[sec]||[];return QUICK_SWITCH_SIGNERS.filter(u=>!(u.role==='operator'&&ro.length&&!ro.includes(u.id)&&!(ME&&u.id===ME.id)))}
 function signerSel(roles){const l=SIGNERS.filter(u=>(!roles||roles.includes(u.role)||u.role==='admin'||(ME&&u.id===ME.id)));if(!l.length)return `<input id="ak_signer" value="${esc(ME?ME.id:'')}" size="12" autocomplete="off">`;
  return `<select id="ak_signer">${l.map(u=>`<option value="${esc(u.id)}" ${ME&&u.id===ME.id?'selected':''}>${esc(u.name)} (${esc(u.id)} · ${esc(({qa:'QA',manager:'Production Manager',qc_supervisor:'QC Supervisor'})[u.role]||u.role)})</option>`).join('')}</select>`}
 const SIGN={id:'password',label:'Electronic signature – 6-digit MPIN',type:'mpin',required:true};
