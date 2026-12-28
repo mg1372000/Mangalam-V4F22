@@ -63,7 +63,7 @@ for sh in (1, 2):
 s, j = P(sv, "/api/clog/sign", {"column": col, "date": D, "target": "day:chk", "secret": SPW}); ok("daily sign order enforced", s == 409, j)
 s, j = P(op, "/api/clog/sign", {"column": col, "date": D, "target": "day:done", "secret": OPW}); ok("daily Done By", s == 200, j)
 P(sv, "/api/clog/sign", {"column": col, "date": D, "target": "day:chk", "secret": SPW})
-P(ad, "/api/users", {"id": "qa1", "password": "Passw0rd1", "role": "qa", "name": "QA One", "empNo": "Q1"}); qa = cl("qa1", "Passw0rd1"); qa_mpin = str(620000 + 291)
+P(ad, "/api/users", {"id": "qa1", "password": "Passw0rd1", "role": "qa", "name": "QA One", "empNo": "Q1"}); qa = cl("qa1", "Passw0rd1"); qa_mpin = str(680000 + 591)
 P(qa, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": qa_mpin})
 s, j = P(qa, "/api/clog/sign", {"column": col, "date": D, "target": "day:qa", "secret": qa_mpin}); ok("QA signs last", s == 200 and j["data"]["signs"]["day"]["qa"]["role"] == "qa", j)
 # ---- Table 01 through QC
