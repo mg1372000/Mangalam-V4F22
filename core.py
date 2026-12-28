@@ -500,6 +500,10 @@ def mpin_signer_ids_for_device(cur, current_uid):
         return allowed
     _finalize_stale_mpin_grants(cur, device_hash)
     cur.execute(
+        "DELETE FROM mpin_device_grants WHERE device_hash=%s AND expires_at IS NOT NULL AND expires_at <= now()",
+        (device_hash,),
+    )
+    cur.execute(
         "SELECT user_id FROM mpin_device_grants WHERE device_hash=%s "
         "AND (expires_at IS NULL OR expires_at > now())",
         (device_hash,),
