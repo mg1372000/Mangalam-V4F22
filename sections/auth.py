@@ -15,6 +15,9 @@ from core import (
     ApiError,
     _SESS,
     _drop_token,
+    _finalize_stale_mpin_grants,
+    activate_mpin_device_grant,
+    mpin_device_token_for_login,
     audit,
     db,
     out_iso,
@@ -60,6 +63,7 @@ def login():
     b = request.get_json(silent=True) or {}
     uid, pw = str(b.get("id", "")).strip(), b.get("password", "")
     generic = ApiError("Invalid user ID or password.", 401)
+    device_token, device_hash = mpin_device_token_for_login()
     with db() as conn:
         cur = conn.cursor()
         cur.execute("SELECT * FROM app_users WHERE id=%s", (uid,))
@@ -84,8 +88,10 @@ def login():
             conn.commit()
             raise generic
         cur.execute("UPDATE app_users SET fails=0, lock_until=NULL, prev_login=last_login, last_login=now() WHERE id=%s", (uid,))
+        _finalize_stale_mpin_grants(cur, device_hash)
         token = secrets.token_urlsafe(32)
-        cur.execute("INSERT INTO app_sessions (token, uid) VALUES (%s,%s)", (token, uid))
+        cur.execute("INSERT INTO app_sessions (token, uid, device_hash) VALUES (%s,%s,%s)", (token, uid, device_hash))
+        activate_mpin_device_grant(cur, uid, device_hash)
         cur.execute("DELETE FROM app_sessions WHERE last_seen < now() - interval '2 days'")
         audit(cur, "LOGIN", "Signed in", user=uid, role=u["role"])
         pr = profile_out(cur, uid)
@@ -97,7 +103,12 @@ def login():
                     "name": pr["name"], "empNo": pr["empNo"], "designation": pr["designation"], "plant": pr["plant"],
                     "department": pr["department"], "email": pr["email"], "departments": pr["departments"],
                     "lastLogin": pr["lastLogin"], "mpinSet": pr["mpinSet"]}
-    return jsonify({"token": token, "user": user_out})
+    response = jsonify({"token": token, "user": user_out})
+    response.set_cookie(
+        "mpm_device", device_token, max_age=60 * 60 * 24 * 365,
+        httponly=True, secure=bool(request.is_secure), samesite="Lax", path="/",
+    )
+    return response
 
 @app.route("/api/logout", methods=["POST"])
 def logout():
@@ -105,7 +116,7 @@ def logout():
     if g.user and g.get("token"):
         with db() as conn:
             audit(conn.cursor(), "LOGOUT", "")
-        _drop_token(g.token)
+        _drop_token(g.token, preserve_mpin_grace=True)
     return jsonify({"ok": True})
 
 @app.route("/api/change-password", methods=["POST"])
