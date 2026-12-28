@@ -15,7 +15,7 @@ function smRich(t){let h=esc(t);h=h.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replac
 function smText(s,i,b,vals,ed){return smParts(s).map(p=>{
  if(p.t==='txt')return smRich(p.v);
  if(p.t==='reactor')return`<b class="smv">${esc(b.reactor)}</b>`;
- if(p.t==='choice'){const o=p.a.split('|').map(x=>x.trim()).filter(Boolean),v=vals[p.key]||'';return`<select class="smin" ${ed?'':'disabled'} onchange="e2Sv(${i},'${p.key}',this.value)"><option value="">select…</option>${o.map(x=>`<option ${v===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`}
+ if(p.t==='choice'){const o=p.a.split('|').map(x=>x.trim()).filter(Boolean),v=vals[p.key]||'';if(/transfer|pass the reaction mass|filter.*tank/i.test(String(s.text||''))&&o.length&&o.every(x=>list('tanks').includes(x)))return'';return`<select class="smin" ${ed?'':'disabled'} onchange="e2Sv(${i},'${p.key}',this.value)"><option value="">select…</option>${o.map(x=>`<option ${v===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`}
  if(p.t==='qty'){const f=(s.fields||[]).find(z=>z.key===p.key)||{},v=vals[p.key]??'',out=v!==''&&e2out(v,f.min,f.max);return`<input class="smin ${out?'redin':''}" type="number" step=".01" ${ed?'':'disabled'} value="${esc(v)}" placeholder="${f.min}–${f.max}" onchange="e2Sv(${i},'${p.key}',this.value)"> <span class="sub">${esc(f.unit||'')} (${f.min}–${f.max})</span>${out?' <span class="red" style="font-size:11px">outside BMR range</span>':''}${smHist(i,p.key)}`}
  if(p.t==='sum'){const r=smSum(b.no,p.a);return r?`<b class="smv" title="${esc(r.parts.join(' + '))} · ${r.mode} sample · A.R. ${esc(r.ar||'')}">${r.v} %</b>`:`<span class="sub smv">[${esc(p.a.split('|')[0])} – waiting for QC result]</span>`}
  return''}).join('')}
