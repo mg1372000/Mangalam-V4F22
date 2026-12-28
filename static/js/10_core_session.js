@@ -77,14 +77,14 @@ function closeModal(force){if($('modal').dataset.locked==='1'&&force!==true)retu
 /* ---- small question dialog: reason / password (electronic signature) ---- */
 let _askRes=null;
 function closeAsk(){$('askModal').classList.add('hidden');if(_askRes){const r=_askRes;_askRes=null;r(null)}}
-function ask(title,fields,okLabel,note){return new Promise(res=>{if(_askRes){_askRes(null)}_askRes=res;
+function ask(title,fields,okLabel,note){const show=()=>new Promise(res=>{if(_askRes){_askRes(null)}_askRes=res;
  $('askBody').innerHTML=`<h3>${esc(title)}</h3>${note?`<div class="sub">${note}</div>`:''}`+fields.map(f=>`<div class="field" style="margin:10px 0"><label>${esc(f.label)}</label>${f.type==='textarea'?`<textarea id="ak_${f.id}" rows="3">${esc(f.value||'')}</textarea>`:f.type==='select'?`<select id="ak_${f.id}">${f.options.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:f.type==='datetime-local'?dtField('ak_'+f.id,f.value):f.type==='mpin'?`<div style="display:flex;gap:10px;flex-wrap:wrap"><div><label style="font-size:11px">Signing as</label><br>${signerSel(f.roles)}</div><div><label style="font-size:11px">${esc(f.label)}</label><br><input id="ak_${f.id}" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*" size="8" autocomplete="off"></div></div><div class="sub">Another person can sign here with their own user ID and MPIN.</div>`:`<input id="ak_${f.id}" type="${f.type||'text'}" value="${esc(f.value||'')}" autocomplete="off">`}</div>`).join('')+`<div id="akErr" style="color:#b42323;font-size:12px"></div><div class="actions"><button class="btn" id="akOk">${esc(okLabel||'OK')}</button><button class="btn secondary" id="akNo">Cancel</button></div>`;
  $('askModal').classList.remove('hidden');
  $('akOk').onclick=()=>{const o={};for(const f of fields){let v=$('ak_'+f.id).value;if(f.type==='datetime-local'){v=parseDT(v);if(v===null){$('akErr').textContent='Use DD/MM/YYYY HH:MM (24-hour).';return}}if(f.type==='mpin'){if(!/^\d{6}$/.test(v)){$('akErr').textContent='Enter the 6-digit MPIN.';return}o.signer=$('ak_signer').value.trim();_signerPending=(o.signer&&ME&&o.signer!==ME.id)?o.signer:''}if(f.required&&!String(v).trim()){$('akErr').textContent=f.label+' is required.';return}o[f.id]=v}_askRes=null;$('askModal').classList.add('hidden');res(o)};
  $('akNo').onclick=()=>closeAsk();
- const first=$('askBody').querySelector('input,textarea,select');if(first)first.focus()})}
+ const first=$('askBody').querySelector('input,textarea,select');if(first)first.focus()});return fields.some(f=>f.type==='mpin')?loadSigners().then(show):show()}
 let _signerPending='';let SIGNERS=[],SIGNROS={};
-async function loadSigners(){try{const r=await api('GET','/api/signers');SIGNERS=r.users;SIGNROS=r.bySection||{}}catch(e){}}
+async function loadSigners(){try{const r=await api('GET','/api/signers');SIGNERS=r.users;SIGNROS=r.bySection||{}}catch(e){SIGNERS=[];SIGNROS={}}}
 function signersHere(){return SIGNERS.slice()}
 function signerSel(roles){const l=SIGNERS.filter(u=>(!roles||roles.includes(u.role)||u.role==='admin'||(ME&&u.id===ME.id)));if(!l.length)return `<input id="ak_signer" value="${esc(ME?ME.id:'')}" size="12" autocomplete="off">`;
  return `<select id="ak_signer">${l.map(u=>`<option value="${esc(u.id)}" ${ME&&u.id===ME.id?'selected':''}>${esc(u.name)} (${esc(u.id)} · ${esc(({qa:'QA',manager:'Production Manager',qc_supervisor:'QC Supervisor'})[u.role]||u.role)})</option>`).join('')}</select>`}
