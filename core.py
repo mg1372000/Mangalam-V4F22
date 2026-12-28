@@ -6,6 +6,7 @@ SECTION = 'Core'
 VERSION = '1.0'
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -379,16 +380,136 @@ MPIN_MAX_FAILS = 5
 MPIN_LOCK_MINUTES = (5, 30, 1440)
 
 def mpin_signer_allowed(cur, signer):
-    """Only on-duty production/QC users or designated supervisors may act as signers."""
+    """Legacy roster policy retained for MPIN quick-switch eligibility."""
     role = signer["role"]
-    # Manager and QA are not shift-roster roles: they give the BMR final sign-offs. Which slot a role may sign is checked by the caller.
-    if role in {"admin", "supervisor", "qc_supervisor", "manager", "qa"}:
+    if role in {"admin", "supervisor", "qc_supervisor"}:
         return True
-    if role in {"operator", "qc"}:
-        ticked = roster_ids(cur, "prod" if role == "operator" else "qc")
-        # Same rule as the rest of the app (see roster_ids): an empty list means nobody has been ticked yet, so everybody is allowed.
-        return not ticked or signer["id"] in ticked
+    if role == "operator":
+        return signer["id"] in roster_ids(cur, "prod")
+    if role == "qc":
+        return signer["id"] in roster_ids(cur, "qc")
     return False
+
+
+def mpin_device_token_for_login():
+    """Return the persistent, HttpOnly browser token and its server-side hash."""
+    token = request.cookies.get("mpm_device", "")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+        token = secrets.token_urlsafe(32)
+    return token, hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def current_mpin_device_hash():
+    """Identify this browser without exposing its random cookie value in the database."""
+    token = request.cookies.get("mpm_device", "")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+        return None
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def mpin_grace_minutes(cur):
+    cur.execute("SELECT value FROM app_settings WHERE key='mpin.grace_minutes'")
+    row = cur.fetchone()
+    try:
+        return max(0, min(60, int(row["value"]))) if row else 10
+    except (TypeError, ValueError, KeyError):
+        return 10
+
+
+def activate_mpin_device_grant(cur, uid, device_hash):
+    if not device_hash:
+        return
+    cur.execute(
+        "INSERT INTO mpin_device_grants (device_hash,user_id,activated_at,expires_at) "
+        "VALUES (%s,%s,now(),NULL) ON CONFLICT (device_hash,user_id) "
+        "DO UPDATE SET activated_at=now(), expires_at=NULL",
+        (device_hash, uid),
+    )
+
+
+def _finalize_stale_mpin_grants(cur, device_hash):
+    """Convert abandoned active grants into the configured post-session grace window."""
+    if not device_hash:
+        return
+    session_min = max(1.0, float(get_cfg(cur)["sessionMin"]))
+    grace = mpin_grace_minutes(cur)
+    now = datetime.now(timezone.utc)
+    cur.execute(
+        "SELECT user_id, activated_at FROM mpin_device_grants "
+        "WHERE device_hash=%s AND expires_at IS NULL",
+        (device_hash,),
+    )
+    grants = cur.fetchall()
+    for grant in grants:
+        cur.execute(
+            "SELECT max(last_seen) AS seen FROM app_sessions WHERE uid=%s AND device_hash=%s",
+            (grant["user_id"], device_hash),
+        )
+        seen = cur.fetchone()["seen"]
+        if seen and seen > now - timedelta(minutes=session_min):
+            continue
+        anchor = seen or grant["activated_at"]
+        expires = anchor + timedelta(minutes=session_min + grace)
+        if expires > now:
+            cur.execute(
+                "UPDATE mpin_device_grants SET expires_at=%s WHERE device_hash=%s AND user_id=%s AND expires_at IS NULL",
+                (expires, device_hash, grant["user_id"]),
+            )
+        else:
+            cur.execute(
+                "DELETE FROM mpin_device_grants WHERE device_hash=%s AND user_id=%s AND expires_at IS NULL",
+                (device_hash, grant["user_id"]),
+            )
+
+
+def _close_mpin_device_grant(cur, uid, device_hash, token, expired=False, last_seen=None):
+    if not device_hash:
+        return
+    session_min = max(1.0, float(get_cfg(cur)["sessionMin"]))
+    cur.execute(
+        "SELECT 1 FROM app_sessions WHERE uid=%s AND device_hash=%s AND token<>%s "
+        "AND last_seen > now() - (%s * interval '1 minute') LIMIT 1",
+        (uid, device_hash, token, session_min),
+    )
+    if cur.fetchone():
+        return
+    grace = mpin_grace_minutes(cur)
+    now = datetime.now(timezone.utc)
+    if expired:
+        anchor = last_seen or now
+        expires = anchor + timedelta(minutes=session_min + grace)
+    else:
+        expires = now + timedelta(minutes=grace)
+    if grace > 0 and expires > now:
+        cur.execute(
+            "UPDATE mpin_device_grants SET expires_at=%s WHERE device_hash=%s AND user_id=%s",
+            (expires, device_hash, uid),
+        )
+    else:
+        cur.execute(
+            "DELETE FROM mpin_device_grants WHERE device_hash=%s AND user_id=%s",
+            (device_hash, uid),
+        )
+
+
+def mpin_signer_ids_for_device(cur, current_uid):
+    """Current account plus users recently authenticated on this same browser."""
+    device_hash = current_mpin_device_hash()
+    allowed = {str(current_uid)}
+    if not device_hash:
+        return allowed
+    _finalize_stale_mpin_grants(cur, device_hash)
+    cur.execute(
+        "DELETE FROM mpin_device_grants WHERE device_hash=%s AND expires_at IS NOT NULL AND expires_at <= now()",
+        (device_hash,),
+    )
+    cur.execute(
+        "SELECT user_id FROM mpin_device_grants WHERE device_hash=%s "
+        "AND (expires_at IS NULL OR expires_at > now())",
+        (device_hash,),
+    )
+    allowed.update(str(row["user_id"]) for row in cur.fetchall())
+    return allowed
 
 def verify_mpin(cur, uid, secret, attempted_by=None, allow_legacy_upgrade=False):
     """Verify the signer's MPIN; failed attempts and lockouts belong to the authenticated actor."""
@@ -444,8 +565,8 @@ def sign(cur, u, b, roles=None):
     sid = str(b.get("signerId") or "").strip() or u["id"]
     cur.execute("SELECT id, role FROM app_users WHERE id=%s AND active", (sid,))
     candidate = cur.fetchone()
-    if not candidate or not mpin_signer_allowed(cur, candidate):
-        raise ApiError("This person is not on the current shift signing roster.", 403)
+    if not candidate or sid not in mpin_signer_ids_for_device(cur, u["id"]):
+        raise ApiError("This person has not authenticated on this browser, or their MPIN signing window has expired.", 403)
     r = verify_mpin(cur, sid, b.get("password"), attempted_by=u["id"])
     if roles and r["role"] not in roles and r["role"] != "admin":
         raise ApiError("%s (%s) is not allowed to sign this action." % (sid, r["role"]), 403)
@@ -561,17 +682,30 @@ def alert_out(r):
 # so two users can be signed in at the same time in two tabs of one browser. Tokens live in app_sessions.
 _SESS = {}   # token -> [uid, last_seen (epoch), last_db_write (epoch)]
 
-def _drop_token(token):
+def _drop_token(token, preserve_mpin_grace=False, expired=False):
     _SESS.pop(token, None)
     try:
         with db() as conn:
-            conn.execute("DELETE FROM app_sessions WHERE token=%s", (token,))
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT uid, device_hash, last_seen FROM app_sessions WHERE token=%s FOR UPDATE",
+                (token,),
+            )
+            row = cur.fetchone()
+            if row:
+                if preserve_mpin_grace:
+                    _close_mpin_device_grant(
+                        cur, row["uid"], row["device_hash"], token,
+                        expired=expired, last_seen=row["last_seen"],
+                    )
+                cur.execute("DELETE FROM app_sessions WHERE token=%s", (token,))
     except Exception:
         app.logger.exception("could not delete session")
 
 def revoke_user_sessions(cur, uid):
-    """Sign a user out everywhere (disabled, deleted, role / permission / password changed by Admin)."""
+    """Sign a user out everywhere and revoke their browser-scoped MPIN grants."""
     cur.execute("DELETE FROM app_sessions WHERE uid=%s", (uid,))
+    cur.execute("DELETE FROM mpin_device_grants WHERE user_id=%s", (uid,))
     for t in [t for t, v in _SESS.items() if v[0] == uid]:
         _SESS.pop(t, None)
     _USERS.pop(uid, None)
@@ -598,7 +732,7 @@ def _session_uid(token, tmo):
         # Honour the newer database timestamp before applying the idle timeout.
         s_[1] = max(s_[1], float(r["seen"]))
     if now - s_[1] > tmo * 60:
-        _drop_token(token)
+        _drop_token(token, preserve_mpin_grace=True, expired=True)
         return None
     s_[1] = now
     if now - s_[2] > 60:

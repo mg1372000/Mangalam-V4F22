@@ -693,7 +693,8 @@ _YIELD_FN = {"Esterification": _yield_est, "Isomerisation": _yield_iso, "Saponif
 
 def _yield_cfg(cur, bt):
     """F11: the yield settings of the master this batch uses (method, formula parts, precision, automatic calculation)."""
-    cur.execute("SELECT m.data FROM bmr_masters m JOIN batch_bmr b ON b.master_id = m.id WHERE b.batch_no=%s", (bt["batch_no"],))
+    cur.execute("SELECT COALESCE(b.master_snapshot, m.data) AS data FROM bmr_masters m "
+                "JOIN batch_bmr b ON b.master_id = m.id WHERE b.batch_no=%s", (bt["batch_no"],))
     r = cur.fetchone()
     if not r:
         cur.execute("SELECT data FROM bmr_masters WHERE process=%s ORDER BY version DESC LIMIT 1", (bt["process"],))

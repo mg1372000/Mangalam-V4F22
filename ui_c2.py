@@ -76,9 +76,9 @@ with sync_playwright() as pw:
     op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).locator("td.f1s >> nth=1 >> button").click(); sign(op, "725194", "supervisor")
     ok("supervisor signed at operator's screen via dropdown, shown as entered by operator", "supervisor" in op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).inner_text() and "entered by operator" in op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).inner_text(), op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(2).inner_text()[:300])
     # changing a signed value requires reason+MPIN
-    f.fill("11500"); f.dispatch_event("change"); op.wait_for_selector("#askModal:not(.hidden)")
+    f.fill("11500"); f.blur(); op.wait_for_selector("#ak_reason"); op.wait_for_timeout(700)  # one change event: a second one reopens the dialog and clears the reason
     op.fill("#ak_reason", "typing error"); sign(op)
-    op.wait_for_timeout(800); _h = api(op, "GET", "/api/bmr/batch/" + no)["extra"]["steps"]["2"].get("hist") or []
+    op.wait_for_timeout(2000); _h = api(op, "GET", "/api/bmr/batch/" + no)["extra"]["steps"]["2"].get("hist") or []
     _x = api(op, "GET", "/api/bmr/batch/" + no)["extra"]; ok("signed value change creates numbered correction", len(_x.get("corrections") or []) >= 1, str(_x.get("corrections")))
     # send sample from step 2
     op.locator("#ebView table.f1t > tbody > tr:not(.f1ph):not(.f1ex)").nth(1).locator("button:has-text('Send Sample to QC')").click(); op.wait_for_timeout(1500)
@@ -92,7 +92,7 @@ with sync_playwright() as pw:
     op.locator("#ebView .f1cw > .f1pen").last.click(); op.wait_for_timeout(300)
     _tx = op.inner_text("#ebView")
     ok("reading correction: new value current, old struck through, footnote with reason", "142" in _tx and "thermometer misread" in _tx and op.locator("#ebView .f1old").count() >= 1, _tx[-400:])
-    _r = op.evaluate("""async()=>{try{await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'logAdd',table:'t3',values:['TiO2','10','kg','x']});const d=await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'logCorrect',table:'t3',index:0,col:1,value:'12',reason:'typing error',secret:'482715'});const c=d.extra.corrections.filter(z=>z.table==='t3');return c.length+':'+d.extra.logs.t3[0].values[1]+':'+c[0].old}catch(e){return 'ERR '+e.message}}""")
+    _r = op.evaluate("""async()=>{try{await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'logAdd',table:'t3',values:['TiO2','10','kg','x']});const d=await api('POST','/api/bmr/batch/'+encodeURIComponent(E2.no)+'/entry',{op:'logCorrect',table:'t3',index:0,col:1,value:'12',reason:'typing error',secret:'4827'});const c=d.extra.corrections.filter(z=>z.table==='t3');return c.length+':'+d.extra.logs.t3[0].values[1]+':'+c[0].old}catch(e){return 'ERR '+e.message}}""")
     ok("log table cell correction stored (old value kept in footnote)", _r == "1:12:10", _r)
     op.locator("#ebView .f1cc").last.scroll_into_view_if_needed(); op.screenshot(path="/tmp/shots/tblcorr.png")
     ok("Table shown in the e-BMR", op.locator("#ebView table").count() >= 1)

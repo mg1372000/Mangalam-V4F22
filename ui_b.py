@@ -23,14 +23,14 @@ def login(p, u, pw, newpw=None):
         p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
     p.wait_for_timeout(900)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
-        p.fill("#mpOld", (newpw if (newpw and u!="x") else pw)); p.fill("#mpNew","482715"); p.fill("#mpNew2","482715"); p.click("#modalBody button.btn"); p.wait_for_timeout(600)
+        p.fill("#mpOld", (newpw if (newpw and u!="x") else pw)); p.fill("#mpNew","628419"); p.fill("#mpNew2","628419"); p.click("#modalBody button.btn"); p.wait_for_timeout(600)
 def nav(p, page): p.click("#nav button[data-page=%s]" % page); p.wait_for_timeout(1000)
 def api(p, m, u, body=None): return p.evaluate("([m,u,b])=>api(m,u,b)", [m, u, body])
 def pdf_text(p, path):
     p.evaluate("window.print=()=>{}"); p.emulate_media(media="print"); p.pdf(path=path, format="A4"); p.emulate_media(media="screen")
     return subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True).stdout
 def sign(p, pw):
-    p.wait_for_selector("#askModal:not(.hidden)"); p.fill("#ak_password", "482715"); p.click("#akOk"); p.wait_for_timeout(900)
+    p.wait_for_selector("#askModal:not(.hidden)"); p.fill("#ak_password", "628419"); p.click("#akOk"); p.wait_for_timeout(900)
 def check_widths(p, label):
     original = p.evaluate("() => ({width: window.innerWidth, height: window.innerHeight})")
     try:
@@ -74,6 +74,11 @@ with sync_playwright() as pw:
     ctx = b.new_context(viewport={"width": 1400, "height": 1000})
     ad = mk(ctx); login(ad, "admin", "admin123", "admin1239x")
     ok("Admin sees Master Data in the menu", ad.locator("#nav button[data-page=settings]").is_visible())
+    nav(ad, "settings")
+    ad.click("#mdHome button:has-text('MPIN Signing Window')")
+    ad.wait_for_selector("#mpinGraceMinutes")
+    ok("Admin MPIN grace panel shows the 10-minute default", ad.input_value("#mpinGraceMinutes") == "10")
+    nav(ad, "dashboard")
     op = mk(ctx); login(op, "operator", "operator123", "operator1239x")
     check_widths(op, "Operator dashboard")
     ok("operator does not see Master Data", not op.locator("#nav button[data-page=settings]").is_visible())
@@ -132,8 +137,8 @@ with sync_playwright() as pw:
     ad.fill("[data-p='signatures.2.label']", "QC verification"); ad.dispatch_event("[data-p='signatures.2.label']", "change"); ad.select_option("[data-p='signatures.2.role']", "qc")
     ok("added slot row has role dropdown with QA and Production Manager", "QA" in ad.inner_text("#bmrmaster") and "Production Manager" in ad.inner_text("#bmrmaster"))
     ad.get_by_role("button", name="Save & apply").click(); ad.wait_for_selector("#askModal:not(.hidden)"); ad.fill("#ak_reason", "UI test revision 02"); sign(ad, "admin1239x")
-    ok("save confirmed as version 3", any("version 9" in d for d in DLG), DLG)
-    ok("editor now shows v4 and BMR/CAM/20-02", "version 9" in ad.inner_text("#bmrmaster") and "BMR/CAM/20-02" in ad.inner_text("#bmrmaster"))
+    ok("save confirmed as new version 9", any("version 9" in d for d in DLG), DLG)
+    ok("editor now shows new version 9 and BMR/CAM/20-02", "version 9" in ad.inner_text("#bmrmaster") and "BMR/CAM/20-02" in ad.inner_text("#bmrmaster"))
     # batch through the API as admin and open eBMR
     ad.evaluate("loadState()"); ad.wait_for_timeout(600)
     from datetime import timedelta

@@ -66,14 +66,14 @@ s, j = accept(sv3, hp); ok("supervisor svc accepts the plant handover", s == 200
 s, j = accept(sv2, hp); ok("svb is told it is already taken", s == 400, j)
 # ---------------- roster (operators on duty)
 s, j = G(op1, "/api/roster"); ok("roster is empty at first", s == 200 and j["prod"] == [] and j["qc"] == [], j)
-ok("signers list shows all operators while roster empty", {"opa", "opb", "opc", "opd"} <= {u["id"] for u in G(op1, "/api/signers")[1]["users"]})
+ok("signer list shows only people signed in on this browser", {u["id"] for u in G(op1, "/api/signers")[1]["users"]} == {op1.get("/api/me").json.get("id", "opa")}, G(op1, "/api/signers")[1]["users"])
 s, j = P(op1, "/api/roster/prod", {"users": ["opa"]}); ok("operator cannot set the roster", s == 403, j)
 s, j = P(sv1, "/api/roster/prod", {"users": ["opa", "sva"]}); ok("only operators can be ticked", s == 400, j)
 s, j = P(sv1, "/api/roster/prod", {"users": ["opa", "opb"]}); ok("supervisor ticks opa, opb", s == 200 and j["prod"] == ["opa", "opb"], j)
 gj = G(op1, "/api/signers")[1]; sg = {u["id"] for u in gj["users"]}
 ok("signers list carries each section's ticked operators", gj["bySection"]["Isomerisation"] == ["opa", "opb"] and gj["bySection"]["Column"] == ["opa", "opb"], gj["bySection"])
-ok("once operators are ticked, only ticked operators are offered as signers", {"opa", "opb"} <= sg and not {"opc", "opd"} & sg, sg)
-ok("other roles unaffected (supervisors, QC, admin all still listed)", {"sva", "svb", "qca", "qcm", "admin"} <= sg)
+ok("ticking the roster does not add people to the signer list", not {"opb", "opc", "opd"} & sg, sg)
+ok("quick-switch list follows the roster (ticked operators, supervisors, admin)", {"opa", "opb", "sva", "svb", "admin"} <= {u["id"] for u in gj["quickSwitchUsers"]} and not {"opc", "opd"} & {u["id"] for u in gj["quickSwitchUsers"]}, gj["quickSwitchUsers"])
 # ---- per-section lists
 s, j = P(sv1, "/api/roster/prod", {"sections": {"Isomerisation": ["opa"], "Esterification": ["opb", "opc"], "DCS": ["opd"]}}); ok("per-section lists saved (incl. DCS)", s == 200 and j["bySection"]["Isomerisation"] == ["opa"] and j["bySection"]["Esterification"] == ["opb", "opc"] and j["bySection"]["DCS"] == ["opd"], j.get("bySection"))
 ok("sections not sent keep their list", j["bySection"]["Column"] == ["opa", "opb"] and j["bySection"]["Flaker"] == ["opa", "opb"], j["bySection"])
@@ -90,7 +90,7 @@ s, j = P(qa1, "/api/roster/qc", {"users": ["qca"]}); ok("QC analyst cannot set t
 s, j = P(sv1, "/api/roster/qc", {"users": ["qca"]}); ok("supervisor cannot set the QC list", s == 403, j)
 s, j = P(qm, "/api/roster/qc", {"users": ["qca", "opa"]}); ok("only QC analysts can be on the QC list", s == 400, j)
 s, j = P(qm, "/api/roster/qc", {"users": ["qca"]}); ok("QC manager sets the QC list", s == 200 and j["qc"] == ["qca"], j)
-sg = {u["id"] for u in G(op1, "/api/signers")[1]["users"]}; ok("QC dropdown shows only the QC list (qca yes, qcb no); QC manager still shown", "qca" in sg and "qcb" not in sg and "qcm" in sg, sg)
+sg = {u["id"] for u in G(op1, "/api/signers")[1]["quickSwitchUsers"]}; ok("quick-switch QC list shows only the ticked QC; QC manager still shown", "qca" in sg and "qcb" not in sg and "qcm" in sg, sg)
 s, j = P(ad, "/api/roster/qc", {"users": ["qca", "qcb"]}); ok("admin can set the QC list too", s == 200 and j["qc"] == ["qca", "qcb"], j)
 with A.db() as c_:
     cu = c_.cursor(); cu.execute("SELECT count(*) n FROM audit_log WHERE action IN ('ROSTER SET','QC LIST SET','HANDOVER CANCELLED','HANDOVER DECLINED')"); ok("roster, QC list, decline and cancel are audited", cu.fetchone()["n"] >= 6)

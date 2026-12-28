@@ -41,11 +41,10 @@ step but stops every process matching `import app` first.
 session tests, then the API and browser suites marked "yes" below. It does **not** cover the rest,
 so run all suites before promoting a branch.
 
-## Run of 2026-12-27 (6-digit MPIN and BMR fixes)
-Local run, PostgreSQL 16. All API suites passed except `upgrade_p3.py` (needs an old build outside
-the repository). All browser suites passed, including the new `ui_corr_batches.py`, `ui_times4.py` and
-`ui_urgent.py` (port 5066 by default). New API suites: `test_mpin6.py`, `test_urgent.py`,
-`test_corr_batches.py`. No upgrade check of an old database was run. CI does not run for this branch.
+## Run of 2026-12-28 (merge of `p0-sample-management` 5b64f17)
+Local run, PostgreSQL 16. All API suites passed except `upgrade_p3.py` (needs an old build outside the
+repository). All browser suites passed (`ui_urgent.py` on port 5066). No upgrade check of an old
+database was run. CI does not run for this branch. The table below is the older run of 2026-12-26.
 
 ## Last full run: 2026-12-26
 Code identical to the merge of `71a9d44` into `version_p-0` (`d6a075c`); local run, Python 3.13,

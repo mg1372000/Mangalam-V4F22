@@ -100,9 +100,9 @@ A.cache_clear()
 with A.db() as conn:
     cur = conn.cursor()
     cfg = A.get_all_cfg(cur)["Saponification"]["qcComps"].split(",")
-    ok("old database: Saponification components renamed to the document names", "Tricyclene / Camphene" in cfg and "IFA-OL" in cfg and "T+C" not in cfg and "IF-OL" not in cfg, cfg)
+    ok("old database: component names are left as configured (automatic renames are off)", "T+C" in cfg and "IF-OL" in cfg, cfg)
     ok("old database: Others added to Saponification", "Others" in cfg, cfg)
-    cur.execute("SELECT comps FROM col_equipment WHERE name='COLOLD'"); ok("old database: column setup shows new name", cur.fetchone()["comps"][0]["n"] == "Tricyclene / Camphene")
+    cu2 = conn.cursor(); cu2.execute("SELECT comps FROM col_equipment WHERE name='COLOLD'"); ok("old database: column setup keeps its configured name", [c["n"] for c in cu2.fetchone()["comps"]] == ["T+C"])
     cur.execute("SELECT data FROM bmr_masters WHERE process='Saponification' ORDER BY version DESC LIMIT 1"); m = cur.fetchone()["data"]
     sat = [st for st in m["steps"] if "SAT %" in st["text"] and not st.get("ins")]
     ok("old database: every SAT step has a SAT value with NMT 0.02", len(sat) == 2 and all(any(f.get("max") == 0.02 for f in st["fields"]) for st in sat), [st["fields"] for st in sat])

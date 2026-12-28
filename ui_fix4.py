@@ -40,7 +40,7 @@ with sync_playwright() as pw:
     p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
     ok("M1: password change revokes old session and re-login establishes a non-mandatory session", p.evaluate("ME.mustChange") is False)
     p.wait_for_selector("#mpOld", state="visible", timeout=5000)
-    p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "482715"); p.fill("#mpNew2", "482715")
+    p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "628419"); p.fill("#mpNew2", "628419")
     p.click("#modalBody button.btn")
     p.wait_for_function("() => !document.querySelector('#mpOld') || !document.querySelector('#mpOld').getClientRects().length", timeout=10000)
     p.wait_for_function("() => ME && ME.mpinSet === true", timeout=5000)
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
         return p.locator("#askModal").is_visible()
 
     def sign_modal(reason):
-        p.fill("#ak_reason", reason); p.fill("#ak_password", "482715"); p.click("#akOk"); wait(p, 2000)
+        p.fill("#ak_reason", reason); p.fill("#ak_password", "628419"); p.click("#akOk"); wait(p, 2000)
 
     no = start("R-301F")
     sent = api(p, "POST", "/api/batches/" + no + "/samples", {"sentAt": p.evaluate("nowLocal()"), "remark": "sample detail card test"})
@@ -98,7 +98,7 @@ with sync_playwright() as pw:
     now("e2f0")
     f1 = step().get("from")
     ok("A1 Now on an EMPTY time saves with one click, no prompt", bool(f1) and not modal(), (f1, modal()))
-    r_ = api(p, "POST", "/api/bmr/batch/" + no + "/entry", {"op": "stepTime", "index": 0, "key": "from", "value": "2026-12-05T08:00", "reason": "test setup", "secret": "482715"})
+    r_ = api(p, "POST", "/api/bmr/batch/" + no + "/entry", {"op": "stepTime", "index": 0, "key": "from", "value": "2026-12-05T08:00", "reason": "test setup", "secret": "628419"})
     f1 = step().get("from"); opn(no, "2")
     now("e2f0")
     ok("A2 Now on a RECORDED time asks for a reason + MPIN first", modal())

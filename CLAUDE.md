@@ -50,6 +50,11 @@ Open decision: the project description (`developer` + Pull Requests) and recent 
 - Password, session and MPIN protections. A password change ends every session of that user.
 - Approved system BMR masters have no BOM signature slots. Do not add them by default.
 
+## Company Portal link
+The sidebar has an external link to `http://192.168.1.213:8080/` (plain HTTP, opens in a new tab). No
+login is shared with it. Embedding or single sign-on waits for HTTPS and SSO/API support from the
+provider; do not proxy it or store its password.
+
 ## Release gate
 **NOT READY for release.** Passing tests is not release approval. Before a release:
 - [ ] Review historical BMR/sample/QC data, signatures, audit trails, role permissions,
@@ -88,6 +93,11 @@ Confirmed business rules:
 To settle before coding: the exact matching key, who may override, how a pending result is treated,
 and how tank identity is recorded (`e2Sample()` currently sends only a text remark).
 Inspect `schema/030_qc.sql`, every send route, BMR step data, Column tank linkage and Admin settings.
+
+### Batch number edit on a started BMR (approved, not implemented)
+An Admin setting (on/off) lets Operator, Supervisor and Manager change the batch number. Reject
+duplicates in one transaction, keep every linked record and signature, and audit the old and new
+number. `batches.batch_no` is a primary key that other tables reference: map every reference first.
 
 ### Admin configuration (source-reviewed, not remediated)
 - Build a UI → API → default → storage → test matrix for every setting.

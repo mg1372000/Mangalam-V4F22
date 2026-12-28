@@ -76,7 +76,7 @@ with sync_playwright() as pw:
     ok("M1: password change revokes old session and re-login establishes a non-mandatory session", p.evaluate("ME.mustChange") is False)
     p.wait_for_selector("#mpOld", state="visible", timeout=5000)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
-        p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "482715"); p.fill("#mpNew2", "482715"); p.click("#modalBody button.btn")
+        p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "628419"); p.fill("#mpNew2", "628419"); p.click("#modalBody button.btn")
         p.wait_for_function("() => !document.querySelector('#mpOld') || !document.querySelector('#mpOld').getClientRects().length", timeout=10000)
         p.wait_for_function("() => [...document.querySelectorAll('.modalbg')].every(m => !m.getClientRects().length)", timeout=15000)
         wait(p, 800)
@@ -140,7 +140,7 @@ with sync_playwright() as pw:
     def save_version(note):
         d = api(p, "GET", "/api/bmr/masters")["masters"]["Isomerisation"]["data"]
         d["header"]["notes"] = note
-        return api(p, "POST", "/api/bmr/master", {"process": "Isomerisation", "data": d, "reason": note, "secret": "482715"})["version"]
+        return api(p, "POST", "/api/bmr/master", {"process": "Isomerisation", "data": d, "reason": note, "secret": "628419"})["version"]
 
     v1 = save_version("Approved instruction A")
     new_form(p)
@@ -182,7 +182,7 @@ with sync_playwright() as pw:
     ok("the Now button saves the time", sx["steps"]["0"].get("to"), (sx, DLG))
 
     op_key = p.evaluate("E2.md.stepSigns[0].key")
-    api(p, "POST", "/api/bmr/batch/" + nb + "/sign", {"target": "step:0:" + op_key, "secret": "482715"})
+    api(p, "POST", "/api/bmr/batch/" + nb + "/sign", {"target": "step:0:" + op_key, "secret": "628419"})
     sig = bmr(p, nb)["extra"]["steps"]["0"][op_key]
     p.evaluate("n=>e2Open(n,'3')", nb); wait(p, 1500)
     p.fill("#rdT2", "141")

@@ -82,7 +82,7 @@ mid = q("SELECT master_id FROM batch_bmr WHERE batch_no=%s", c)[0]["master_id"]
 orig = q("SELECT data FROM bmr_masters WHERE id=%s", mid)[0]["data"]; orig = json.loads(orig) if isinstance(orig, str) else orig
 ren = json.loads(json.dumps(orig)); rg = next(g for g in ren["equipment"] if "reactor" in g["name"].lower()); rg["name"] = "Isomerisation Reactor"
 q("UPDATE bmr_masters SET data=%s WHERE id=%s", json.dumps(ren), mid)
-q("UPDATE batch_bmr SET data = data - 'equipment' WHERE batch_no=%s", c)
+q("UPDATE batch_bmr SET data = data - 'equipment', master_snapshot = NULL WHERE batch_no=%s", c)
 s, j = entry(op, c, op="equipment", selected={"Isomerisation Reactor": ["R-301H"]}); ok("B7: renamed reactor group accepts the batch reactor", s == 200, (s, j))
 s, j = entry(op, c, op="equipment", selected={"Isomerisation Reactor": ["R-301F"]}); ok("B7: a different reactor is still refused", s == 409, (s, j))
 q("UPDATE bmr_masters SET data=%s WHERE id=%s", json.dumps(orig), mid)
@@ -90,18 +90,11 @@ q("UPDATE bmr_masters SET data=%s WHERE id=%s", json.dumps(orig), mid)
 print("--- wrong MPINs typed for someone else")
 d = start("R-301I")
 sign = lambda c, secret, signer=None: P(c, "/api/bmr/batch/%s/sign" % d, {"target": "step:%d:%s" % (ti, md["stepSigns"][0]["key"]), "secret": secret, "signerId": signer})
+# A name can only be signed for after that person has signed in on this browser; test_c.py covers lockouts for those who have.
 codes = [sign(op, "000111", "admin")[0] for _ in range(8)]
-ok("guesses for another user are refused, then the guessing session is blocked", codes[0] == 403 and codes[-1] == 423, codes)
-s, j = sign(op, "591736", "admin"); ok("blocked session cannot sign for others even with the right MPIN", s == 423, (s, j))
-s, j = P(ad, "/api/mpin/set", {"oldMpin": "591736", "mpin": "591736"}); ok("B9: the named user is NOT locked in their own session", s == 200, (s, j))
-rows = q("SELECT user_id, detail FROM audit_log WHERE action LIKE 'MPIN%%FAILED%%' OR action='MPIN LOCKED'")
-ok("audit: every failure names the session that typed it, not the victim", rows and all(r["user_id"] == "operator" for r in rows) and any("sign as admin" in r["detail"] for r in rows), [dict(r) for r in rows][:3])
-s, j = P(op, "/api/quick-switch", {"userId": "supervisor", "mpin": "000111"}); ok("quick switch is covered by the same block", s == 423, (s, j))
-s, j = sign(op, "628405"); ok("the lock covers the typing account's own signing too", s == 423, (s, j))
-for _ in range(5): sign(sv, "000111", "admin")
-t = sign(sv, "000111", "admin")[0]
-ok("a second login is blocked after its own 5 wrong tries", t == 423, t)
-s, j = P(ad, "/api/mpin/set", {"oldMpin": "591736", "mpin": "591736"}); ok("guesses from several sessions still do not lock the victim's own session", s == 200, (s, j))
+ok("signing for someone not signed in on this browser is refused", codes == [403] * 8, codes)
+s, j = sign(op, "591736", "admin"); ok("refused even with that person's right MPIN", s == 403, (s, j))
+s, j = P(ad, "/api/mpin/set", {"oldMpin": "591736", "mpin": "591736"}); ok("the named user is NOT locked in their own session", s == 200, (s, j))
 for _ in range(5): P(sv, "/api/mpin/set", {"oldMpin": "000111", "mpin": "740619"})
 s, j = P(sv, "/api/mpin/set", {"oldMpin": "740619", "mpin": "740619"}); ok("own-MPIN lockout after 5 wrong tries is unchanged", s == 423, (s, j))
 

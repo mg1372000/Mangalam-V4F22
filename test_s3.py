@@ -67,12 +67,12 @@ mm = G(ad, "/api/bmr/masters")[1]["masters"]["Isomerisation"]["data"]; m2 = copy
 m2["yieldCfg"] = {"method": "custom", "auto": True, "precision": 2, "num": "prod", "den": "feed", "mult": 100, "bComps": ["Alpha Pinene", "Beta Pinene", "Tricyclene", "Camphene"], "eComps": ["Tricyclene", "Camphene"]}
 s, j = P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": m2, "reason": "custom yield", "secret": "admin1239x"}); ok("custom yield master saved", s == 200, j)
 with A.db() as conn:
-    cu = conn.cursor(); cu.execute("UPDATE batch_bmr SET master_id=(SELECT max(id) FROM bmr_masters WHERE process='Isomerisation') WHERE batch_no=%s", (ino,))
+    cu = conn.cursor(); cu.execute("UPDATE batch_bmr SET master_snapshot=NULL, master_id=(SELECT max(id) FROM bmr_masters WHERE process='Isomerisation') WHERE batch_no=%s", (ino,))
 s, j = P(op, "/api/batches/%s/yield" % ino); ok("custom formula (D x E/100) / (A x B/100) x 100 equals the standard yield", s == 200 and j["yield"] == exp, (j, exp))
 m3 = copy.deepcopy(m2); m3["yieldCfg"].update({"den": "batch", "num": "actual", "mult": 100, "precision": 1})
 s, j = P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": m3, "reason": "custom yield 2", "secret": "admin1239x"})
 with A.db() as conn:
-    cu = conn.cursor(); cu.execute("UPDATE batch_bmr SET master_id=(SELECT max(id) FROM bmr_masters WHERE process='Isomerisation') WHERE batch_no=%s", (ino,))
+    cu = conn.cursor(); cu.execute("UPDATE batch_bmr SET master_snapshot=NULL, master_id=(SELECT max(id) FROM bmr_masters WHERE process='Isomerisation') WHERE batch_no=%s", (ino,))
 s, j = P(op, "/api/batches/%s/yield" % ino); ok("custom D / A x 100 with 1 decimal", s == 200 and j["yield"] == round(9000 / 11000 * 100, 1), j)
 s, j = P(op, "/api/batches/%s/samples" % ino, {}); sid_c = j["id"]; P(qc, "/api/samples/%d/receive" % sid_c, {"ar": "INP/%s%s/003" % (MM, YY)})
 s, j = P(qc, "/api/samples/%d/result" % sid_c, {"comps": comps}); P(qs, "/api/samples/%d/decision" % sid_c, {"decision": "Approved", "password": "qcsuper1239x"})

@@ -1184,15 +1184,24 @@ def bmr_master_save():
         sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")}, {"admin"})
         links = link_labels(process, cur)
         m = clean_master(b.get("data"), process, None, links)
+        # Serialize master saves per process so concurrent Admin saves cannot allocate
+        # the same next version. This lock is transaction-scoped and requires no schema change.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("bmr-master:" + process,))
         old = latest_master(cur, process)
         if old and json.dumps(old["data"], sort_keys=True) == json.dumps(m, sort_keys=True):
             raise ApiError("No changes.")
-        changed = apply_cfg(cur, u, process, derive_cfg(m, process, links), "BMR master v%d: %s" % ((old["version"] + 1) if old else 1, reason), no_change_ok=True)
         ver = (old["version"] + 1) if old else 1
-        cur.execute("INSERT INTO bmr_masters (process, version, data, reason, created_by, signed_by) VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+        if old:
+            # Freeze every existing batch against its current master before publishing
+            # the next version. Historical master rows are never overwritten or deleted.
+            _snapshot_process_batches(cur, process)
+        apply_cfg(cur, u, process, derive_cfg(m, process, links),
+                  "BMR master v%d: %s" % (ver, reason), no_change_ok=True)
+        cur.execute("INSERT INTO bmr_masters (process, version, data, reason, created_by, signed_by) "
+                    "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
                     (process, ver, json.dumps(m), reason, u["id"], sg["id"]))
         mid = cur.fetchone()["id"]
-        audit(cur, "BMR MASTER", "[%s] version %d saved (BMR %s-%s) e-signed by %s | Reason: %s" % (
+        audit(cur, "BMR MASTER", "[%s] new version %d (BMR %s-%s) e-signed by %s | Reason: %s" % (
             process, ver, m["header"]["bmrNo"], m["header"]["revision"], sg["id"], reason))
         cache_clear()
     return jsonify({"ok": True, "version": ver, "id": mid})
@@ -1253,21 +1262,61 @@ def bmr_process_new():
     return jsonify({"ok": True, "process": name})
 
 # ---------------------------------------------------------------- per-batch record
+def _snapshot_process_batches(cur, process):
+    """Pin every existing batch to the exact master data it was using before a new master version is published."""
+    # Prevent a new batch being inserted between the batch inventory and the master update.
+    cur.execute("LOCK TABLE batches, batch_bmr IN SHARE ROW EXCLUSIVE MODE")
+    cur.execute("SELECT b.batch_no, b.created_at FROM batches b LEFT JOIN batch_bmr bb ON bb.batch_no=b.batch_no "
+                "WHERE b.process=%s AND bb.batch_no IS NULL FOR UPDATE OF b", (process,))
+    missing = cur.fetchall()
+    for bt in missing:
+        cur.execute("SELECT id, data FROM bmr_masters WHERE process=%s AND created_at <= %s ORDER BY version DESC LIMIT 1",
+                    (process, bt["created_at"]))
+        master = cur.fetchone()
+        if not master:
+            cur.execute("SELECT id, data FROM bmr_masters WHERE process=%s ORDER BY version ASC LIMIT 1", (process,))
+            master = cur.fetchone()
+        if master:
+            cur.execute("INSERT INTO batch_bmr (batch_no, master_id, master_snapshot) VALUES (%s,%s,%s) "
+                        "ON CONFLICT (batch_no) DO NOTHING",
+                        (bt["batch_no"], master["id"], json.dumps(master["data"])))
+    # Existing links may have been created lazily. Freeze their current master content too.
+    cur.execute("UPDATE batch_bmr bb SET master_snapshot=mm.data FROM bmr_masters mm, batches bt "
+                "WHERE bt.batch_no=bb.batch_no AND bb.master_id=mm.id "
+                "AND bt.process=%s AND bb.master_snapshot IS NULL", (process,))
+
+
 def batch_master(cur, bt):
-    """The master version of a batch: fixed on first use as the latest version that existed when the batch was created."""
+    """Return the per-batch frozen master snapshot, not a subsequently edited active master."""
     cur.execute("SELECT * FROM batch_bmr WHERE batch_no=%s", (bt["batch_no"],))
     r = cur.fetchone()
     if r:
         cur.execute("SELECT * FROM bmr_masters WHERE id=%s", (r["master_id"],))
-        return r, cur.fetchone()
-    cur.execute("SELECT * FROM bmr_masters WHERE process=%s AND created_at <= %s ORDER BY version DESC LIMIT 1", (bt["process"], bt["created_at"]))
+        m = cur.fetchone()
+        if m and r.get("master_snapshot") is not None:
+            m = dict(m)
+            m["data"] = r["master_snapshot"]
+        elif m:
+            # Compatibility for legacy rows: pin their current master on first read.
+            cur.execute("UPDATE batch_bmr SET master_snapshot=%s WHERE batch_no=%s AND master_snapshot IS NULL",
+                        (json.dumps(m["data"]), bt["batch_no"]))
+        return r, m
+    cur.execute("SELECT * FROM bmr_masters WHERE process=%s AND created_at <= %s ORDER BY version DESC LIMIT 1",
+                (bt["process"], bt["created_at"]))
     m = cur.fetchone()
     if not m:
         cur.execute("SELECT * FROM bmr_masters WHERE process=%s ORDER BY version ASC LIMIT 1", (bt["process"],))
         m = cur.fetchone()
-    cur.execute("INSERT INTO batch_bmr (batch_no, master_id) VALUES (%s,%s) ON CONFLICT DO NOTHING", (bt["batch_no"], m["id"]))
+    if not m:
+        raise ApiError("BMR master not found for this batch.", 500)
+    cur.execute("INSERT INTO batch_bmr (batch_no, master_id, master_snapshot) VALUES (%s,%s,%s) "
+                "ON CONFLICT DO NOTHING", (bt["batch_no"], m["id"], json.dumps(m["data"])))
     cur.execute("SELECT * FROM batch_bmr WHERE batch_no=%s", (bt["batch_no"],))
-    return cur.fetchone(), m
+    saved = cur.fetchone()
+    if saved.get("master_snapshot") is not None:
+        m = dict(m)
+        m["data"] = saved["master_snapshot"]
+    return saved, m
 
 def _batch_access(cur, no, write=False, roles=None):
     u = require()

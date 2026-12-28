@@ -2,7 +2,7 @@
 Whenever a test client sends its own current password in a signature call, it is replaced by that user's MPIN
 (set automatically on first use). Wrong values such as "bad" are left alone so that wrong-signature tests still test something."""
 from flask.testing import FlaskClient
-MP = "482715"
+MP = "628419"
 _orig = FlaskClient.open
 EXCL = ("/api/login", "/api/change-password", "/api/mpin/set", "/api/users", "/api/quick-switch", "/api/reset-password", "/api/bmr/batch")
 def _open(self, *a, **kw):

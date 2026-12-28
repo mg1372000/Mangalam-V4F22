@@ -46,8 +46,8 @@ s, j = G(op, "/api/clog/sheet?column=%s&date=%s" % (col, D)); ok("empty sheet lo
 s, j = P(op, "/api/clog/entry", {"column": col, "date": D, "op": "hour", "shift": 0, "row": 0, "vals": {ks[0]: 1200, ks[4]: 142}, "remark": "ok"}); ok("hour entry saved", s == 200 and j["data"]["hours"]["0:0"]["vals"][ks[0]] == 1200, j)
 s, j = P(op, "/api/clog/entry", {"column": col, "date": D, "op": "hour", "shift": 0, "row": 0, "vals": {"nope": 1}}); ok("unknown parameter refused", s == 400, j)
 s, j = P(op, "/api/clog/entry", {"column": col, "date": D, "op": "hour", "shift": 0, "row": 1, "vals": {ks[0]: "abc"}}); ok("text in a number box refused", s == 400, j)
-s, j = P(op, "/api/clog/sign", {"column": col, "date": D, "target": "hour:0:1", "secret": "111333"}); ok("cannot sign an empty hour", s == 409, j)
-s, j = P(op, "/api/clog/sign", {"column": col, "date": D, "target": "hour:0:0", "secret": "000111"}); ok("wrong MPIN refused", s in (400, 401, 403), j)
+s, j = P(op, "/api/clog/sign", {"column": col, "date": D, "target": "hour:0:1", "secret": "1111"}); ok("cannot sign an empty hour", s == 409, j)
+s, j = P(op, "/api/clog/sign", {"column": col, "date": D, "target": "hour:0:0", "secret": "0000"}); ok("wrong MPIN refused", s in (400, 401, 403), j)
 s, j = P(op, "/api/clog/sign", {"column": col, "date": D, "target": "hour:0:0", "secret": OPW}); ok("operator signs the hour", s == 200 and j["data"]["hours"]["0:0"]["sign"]["by"] == "operator", j)
 s, j = P(op, "/api/clog/entry", {"column": col, "date": D, "op": "hour", "shift": 0, "row": 0, "vals": {ks[0]: 5}}); ok("signed hour is locked", s == 409, j)
 s, j = P(op, "/api/clog/entry", {"column": col, "date": D, "op": "total", "shift": 0, "key": "feed", "value": 9500}); ok("shift total saved", s == 200 and j["data"]["totals"]["s0"]["feed"] == 9500, j)
@@ -63,8 +63,9 @@ for sh in (1, 2):
 s, j = P(sv, "/api/clog/sign", {"column": col, "date": D, "target": "day:chk", "secret": SPW}); ok("daily sign order enforced", s == 409, j)
 s, j = P(op, "/api/clog/sign", {"column": col, "date": D, "target": "day:done", "secret": OPW}); ok("daily Done By", s == 200, j)
 P(sv, "/api/clog/sign", {"column": col, "date": D, "target": "day:chk", "secret": SPW})
-P(ad, "/api/users", {"id": "qa1", "password": "Passw0rd1", "role": "qa", "name": "QA One", "empNo": "Q1"}); qa = cl("qa1", "Passw0rd1"); P(qa, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "640283"})
-s, j = P(qa, "/api/clog/sign", {"column": col, "date": D, "target": "day:qa", "secret": "640283"}); ok("QA signs last", s == 200 and j["data"]["signs"]["day"]["qa"]["role"] == "qa", j)
+P(ad, "/api/users", {"id": "qa1", "password": "Passw0rd1", "role": "qa", "name": "QA One", "empNo": "Q1"}); qa = cl("qa1", "Passw0rd1"); qa_mpin = str(680000 + 591)
+P(qa, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": qa_mpin})
+s, j = P(qa, "/api/clog/sign", {"column": col, "date": D, "target": "day:qa", "secret": qa_mpin}); ok("QA signs last", s == 200 and j["data"]["signs"]["day"]["qa"]["role"] == "qa", j)
 # ---- Table 01 through QC
 s, j = P(op, "/api/clog/sample", {"column": col, "date": D, "remark": "hourly check"}); sid = j["id"]; ok("sample sent from the log sheet", s == 200, j)
 s, j = G(op, "/api/clog/sheet?column=%s&date=%s" % (col, D)); ok("sample listed as waiting for QC", len(j["samples"]) == 1 and j["samples"][0]["released"] is False and j["samples"][0]["ar"] == "", j["samples"])
@@ -82,4 +83,114 @@ ok("card: total production from shift totals", cc.get("totals", {}).get("feed") 
 ok("card: latest analysis from QC (A.R., total 100, IBA 90)", (cc.get("analysis") or {}).get("ar") == "INP/1226/501" and cc["analysis"]["total"] == 100 and cc["analysis"]["top"][0]["name"] == "IBA" and cc["analysis"]["bad"] is False, cc.get("analysis"))
 ok("card: status and last reading", cc.get("status") in ("Running", "Day signed") and cc.get("last") and cc["last"]["items"], cc)
 s, j = G(op, "/api/clog/dashboard?date=bad"); ok("dashboard refuses a bad date", s == 400, j)
+
+# ---- Column Master / logsheet association
+s, j = G(ad, "/api/clog/columns")
+options = j.get("equipmentOptions")
+ok("logsheet API exposes Column Master options", s == 200 and isinstance(options, list), options)
+invalid = copy.deepcopy(cols["502C1"])
+invalid["equipmentName"] = "__NO_SUCH_COL__"
+s, out = save(invalid, reason="test invalid equipment mapping")
+ok("unknown Column Master link is refused", s == 400, out)
+if options:
+    current_cols = {x["id"]: x for x in j["columns"]}
+    linked = copy.deepcopy(current_cols["502C1"])
+    linked["equipmentName"] = options[0]
+    s, out = save(linked, reason="test explicit equipment mapping")
+    ok("existing logsheet can be linked to a Column Master record", s == 200, out)
+    s, j2 = G(ad, "/api/clog/columns")
+    current = next((x for x in j2["columns"] if x["id"] == "502C1"), {})
+    ok("saved mapping is returned to the admin UI", current.get("equipmentName") == options[0], current)
+    duplicate = next(x for x in j2["columns"] if x["id"] == "503C1")
+    duplicate["equipmentName"] = options[0]
+    s, out = save(duplicate, reason="test duplicate equipment mapping")
+    ok("one Column Master record cannot be linked twice", s == 400, out)
+    unlink = copy.deepcopy(current)
+    unlink["equipmentName"] = ""
+    s, out = save(unlink, reason="test remove equipment mapping")
+    ok("equipment mapping can be removed without deleting the logsheet", s == 200, out)
+    s, changes = G(ad, "/api/clog/changes")
+    ok("mapping changes are recorded in the signed change log",
+       s == 200 and any("Column Master link:" in x["summary"] for x in changes["changes"]), changes.get("changes", [])[:2])
+else:
+    print("BLOCKED Column Master mapping positive/duplicate tests: no Column Master records in test DB")
+
+# ---- Additive migration against pre-existing logsheet and historical sheet rows
+def test_clog_mapping_migration():
+    import uuid
+    import psycopg
+    schema_name = "clog_map_mig_" + uuid.uuid4().hex[:12]
+    conn = psycopg.connect(host=os.environ["DB_HOST"], port=os.environ["DB_PORT"],
+                           user=os.environ["DB_USER"], dbname=os.environ["DB_NAME"])
+    cur = conn.cursor()
+    try:
+        cur.execute('CREATE SCHEMA "' + schema_name + '"')
+        cur.execute('SET search_path TO "' + schema_name + '"')
+        cur.execute("""
+            CREATE TABLE clog_columns (
+              id TEXT PRIMARY KEY, name TEXT NOT NULL, reviewer TEXT NOT NULL DEFAULT 'Checked By',
+              active BOOLEAN NOT NULL DEFAULT TRUE, params JSONB NOT NULL DEFAULT '[]'::jsonb,
+              shifts JSONB NOT NULL DEFAULT '["07:00","15:00","23:00"]'::jsonb,
+              totals JSONB NOT NULL DEFAULT '{"feed":true,"top":true,"bottom":true}'::jsonb,
+              comps JSONB NOT NULL DEFAULT '[]'::jsonb, signoff JSONB NOT NULL DEFAULT '{"chk":true,"qa":true}'::jsonb,
+              sort INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, updated_by TEXT,
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE clog_sheets (
+              column_id TEXT NOT NULL, log_date DATE NOT NULL, data JSONB NOT NULL DEFAULT '{}'::jsonb,
+              version INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+              PRIMARY KEY (column_id, log_date)
+            );
+            INSERT INTO clog_columns (id,name,params) VALUES ('OLD-COL','Existing column','[{"tag":"T1"}]'::jsonb);
+            INSERT INTO clog_sheets (column_id,log_date,data,version)
+              VALUES ('OLD-COL','2026-12-01','{"hours":{"0:0":{"vals":{"T1":123}}}}'::jsonb,7);
+        """)
+        conn.commit()
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema", "140_clog.sql"), encoding="utf-8") as fsql:
+            migration_sql = fsql.read()
+        for statement in migration_sql.split(";"):
+            if statement.strip():
+                cur.execute(statement)
+        conn.commit()
+        # Re-running the idempotent schema must remain safe.
+        for statement in migration_sql.split(";"):
+            if statement.strip():
+                cur.execute(statement)
+        conn.commit()
+        cur.execute("SELECT id,name,params,sums,equipment_name FROM clog_columns WHERE id='OLD-COL'")
+        old = cur.fetchone()
+        cur.execute("SELECT data,version FROM clog_sheets WHERE column_id='OLD-COL' AND log_date='2026-12-01'")
+        sheet = cur.fetchone()
+        ok("migration adds nullable mapping and preserves existing column data",
+           old is not None and old[0] == "OLD-COL" and old[1] == "Existing column" and old[2] == [{"tag":"T1"}]
+           and old[3] == [] and old[4] is None, old)
+        ok("migration preserves historical logsheet rows and version",
+           sheet is not None and sheet[0] == {"hours":{"0:0":{"vals":{"T1":123}}}} and sheet[1] == 7, sheet)
+        cur.execute("INSERT INTO clog_columns (id,name) VALUES ('SECOND-COL','Second column')")
+        cur.execute("UPDATE clog_columns SET equipment_name='COL-MASTER-1' WHERE id='OLD-COL'")
+        conn.commit()
+        duplicate_rejected = False
+        try:
+            with conn.transaction():
+                cur.execute("UPDATE clog_columns SET equipment_name='COL-MASTER-1' WHERE id='SECOND-COL'")
+        except psycopg.errors.UniqueViolation:
+            duplicate_rejected = True
+        ok("partial unique index rejects duplicate non-null equipment links", duplicate_rejected)
+        cur.execute("UPDATE clog_columns SET equipment_name=NULL WHERE id='OLD-COL'")
+        conn.commit()
+        cur.execute("SELECT count(*) FROM clog_columns WHERE equipment_name IS NULL")
+        ok("partial unique index permits multiple unlinked logsheets", cur.fetchone()[0] == 2)
+    finally:
+        conn.rollback()
+        cur.execute("SET search_path TO public")
+        cur.execute('DROP SCHEMA IF EXISTS "' + schema_name + '" CASCADE')
+        conn.commit()
+        cur.close()
+        conn.close()
+
+try:
+    test_clog_mapping_migration()
+except Exception as exc:
+    ok("disposable PostgreSQL mapping migration test", False, repr(exc))
+
 print("TOTAL", N[0], "FAIL", F[0])

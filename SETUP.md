@@ -39,10 +39,12 @@ reach the server.** Other roles (Manager, QA) are created in User Management.
 - A password change signs that user out everywhere; sign in again.
 - Signatures use a personal 6-digit MPIN, set after first sign-in. No repeated or sequential digits,
   employee number or 19xx/20xx year pattern. An older 4-digit MPIN must be changed before signing.
-- Wrong tries count against the signed-in account that typed them. Five lock it for 5 minutes, then
-  30 minutes, then 24 hours; an Admin MPIN reset clears the level.
-- Admin, supervisors, QC Supervisor, Manager and QA may sign at any time. Operators and QC must be
-  ticked on the duty roster; while nobody is ticked, all active operators / QC may sign.
+- A person can be signed for on a shared PC only after signing in on that browser. After sign-out this
+  stays valid for the grace period (Admin setting, 0 to 60 minutes, default 10).
+- Quick switch is limited to Admin, supervisors, QC Supervisor, and operators / QC ticked on the duty
+  roster. Manager and QA sign in normally.
+- Wrong MPIN entries count against the signed-in account. Five lock it for 5 minutes, then 30
+  minutes, then 24 hours; an Admin MPIN reset clears the level.
 - Idle sign-out defaults to 15 minutes (Admin setting).
 
 ## Bulk users

@@ -107,6 +107,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          FAILURES=0
           run_suite() {
             suite="$1"
             db="$2"
@@ -118,8 +119,8 @@ jobs:
             status=${PIPESTATUS[0]}
             set -e
             if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|^[0-9]+ checks, [1-9][0-9]* failed$' "/tmp/${suite}.log"; then
-              echo "::error::${suite} failed; see captured output"
-              exit 1
+              echo "::error::${suite} failed; continuing with remaining suites"
+              FAILURES=1
             fi
             echo "::endgroup::"
           }
@@ -131,7 +132,9 @@ jobs:
           run_suite test_f20.py p0_test_f20
           run_suite test_c.py p0_test_c
           run_suite test_sm.py p0_test_sm
-          run_suite test_mpin6.py p0_test_mpin6
+          run_suite test_clog.py p0_test_clog
+          run_suite test_bmr_full.py p0_bmr_full
+          exit "$FAILURES"
 
       - name: PostgreSQL diagnostics
         if: failure()

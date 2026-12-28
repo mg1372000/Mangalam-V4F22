@@ -3,7 +3,7 @@
 # OWNS: Shared lists of QC components, equipment and materials; picking rules; rename that shows the new name everywhere.
 # To change this section: replace only this file (plus schema/120_master_lists.sql and static/js/90_master_data.js) and bump VERSION.
 SECTION = 'Master lists'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
 import pdefs
@@ -14,6 +14,30 @@ NEEDS_FROM = {}
 
 COL_DEFAULTS = ["Acetic Acid", "Xylene", "Tricyclene", "Camphene", "Low boilers", "IFA", "IBA", "HB"]   # = DEFAULT list of a new Column
 KINDS = {"qc": "QC component", "equip": "Equipment", "material": "Material", "test": "Extra test"}
+
+# Approved canonical QC component master (aliases remain untouched in historical/configured data).
+QC_CANONICAL_COMPONENTS = (
+    "Acetic Acid (Acid)",
+    "Alpha Pinene fixed",
+    "Beta Pinene",
+    "Borneol (BO)",
+    "Camphene (Camphene fixed)",
+    "Camphor (Camphor fixed)",
+    "Carene",
+    "Dipentene",
+    "High Boilers (HB)",
+    "Isoborneol (IBO)",
+    "Isobornyl Acetate (IBA)",
+    "Isobornyl Formate (IFA)",
+    "Isofenchol (IFA-OL, IF-ol)",
+    "Isofenchone (IF-One)",
+    "Low Boilers",
+    "Others",
+    "Terpinene",
+    "Terpinolene",
+    "Tricyclene (Tricyclene fixed)",
+    "Xylene fixed",
+)
 CSV_KEYS = {"qc": ["qcComps"], "equip": ["reactors", "mReactor", "tanks"], "material": ["catalysts"], "test": []}
 SINGLE_KEYS = {"qc": ["specComp"], "equip": [], "material": [], "test": []}
 
@@ -109,6 +133,10 @@ def migrate_names(cur, by="system"):
     """Puts every name already in use into the lists (nothing is lost). Returns (added, near-duplicate groups)."""
     found, lock = _scan(cur), None
     lock = _locked_names(cur)
+    # The approved 20-name canonical list is available globally. Existing aliases and
+    # historical result keys are deliberately retained; no sample JSON is rewritten.
+    for n in QC_CANONICAL_COMPONENTS:
+        found["qc"].setdefault(n, set())
     for n in COL_DEFAULTS:                          # the standard Column components are always available in the list
         found["qc"].setdefault(n, set())
     added = 0
@@ -392,30 +420,12 @@ def ml_active(kind, name):
     return jsonify({"ok": True})
 
 
-DOC_RENAMES = [("qc", "T+C", "Tricyclene / Camphene"), ("qc", "IF-OL", "IFA-OL"), ("qc", "IF-ONE", "IF-ol / IF-One")]
+# Automatic document-name rewrites are disabled. The old rules collapsed distinct
+# components (T+C and IF-ol/IF-One) and could rewrite historical QC result keys.
+# Canonical names are seeded by migrate_names(); legacy aliases remain readable.
+DOC_RENAMES = []
 
 
 def doc_renames(cur):
-    """Stage D1: QC component names that differ from the BMR documents are renamed once (everywhere, old samples included).
-    Names used by a formula (IBA, IBO, Camphor, Xylene …) are left as they are."""
-    found = _scan(cur)
-    n = 0
-    for kind, old, new in DOC_RENAMES:
-        if old in found[kind]:
-            conflicts = _sample_jsonb_rename_conflicts(cur, kind, old, new)
-            if conflicts:
-                audit(cur, "MASTER LIST RENAME SKIPPED",
-                      "%s: kept '%s' and '%s' separate because %d sample(s) contain both result keys; no sample values were overwritten." %
-                      (KINDS[kind], old, new, conflicts), user="system", role="system")
-                continue
-            cur.execute("SELECT 1 FROM master_items WHERE kind=%s AND name=%s", (kind, new))
-            target_exists = bool(cur.fetchone())
-            moved = _cascade(cur, kind, old, new)
-            if target_exists:
-                cur.execute("DELETE FROM master_items WHERE kind=%s AND name=%s", (kind, old))
-            else:
-                cur.execute("UPDATE master_items SET name=%s WHERE kind=%s AND name=%s", (new, kind, old))
-            audit(cur, "MASTER LIST EDIT", "%s: renamed '%s' → '%s' (%d place(s) updated) | Reason: name aligned to the BMR document (Stage D1)" % (KINDS[kind], old, new, moved),
-                  user="system", role="system")
-            n += 1
-    return n
+    """No-op compatibility hook retained for startup.py; never rewrites QC history."""
+    return 0

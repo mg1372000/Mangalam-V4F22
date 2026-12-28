@@ -28,6 +28,9 @@ G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
 def ok(t, c, info=""):
     N[0] += 1; F[0] += (0 if c else 1); print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 ad, op, sv = cl("admin", "admin123"), cl("operator", "operator123"), cl("supervisor", "super123")
+# Operator-only signature coverage needs the operator assigned to this shift.
+s, roster = P(ad, "/api/roster/prod", {"users": ["operator"]})
+assert s == 200 and "operator" in roster.get("prod", []), ("production roster fixture", s, roster)
 APW, OPW, SPW = "admin1239x", "operator1239x", "super1239x"
 E = "Esterification"
 ms = G(ad, "/api/bmr/masters")[1]["masters"]

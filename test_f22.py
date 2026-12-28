@@ -27,6 +27,9 @@ G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
 def ok(t, c, info=""):
     N[0] += 1; F[0] += (0 if c else 1); print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 ad, op, sv, qc, qs = cl("admin", "admin123"), cl("operator", "operator123"), cl("supervisor", "super123"), cl("qc", "qc123"), cl("qcsupervisor", "qcsuper123")
+# Operator signatures in this suite require active-shift roster membership.
+s, roster = P(ad, "/api/roster/prod", {"users": ["operator"]})
+assert s == 200 and "operator" in roster.get("prod", []), ("production roster fixture", s, roster)
 OPW = "operator1239x"
 s, j = G(ad, "/api/state"); c = j["cfgs"]["Dehydrogenation"]
 ok("IBO limit NMT 5 %", float(c["specLimit"]) == 5.0, c)
