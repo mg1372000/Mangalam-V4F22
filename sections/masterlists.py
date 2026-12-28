@@ -171,7 +171,13 @@ def _dupes(found):
 def _row(r, uses):
     return {"name": r["name"], "unit": r["unit"], "lo": None if r["lo"] is None else float(r["lo"]),
             "hi": None if r["hi"] is None else float(r["hi"]), "tag": r["tag"], "area": r["area"], "active": r["active"],
-            "locked": r["locked"], "uses": sorted(uses.get(r["name"], []))}
+            "locked": r["locked"], "uses": sorted(uses.get(r["name"], [])),
+            "density": None if r.get("density") is None else float(r["density"]),
+            "equipment_id": r.get("equipment_id") or "", "equipment_type": r.get("equipment_type") or "",
+            "moc": r.get("moc") or "", "material_name": r.get("material_name") or "",
+            "capacity_l": None if r.get("capacity_l") is None else float(r["capacity_l"]),
+            "last_calibration_date": str(r.get("last_calibration_date") or "")[:10],
+            "next_calibration_due": str(r.get("next_calibration_due") or "")[:10] }
 
 
 def lists_out(cur):
@@ -225,8 +231,27 @@ def _clean(kind, b):
             raise ApiError("Minimum is above maximum.")
     if kind not in ("qc", "test"):
         lo = hi = None
+        density = b.get("density")
+    try:
+        density = None if density in (None, "") else float(density)
+    except (TypeError, ValueError):
+        raise ApiError("Material density must be a number in kg/L.")
+    if density is not None and density <= 0:
+        raise ApiError("Material density must be greater than zero.")
+    capacity = b.get("capacity_l")
+    try:
+        capacity = None if capacity in (None, "") else float(capacity)
+    except (TypeError, ValueError):
+        raise ApiError("Equipment capacity must be a number in litres.")
+    if capacity is not None and capacity <= 0:
+        raise ApiError("Equipment capacity must be greater than zero.")
     return {"name": name, "unit": str(b.get("unit") or "").strip()[:20], "lo": lo, "hi": hi,
-            "tag": str(b.get("tag") or "").strip()[:30], "area": str(b.get("area") or "").strip()[:40]}
+            "tag": str(b.get("tag") or "").strip()[:30], "area": str(b.get("area") or "").strip()[:40],
+            "density": density, "equipment_id": str(b.get("equipment_id") or "").strip()[:60],
+            "equipment_type": str(b.get("equipment_type") or "").strip()[:40], "moc": str(b.get("moc") or "").strip()[:80],
+            "material_name": str(b.get("material_name") or "").strip()[:100], "capacity_l": capacity,
+            "last_calibration_date": b.get("last_calibration_date") or None,
+            "next_calibration_due": b.get("next_calibration_due") or None}
 
 
 @app.route("/api/masterlists/<kind>", methods=["POST"])
@@ -238,8 +263,8 @@ def ml_add(kind):
         cur.execute("SELECT name FROM master_items WHERE kind=%s AND lower(name)=lower(%s)", (kind, d["name"]))
         if cur.fetchone():
             raise ApiError("%s '%s' is already in the list." % (KINDS[kind], d["name"]), 409)
-        cur.execute("INSERT INTO master_items (kind,name,unit,lo,hi,tag,area,created_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (kind, d["name"], d["unit"], d["lo"], d["hi"], d["tag"], d["area"], u["id"]))
+        cur.execute("INSERT INTO master_items (kind,name,unit,lo,hi,tag,area,created_by,density,equipment_id,equipment_type,moc,material_name,capacity_l,last_calibration_date,next_calibration_due) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (kind, d["name"], d["unit"], d["lo"], d["hi"], d["tag"], d["area"], u["id"], d["density"], d["equipment_id"] or None, d["equipment_type"] or None, d["moc"] or None, d["material_name"] or None, d["capacity_l"], d["last_calibration_date"], d["next_calibration_due"]))
         audit(cur, "MASTER LIST ADD", "%s: %s" % (KINDS[kind], d["name"]))
     return jsonify({"ok": True})
 
@@ -389,8 +414,8 @@ def ml_edit(kind, name):
                 raise ApiError("'%s' already exists in this list." % d["name"], 409)
             cur.execute("UPDATE master_items SET name=%s WHERE kind=%s AND name=%s", (d["name"], kind, name))
             moved = _cascade(cur, kind, name, d["name"])
-        cur.execute("UPDATE master_items SET unit=%s, lo=%s, hi=%s, tag=%s, area=%s WHERE kind=%s AND name=%s",
-                    (d["unit"], d["lo"], d["hi"], d["tag"], d["area"], kind, d["name"]))
+        cur.execute("UPDATE master_items SET unit=%s, lo=%s, hi=%s, tag=%s, area=%s, density=%s, equipment_id=%s, equipment_type=%s, moc=%s, material_name=%s, capacity_l=%s, last_calibration_date=%s, next_calibration_due=%s WHERE kind=%s AND name=%s",
+                    (d["unit"], d["lo"], d["hi"], d["tag"], d["area"], d["density"], d["equipment_id"] or None, d["equipment_type"] or None, d["moc"] or None, d["material_name"] or None, d["capacity_l"], d["last_calibration_date"], d["next_calibration_due"], kind, d["name"]))
         bits = []
         if renamed:
             bits.append("renamed '%s' → '%s' (%d place(s) updated) | Reason: %s" % (name, d["name"], moved, reason))
