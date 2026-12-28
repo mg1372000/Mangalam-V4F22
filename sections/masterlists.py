@@ -186,6 +186,9 @@ def lists_out(cur):
     for kind in KINDS:
         cur.execute("SELECT * FROM master_items WHERE kind=%s ORDER BY lower(name)", (kind,))
         out[kind] = [_row(r, found[kind]) for r in cur.fetchall()]
+    material_density = {r["name"]: r["density"] for r in out["material"]}
+    for equipment in out["equip"]:
+        equipment["density"] = material_density.get(equipment.get("material_name"))
     names = {k: {r["name"] for r in v} for k, v in out.items()}
     # names in use that are not in the list (should not happen after the first fill)
     out["unlisted"] = [{"kind": k, "name": n} for k in KINDS for n in sorted(found[k]) if n not in names[k]]
