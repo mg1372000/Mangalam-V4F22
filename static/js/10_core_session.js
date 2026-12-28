@@ -85,8 +85,8 @@ function ask(title,fields,okLabel,note){return new Promise(res=>{if(_askRes){_as
  const first=$('askBody').querySelector('input,textarea,select');if(first)first.focus()})}
 let _signerPending='';let SIGNERS=[],SIGNROS={};
 async function loadSigners(){try{const r=await api('GET','/api/signers');SIGNERS=r.users;SIGNROS=r.bySection||{}}catch(e){}}
-function signersHere(){const sec=(typeof AREA!=='undefined'&&AREA)||(typeof PROC!=='undefined'&&PROC)||'',ro=SIGNROS[sec]||[];return SIGNERS.filter(u=>!(u.role==='operator'&&ro.length&&!ro.includes(u.id)&&!(ME&&u.id===ME.id)))}
-function signerSel(roles){const sec=(typeof AREA!=='undefined'&&AREA)||(typeof PROC!=='undefined'&&PROC)||'',ro=SIGNROS[sec]||[];const l=SIGNERS.filter(u=>(!roles||roles.includes(u.role)||u.role==='admin'||(ME&&u.id===ME.id))&&!(u.role==='operator'&&ro.length&&!ro.includes(u.id)&&!(ME&&u.id===ME.id)));if(!l.length)return `<input id="ak_signer" value="${esc(ME?ME.id:'')}" size="12" autocomplete="off">`;
+function signersHere(){return SIGNERS.slice()}
+function signerSel(roles){const l=SIGNERS.filter(u=>(!roles||roles.includes(u.role)||u.role==='admin'||(ME&&u.id===ME.id)));if(!l.length)return `<input id="ak_signer" value="${esc(ME?ME.id:'')}" size="12" autocomplete="off">`;
  return `<select id="ak_signer">${l.map(u=>`<option value="${esc(u.id)}" ${ME&&u.id===ME.id?'selected':''}>${esc(u.name)} (${esc(u.id)} · ${esc(({qa:'QA',manager:'Production Manager',qc_supervisor:'QC Supervisor'})[u.role]||u.role)})</option>`).join('')}</select>`}
 const SIGN={id:'password',label:'Electronic signature – 6-digit MPIN',type:'mpin',required:true};
 /* ---- browser notification + sound for supervisors ---- */
