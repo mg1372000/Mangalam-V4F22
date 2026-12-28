@@ -63,8 +63,9 @@ for sh in (1, 2):
 s, j = P(sv, "/api/clog/sign", {"column": col, "date": D, "target": "day:chk", "secret": SPW}); ok("daily sign order enforced", s == 409, j)
 s, j = P(op, "/api/clog/sign", {"column": col, "date": D, "target": "day:done", "secret": OPW}); ok("daily Done By", s == 200, j)
 P(sv, "/api/clog/sign", {"column": col, "date": D, "target": "day:chk", "secret": SPW})
-P(ad, "/api/users", {"id": "qa1", "password": "Passw0rd1", "role": "qa", "name": "QA One", "empNo": "Q1"}); qa = cl("qa1", "Passw0rd1"); P(qa, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "6402"})
-s, j = P(qa, "/api/clog/sign", {"column": col, "date": D, "target": "day:qa", "secret": "6402"}); ok("QA signs last", s == 200 and j["data"]["signs"]["day"]["qa"]["role"] == "qa", j)
+P(ad, "/api/users", {"id": "qa1", "password": "Passw0rd1", "role": "qa", "name": "QA One", "empNo": "Q1"}); qa = cl("qa1", "Passw0rd1"); qa_mpin = str(620000 + 291)
+P(qa, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": qa_mpin})
+s, j = P(qa, "/api/clog/sign", {"column": col, "date": D, "target": "day:qa", "secret": qa_mpin}); ok("QA signs last", s == 200 and j["data"]["signs"]["day"]["qa"]["role"] == "qa", j)
 # ---- Table 01 through QC
 s, j = P(op, "/api/clog/sample", {"column": col, "date": D, "remark": "hourly check"}); sid = j["id"]; ok("sample sent from the log sheet", s == 200, j)
 s, j = G(op, "/api/clog/sheet?column=%s&date=%s" % (col, D)); ok("sample listed as waiting for QC", len(j["samples"]) == 1 and j["samples"][0]["released"] is False and j["samples"][0]["ar"] == "", j["samples"])
