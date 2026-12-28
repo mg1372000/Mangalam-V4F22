@@ -67,7 +67,17 @@ P(ad, "/api/users", {"id": "qa1", "password": "Passw0rd1", "role": "qa", "name":
 P(qa, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": qa_mpin})
 s, j = P(qa, "/api/clog/sign", {"column": col, "date": D, "target": "day:qa", "secret": qa_mpin}); ok("QA signs last", s == 200 and j["data"]["signs"]["day"]["qa"]["role"] == "qa", j)
 # ---- Table 01 through QC
+with A.db() as conn:
+    cur = conn.cursor()
+    cur.execute("SELECT comps FROM col_equipment WHERE name=%s", (col,))
+    master_before = cur.fetchone()
 s, j = P(op, "/api/clog/sample", {"column": col, "date": D, "remark": "hourly check"}); sid = j["id"]; ok("sample sent from the log sheet", s == 200, j)
+with A.db() as conn:
+    cur = conn.cursor()
+    cur.execute("SELECT comps FROM col_equipment WHERE name=%s", (col,))
+    master_after = cur.fetchone()
+ok("Column Log sample send does not overwrite Column Master limits", master_before == master_after, (master_before, master_after))
+s, j = G(op, "/api/samples/%d/history" % sid); ok("sample history records the send event", s == 200 and any(x["action"] == "SENT" for x in j["history"]), j)
 s, j = G(op, "/api/clog/sheet?column=%s&date=%s" % (col, D)); ok("sample listed as waiting for QC", len(j["samples"]) == 1 and j["samples"][0]["released"] is False and j["samples"][0]["ar"] == "", j["samples"])
 s, j = P(qc, "/api/samples/%d/receive" % sid, {"ar": "INP/1226/501"}); ok("QC receives with A.R. no.", s == 200, j)
 comps = {n: 0 for n in c5["comps"]}; comps["IBA"] = 90; comps["Xylene"] = 10
