@@ -199,3 +199,42 @@ The earlier section titled “BMR master version-history regression — confirme
 - Chromium browser suites on this exact HEAD: still running at the time this note was written. Earlier completed browser run [52149032175](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/52149032175) passed all three suites, but is an earlier code revision.
 - `core.py::mpin_signer_allowed()` on P0 and the security-hardening branch currently has the same restrictive role policy (admin, supervisor, qc_supervisor, rostered operator, rostered QC only). This confirms a shared-file overlap; no changes to either branch were made. Manager/QA final-slot authorization requires coordinated review and explicit approval before changing this policy.
 - Current status remains **NOT READY FOR RELEASE REVIEW** until the Manager/QA signer policy is resolved and the full suite passes.
+
+
+## Company Portal / third-party HSE Tool integration audit — 2026-12-28
+
+**Scope:** Read-only audit on `p0-sample-management`. This is separate from the P0 sample/BMR release gate and does not authorize changes to the third-party HSE Tool.
+
+### Repository checkpoint and source findings
+- Branch verified: `p0-sample-management`.
+- HEAD before this documentation update: `655598d85c95dcef17691617c12cc7561ee44c52` (`Load route navigation before application boot`).
+- The current sidebar in `static/index.html` has no Company Portal navigation item.
+- `app.py` loads the existing Flask sections; `sections/static_pages.py` serves the application page and static assets. No Company Portal route or external authentication integration was found in the inspected files.
+- Existing employee identity is available in the authenticated profile: `sections/auth.py::profile_out()` returns `empNo`; `sections/users.py` stores and returns `emp_no`. Reuse this identity; do not create a second Mangalam login or let the browser choose another employee number.
+- No external-portal credential table/vault or SSO/API client was found in the inspected auth, user, schema and page files. Do not store the shared third-party password in source, browser storage, logs, a database field, or per-employee copies.
+
+### Third-party HSE Tool evidence supplied by the user
+- Login page: `http://192.168.1.213:8080/users/sign_in` (private LAN address; HTTP).
+- Form: `POST /users/sign_in`; username field `user[username]`; password field `user[password]`; Rails authenticity-token field present.
+- Response header: `X-Frame-Options: SAMEORIGIN`. This blocks direct cross-origin iframe embedding in Mangalam.
+- Response cookie: Rails session cookie marked `HttpOnly; SameSite=Lax`; `Secure` was not present in the supplied header. The session-cookie value was exposed in a user-shared screenshot/text and must be treated as compromised; do not retain or reuse it. User should invalidate that session / clear the site's cookies.
+- No `Content-Security-Policy` header was present in the supplied response headers. This does not override the separate `X-Frame-Options: SAMEORIGIN` restriction.
+- `Referrer-Policy: strict-origin-when-cross-origin`; `X-Content-Type-Options: nosniff`.
+- The private IP could not be reached from the remote integration environment. The local screenshot/header evidence is user-supplied; no remote login or end-to-end authentication was performed.
+
+### Assessment
+- **Direct iframe embedding: BLOCKED** by `X-Frame-Options: SAMEORIGIN`; `SameSite=Lax` also makes a cross-site iframe session unsuitable. Do not attempt to bypass these browser controls with an unapproved proxy or header manipulation.
+- **Automatic login/API/SSO: UNVERIFIED.** The login form structure alone does not establish a supported integration contract. A Rails form may require CSRF/session handling and can change without notice.
+- **Transport security: BLOCKED for credential integration** until the provider supplies HTTPS and secure session-cookie configuration. Do not transmit credentials to the current HTTP endpoint from Mangalam.
+- Preferred path: provider-supported SSO (OIDC/SAML or short-lived signed assertion) or official authentication API over HTTPS. If the provider requires iframe use, it must explicitly allow the exact Mangalam origin using its supported framing policy and configure cross-site cookies securely. Provider must own these changes.
+- Keep HSE Tool logout separate from Mangalam logout. Handle provider outage separately from invalid credentials. Never expose third-party session cookies or shared credentials to browser JavaScript.
+
+### Implementation decision
+**No Company Portal application code or database migration is safe to implement yet.** A disabled placeholder/nav item would not deliver the approved embedded experience, and a credential-scraping/reverse-proxy workaround would bypass provider controls. The repository-side audit is complete for the inspected files; integration is waiting on the provider's HTTPS + SSO/API/framing support. No production data, third-party account, or database was accessed; no tests were run because no code changed.
+
+### Required provider confirmation before implementation
+1. HTTPS endpoint and supported TLS configuration.
+2. Official SSO/API authentication documentation and test credentials/environment.
+3. Whether embedding is supported; if yes, approved Mangalam origin and required cookie/framing settings.
+4. Supported logout/session-expiry behavior and whether employee username can be the Mangalam employee number.
+
