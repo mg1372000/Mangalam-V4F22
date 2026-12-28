@@ -113,8 +113,12 @@ def signers_list():
         from core import roster_ids
         from sections.roster import roster_by_section
         out = []
+        quick_switch = []
         allowed = mpin_signer_ids_for_device(cur, (g.get("user") or {}).get("id"))
         for r in rows:
+            item = {"id": r["id"], "name": r["emp_name"] or r["id"], "role": r["role"]}
             if r["id"] in allowed:
-                out.append({"id": r["id"], "name": r["emp_name"] or r["id"], "role": r["role"]})
-        return jsonify({"users": out, "bySection": roster_by_section(cur)})
+                out.append(item)
+            if mpin_signer_allowed(cur, r):
+                quick_switch.append(item)
+        return jsonify({"users": out, "quickSwitchUsers": quick_switch, "bySection": roster_by_section(cur)})
