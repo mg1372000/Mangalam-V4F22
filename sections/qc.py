@@ -234,7 +234,10 @@ def snapshot_clog_spec(cur, column):
         raise ApiError("Admin has not defined the analysis components for %s yet." % column.get("id"))
     cfg = dict(get_cfg(cur))
     cfg["qcComps"] = ",".join(names)
-    return {"area": "Column", "cfg": cfg, "names": names, "limits": limits}
+    cur.execute("SELECT sums FROM clog_columns WHERE id=%s", (column.get("id"),))
+    sum_row = cur.fetchone()
+    return {"area": "Column", "cfg": cfg, "names": names, "limits": limits,
+            "sums": (sum_row["sums"] if sum_row else []) or []}
 
 
 def sctx(cur, s):
@@ -265,9 +268,13 @@ def column_sum_alerts(cur, s, comps, by):
     if s["area"] != "Column" or len(parts) < 3 or parts[0] != "LOG":
         return
     auto_close(cur, "col_sum", s["batch_no"], s["id"], "Result entered again")
-    cur.execute("SELECT sums FROM clog_columns WHERE id=%s", (parts[1],))
-    r = cur.fetchone()
-    for x in (r["sums"] if r else None) or []:
+    snap = s.get("spec_snapshot") or {}
+    sums = snap.get("sums")
+    if sums is None:
+        cur.execute("SELECT sums FROM clog_columns WHERE id=%s", (parts[1],))
+        r = cur.fetchone()
+        sums = (r["sums"] if r else None) or []
+    for x in sums:
         v = round(sum(float(comps.get(n) or 0) for n in x["parts"]), 2)
         lo, hi = x.get("lo"), x.get("hi")
         if not x.get("op") or not ((lo is not None and v < float(lo)) or (hi is not None and v > float(hi))):
