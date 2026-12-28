@@ -4,7 +4,7 @@
 #       daily totals and sign order, and the in-process analysis (Table 01) that reads its results from QC.
 # To change this section: replace only this file (plus schema/140_clog.sql) and bump VERSION.
 SECTION = 'Column log sheet'
-VERSION = '1.1'
+VERSION = '1.2'
 
 import json
 import re
@@ -13,6 +13,10 @@ from flask import jsonify, request
 
 from core import app
 from core import (ApiError, IST, PROD, audit, db, now_ist, out_iso, parse_ts, require, sign)
+
+NEEDS_FROM = {
+    'qc': ['snapshot_clog_spec', 'hist'],
+}
 
 UNITS = ("Kg/Hr", "°C", "mmHg", "%", "Kg", "bar")
 ENTRY = {"operator", "supervisor", "admin"}
@@ -435,16 +439,17 @@ def clog_sample():
         c = _col(cur, str(b.get("column") or ""))
         if not c["comps"]:
             raise ApiError("Admin has not defined the analysis components for %s yet." % c["id"])
-        # QC enters results through the Column area: make sure the column exists there with the same components
-        cur.execute("INSERT INTO col_equipment (name,active,comps) VALUES (%s,TRUE,%s) ON CONFLICT (name) DO UPDATE SET comps=EXCLUDED.comps",
-                    (c["id"], json.dumps([{"n": x, "min": None, "max": None} for x in c["comps"]])))
+        # Never write logsheet components back to Column Master: that would erase its QC limits.
+        snap = snapshot_clog_spec(cur, c)
         ref = "LOG/%s/%s" % (c["id"], d.isoformat())
         rmk = str(b.get("remark") or "").strip()[:300]
         cur.execute("SELECT emp_name FROM app_users WHERE id=%s", (u["id"],))
         r0 = cur.fetchone()
-        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator) VALUES (%s,now(),%s,'Sent',%s,'Column',%s,%s) RETURNING id",
-                    (ref, u["id"], rmk, c["id"], (r0 and r0["emp_name"]) or u["id"]))
+        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot) "
+                    "VALUES (%s,now(),%s,'Sent',%s,'Column',%s,%s,%s::jsonb) RETURNING id",
+                    (ref, u["id"], rmk, c["id"], (r0 and r0["emp_name"]) or u["id"], json.dumps(snap)))
         sid = cur.fetchone()["id"]
+        hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "area": "Column", "equip": c["id"], "batch": ref}, rmk)
         audit(cur, "SAMPLE SENT", "Column %s log %s: sample #%s sent to QC" % (c["id"], d.isoformat(), sid))
     return jsonify({"ok": True, "id": sid})
 

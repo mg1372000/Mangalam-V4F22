@@ -3,7 +3,7 @@
 # OWNS: Shared Column/Flaker data: area data, settings, sample sending, snapshots, area report, overlap list, area alerts.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Column and Flaker (shared)'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
 import re
@@ -40,7 +40,7 @@ NEEDS_FROM = {
     'e1': ['ui_settings'],
     'column': ['_active_col_batch', 'col_batch_out', 'col_out', 'col_params', 'col_reading_out'],
     'flaker': ['default_flaker_comps', 'flaker_totals', 'flk_batch_no', 'grade_out'],
-    'qc': ['sample_out'],
+    'qc': ['sample_out', 'snapshot_area_spec', 'hist'],
     'masterlists': ['names_ok'],
 }
 
@@ -252,9 +252,12 @@ def area_send_sample():
             if not r["active"]:
                 raise ApiError("Grade %s is disabled by Admin." % equip)
             bno = flk_batch_no(cur, r, sent)
-        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator) VALUES (%s,%s,%s,'Sent',%s,%s,%s,%s) RETURNING id",
-                    (bno, sent, u["id"], rmk, area, equip, op_name(cur, u["id"])))
+        snap = snapshot_area_spec(cur, area, equip)
+        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot) "
+                    "VALUES (%s,%s,%s,'Sent',%s,%s,%s,%s,%s::jsonb) RETURNING id",
+                    (bno, sent, u["id"], rmk, area, equip, op_name(cur, u["id"]), json.dumps(snap)))
         sid = cur.fetchone()["id"]
+        hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "area": area, "equip": equip, "batch": bno}, rmk)
         auto_close(cur, "sample_due", bno, note="Sample sent by " + u["id"])
         audit(cur, "SAMPLE SENT", "%s %s %s: sample #%s sent to QC%s" % (area, equip, bno, sid, (" | remark: " + rmk) if rmk else ""))
     return jsonify({"ok": True, "id": sid, "batchNo": bno})

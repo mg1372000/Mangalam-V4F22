@@ -3,7 +3,7 @@
 # OWNS: Samples, A.R. numbers, results, approvals, sample edits and history.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'QC'
-VERSION = '1.1'
+VERSION = '1.2'
 
 import json
 import re
@@ -205,9 +205,51 @@ def hist(cur, sid, user, action, before, after, reason=""):
                 (sid, user, action, json.dumps(before) if before is not None else None,
                  json.dumps(after) if after is not None else None, reason))
 
+def process_spec_snapshot(cur, bt):
+    """Freeze the process QC settings at the time the production sample is sent."""
+    cfg = dict(get_cfg(cur, bt["process"]))
+    return {"area": "", "cfg": cfg, "names": csv_list(cfg, "qcComps"), "limits": None}
+
+
+def snapshot_area_spec(cur, area, equip):
+    """Freeze equipment-specific component names and limits when an area sample is sent."""
+    names, limits = area_comps(cur, area, equip)
+    cfg = dict(get_cfg(cur))
+    cfg["qcComps"] = ",".join(names)
+    return {"area": area, "cfg": cfg, "names": names, "limits": limits}
+
+
+def snapshot_clog_spec(cur, column):
+    """Freeze Column Log components, retaining matching Column Master limits without editing that master."""
+    names = list(column.get("comps") or [])
+    equip = column.get("equipment_name") or column.get("id")
+    limits = {}
+    cur.execute("SELECT comps FROM col_equipment WHERE name=%s", (equip,))
+    master = cur.fetchone()
+    if master:
+        for item in (master["comps"] or []):
+            if item.get("n") in names:
+                limits[item["n"]] = {"min": item.get("min"), "max": item.get("max")}
+    if not names:
+        raise ApiError("Admin has not defined the analysis components for %s yet." % column.get("id"))
+    cfg = dict(get_cfg(cur))
+    cfg["qcComps"] = ",".join(names)
+    return {"area": "Column", "cfg": cfg, "names": names, "limits": limits}
+
+
 def sctx(cur, s):
-    """Everything needed to judge a sample: reactor-process samples use the process settings, Column / Flaker samples
-    use the component list (and optional limits) that Admin set for that column or grade."""
+    """Use the immutable send-time QC specification; legacy rows fall back to current settings."""
+    snap = s.get("spec_snapshot")
+    if isinstance(snap, dict) and snap.get("cfg"):
+        cfg = dict(snap["cfg"])
+        if s["area"]:
+            names = list(snap.get("names") or csv_list(cfg, "qcComps"))
+            cfg["qcComps"] = ",".join(names)
+            return {"area": s["area"], "cfg": cfg, "proc": s["area"], "bt": None,
+                    "limits": snap.get("limits") or {}, "names": names}
+        bt = get_batch(cur, s["batch_no"], lock=False)
+        return {"area": "", "cfg": cfg, "proc": bt["process"], "bt": bt, "limits": None,
+                "names": snap.get("names")}
     if s["area"]:
         names, limits = area_comps(cur, s["area"], s["equip"])
         cfg = dict(get_cfg(cur))
@@ -268,9 +310,12 @@ def send_sample(no):
         purpose = str(b.get("purpose") or "")
         purpose = purpose if purpose in PURPOSES else ""
         info = spec_is_info(cur, bt, b)
-        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,purpose,spec_info) VALUES (%s,%s,%s,'Sent',%s,%s,%s) RETURNING id",
-                    (no, sent, u["id"], rmk, purpose or ("inprocess" if info else ""), info))
+        snap = process_spec_snapshot(cur, bt)
+        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,purpose,spec_info,spec_snapshot) "
+                    "VALUES (%s,%s,%s,'Sent',%s,%s,%s,%s::jsonb) RETURNING id",
+                    (no, sent, u["id"], rmk, purpose or ("inprocess" if info else ""), info, json.dumps(snap)))
         sid = cur.fetchone()["id"]
+        hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "batch": no, "purpose": purpose or ("inprocess" if info else "")}, rmk)
         auto_close(cur, "sample_due", no, note="Sample sent by " + u["id"])
         audit(cur, "SAMPLE SENT", "%s: sample #%s sent to QC%s" % (no, sid, (" | remark: " + rmk) if rmk else ""))
     return jsonify({"ok": True, "id": sid})
@@ -290,6 +335,8 @@ def receive_sample(sid):
         rec = parse_ts(b.get("receivedAt")) or now_ist()
         cur.execute("UPDATE samples SET ar_no=%s, ar_at=now(), received_at=%s, received_by=%s, status='Received' WHERE id=%s",
                     (ar, rec, u["id"], sid))
+        hist(cur, sid, u["id"], "RECEIVED", {"status": "Sent", "ar": s["ar_no"] or ""},
+             {"status": "Received", "ar": ar}, "")
         audit(cur, "SAMPLE RECEIVED", "%s: sample #%s A.R. %s" % (s["batch_no"], sid, ar))
     return jsonify({"ok": True, "warning": warn})
 
@@ -322,7 +369,8 @@ def sample_result(sid):
         cur.execute("UPDATE samples SET components=%s, total=%s, ratio=%s, total_reason=%s, meets=%s, "
                     "status='Pending Approval', entered_by=%s, entered_at=now(), remarks=%s, result_remark=%s, extra=%s, version=version+1 WHERE id=%s",
                     (json.dumps(comps), total, ratio, reason, meets, u["id"], rmk, rmk, json.dumps(extra), sid))
-        hist(cur, sid, u["id"], "RESULT ENTERED", None, comps, reason)
+        hist(cur, sid, u["id"], "RESULT ENTERED", {"status": s["status"], "components": s["components"] or {}},
+             {"status": "Pending Approval", "components": comps, "total": total, "meets": meets}, reason)
         if cx["area"]:
             audit(cur, "QC RESULT", "%s %s %s: sample #%s A.R. %s · total %g%% · %s%s" %
                   (cx["area"], s["equip"], s["batch_no"], sid, s["ar_no"], total,
@@ -350,7 +398,8 @@ def approve_core(cur, cfg, u, s, comment):
     cur.execute("UPDATE samples SET status='Approved', decided_by=%s, decided_at=now(), decision_comment=%s WHERE id=%s",
                 (u["id"], comment, s["id"]))
     auto_close(cur, "qc_oos", s["batch_no"], s["id"], "Decision by " + u["id"])
-    hist(cur, s["id"], u["id"], "APPROVED", None, None, comment)
+    hist(cur, s["id"], u["id"], "APPROVED", {"status": s["status"]},
+         {"status": "Approved", "decidedBy": u["id"]}, comment)
     audit(cur, "QC APPROVED", "%s%s: sample #%s A.R. %s%s" % ((s["area"] + " " + s["equip"] + " ") if s["area"] else "", s["batch_no"], s["id"], s["ar_no"], (" | " + comment) if comment else ""))
     if not s["area"]:
         recalc_yield(cur, cfg, s["batch_no"], audit_it=True)
@@ -379,7 +428,8 @@ def sample_decision(sid):
             cur.execute("UPDATE samples SET status='Rejected', decided_by=%s, decided_at=now(), decision_comment=%s WHERE id=%s",
                         (u["id"], comment, sid))
             auto_close(cur, "qc_oos", s["batch_no"], sid, "Rejected by " + u["id"])
-            hist(cur, sid, u["id"], "REJECTED", None, None, comment)
+            hist(cur, sid, u["id"], "REJECTED", {"status": s["status"]},
+                 {"status": "Rejected", "decidedBy": u["id"]}, comment)
             audit(cur, "QC REJECTED", "%s%s: sample #%s A.R. %s | %s" % ((s["area"] + " " + s["equip"] + " ") if s["area"] else "", s["batch_no"], sid, s["ar_no"], comment))
             if not s["area"]:
                 recalc_yield(cur, cfg, s["batch_no"])
@@ -394,16 +444,26 @@ def approve_all():
         cur = conn.cursor()
         cfg = get_cfg(cur)
         u = sign(cur, u, b, QCSUP)
-        q = "SELECT * FROM samples WHERE status='Pending Approval' AND (meets IS TRUE OR spec_info)"
-        p = []
+        process = str(b.get("process") or "")
+        if process not in PROC_NAMES:
+            raise ApiError("Select one process before using bulk approval.")
+        q = ("SELECT sm.* FROM samples sm JOIN batches bb ON bb.batch_no=sm.batch_no "
+             "WHERE sm.status='Pending Approval' AND (sm.meets IS TRUE OR sm.spec_info) AND bb.process=%s")
+        p = [process]
         if b.get("batch"):
-            q += " AND batch_no=%s"
+            q += " AND sm.batch_no=%s"
             p.append(b["batch"])
-        cur.execute(q + " ORDER BY id FOR UPDATE", p)
+        cur.execute(q + " ORDER BY sm.id FOR UPDATE OF sm", p)
         rows = cur.fetchall()
         for s in rows:
             approve_core(cur, cfg_for_sample(cur, s), u, s, "Approve-all")
-        cur.execute("SELECT count(*) AS n FROM samples WHERE status='Pending Approval' AND meets IS NOT TRUE AND NOT spec_info")
+        left_q = ("SELECT count(*) AS n FROM samples sm JOIN batches bb ON bb.batch_no=sm.batch_no "
+                  "WHERE sm.status='Pending Approval' AND sm.meets IS NOT TRUE AND NOT sm.spec_info AND bb.process=%s")
+        left_p = [process]
+        if b.get("batch"):
+            left_q += " AND sm.batch_no=%s"
+            left_p.append(b["batch"])
+        cur.execute(left_q, left_p)
         left = cur.fetchone()["n"]
         audit(cur, "QC APPROVE ALL", "%d approved, %d left for individual review" % (len(rows), left))
     return jsonify({"ok": True, "approved": len(rows), "left": left})
@@ -446,7 +506,8 @@ def sample_edit(sid):
                     "total_reason=%s, meets=%s, status='Approved', decided_by=%s, decided_at=now(), decision_comment=%s, extra=%s, "
                     "version=version+1 WHERE id=%s",
                     (ar, ar_changed, json.dumps(comps), total, ratio, treason, meets, u["id"], "Modified: " + reason, json.dumps(extra), sid))
-        hist(cur, sid, u["id"], "MODIFIED", s["components"], comps, reason)
+        hist(cur, sid, u["id"], "MODIFIED", {"status": s["status"], "components": s["components"] or {}, "ar": s["ar_no"]},
+             {"status": "Approved", "components": comps, "ar": ar, "meets": meets}, reason)
         audit(cur, "QC RESULT MODIFIED", "%s: sample #%s A.R. %s | %s" % (s["batch_no"], sid, ar, reason))
         auto_close(cur, "qc_oos", s["batch_no"], sid, "Modified and re-approved by " + u["id"])
         column_sum_alerts(cur, s, comps, u["id"])
