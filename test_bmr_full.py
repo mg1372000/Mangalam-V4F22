@@ -198,7 +198,8 @@ def exercise_bmr(sender, qc, qcs, supervisor, process, batch_no, master, cfg, se
     saved = result["extra"]
     signed_steps = sum(1 for v in (saved.get("steps") or {}).values()
                        if any(v.get(s.get("key")) for s in data.get("stepSigns") or []))
-    ok("%s BMR step signatures persisted" % process, signed_steps >= 1, signed_steps)
+    expected_steps = sum(1 for step in data["steps"] if not step.get("ins"))
+    ok("%s every non-instruction BMR step is signed" % process, signed_steps == expected_steps, {"signed": signed_steps, "expected": expected_steps})
     ok("%s BMR deviation persisted" % process,
        any(x.get("no", "").startswith("TEST-DEV-") for x in saved.get("deviations") or []))
 
@@ -274,9 +275,9 @@ for process in ("Esterification", "Isomerisation", "Saponification"):
     body = dict(payloads[process])
     body.update({"no": no, "reactionStart": start,
                  "reactionEnd": A.now_ist().strftime("%Y-%m-%dT%H:%M"),
-                 "finalQty": {"Esterification": 10000, "Isomerisation": 9000,
+                 "finalQty": {"Esterification": 5200, "Isomerisation": 9000,
                               "Saponification": 10000}[process]})
-    if process == "Esterification": body["tank"] = "T-401F / T-402F"
+    if process == "Esterification": body["tank"] = "T-401F"
     elif process == "Isomerisation": body["tank"] = "T-310F"
     status, saved = call(operator, "post", "/api/batches", body)
     assert status == 200, (process, status, saved)
@@ -330,10 +331,20 @@ detail = must(operator, "get", "/api/batch-detail?no=" + no)["batch"]
 ok("Dehydrogenation yield is recorded when data supports the process formula",
    detail.get("yield") is not None, detail.get("yield"))
 
-# Dashboard/API state is checked under each operational role, without granting
-# permissions or using Admin to impersonate a GMP signer.
-for label, client in (("Operator", operator), ("Supervisor", supervisor),
-                      ("QC", qc), ("QC Supervisor", qcs)):
+# Manager and QA accounts are created only in this disposable database so
+# their dashboards can be checked. They are not used to bypass signer policy.
+must(admin, "post", "/api/users", {"id": "testmanager", "password": "Passw0rd1",
+     "role": "manager", "name": "Synthetic Manager", "empNo": "TEST-MGR"})
+must(admin, "post", "/api/users", {"id": "testqa", "password": "Passw0rd1",
+     "role": "qa", "name": "Synthetic QA", "empNo": "TEST-QA"})
+manager, _ = login("testmanager", "Passw0rd1")
+qa, _ = login("testqa", "Passw0rd1")
+
+# Dashboard/API state is checked under all seven operational roles, without
+# granting permissions or using Admin to impersonate a GMP signer.
+for label, client in (("Admin", admin), ("Operator", operator),
+                      ("Supervisor", supervisor), ("Manager", manager),
+                      ("QC", qc), ("QC Supervisor", qcs), ("QA", qa)):
     state = must(client, "get", "/api/state")
     ok("%s dashboard state loads" % label, isinstance(state.get("batches"), list)
        and isinstance(state.get("alerts"), list))
@@ -347,3 +358,8 @@ for label, client in (("Operator", operator), ("Supervisor", supervisor),
 print("SYNTHETIC BATCHES " + json.dumps(batch_numbers, sort_keys=True))
 print("BMR FULL EXERCISE TOTAL %d FAILED %d" % (N, F))
 sys.exit(1 if F else 0)
+
+# Manager/QA final BMR sign-off is deliberately not impersonated here.
+# Existing CI evidence identifies a shared core.py signer-eligibility blocker;
+# leave these GMP signature slots unsigned pending security-owner coordination.
+print("BLOCKED: Manager/QA final BMR sign-off requires coordinated signer-policy review.")
