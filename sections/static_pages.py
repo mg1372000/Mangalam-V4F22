@@ -48,11 +48,29 @@ def _asset_version(rel):
         return "0"
 
 @app.route("/")
+@app.route("/login")
+@app.route("/dashboard")
+@app.route("/bmr")
+@app.route("/batch")
+@app.route("/samples")
+@app.route("/qc")
+@app.route("/reports")
+@app.route("/archive")
+@app.route("/audit")
+@app.route("/admin")
+@app.route("/handover")
+@app.route("/logsheet")
+@app.route("/materials")
+@app.route("/suggestions")
+@app.route("/overtime")
+@app.route("/users")
 def home():
     path = os.path.join(BASE_DIR, "static", PAGE_FILE)
     with open(path, encoding="utf-8") as f:
         html = f.read()
     html = _SRC_RE.sub(lambda m: "%s%s?v=%s%s" % (m.group(1), m.group(2), _asset_version(m.group(2)), m.group(3)), html)
+    route_script = '<script src="/js/106_route_navigation.js?v=%s"></script>' % _asset_version("js/106_route_navigation.js")
+    html = html.replace("</body>", route_script + "</body>")
     r = Response(html, mimetype="text/html")
     r.headers["Cache-Control"] = "no-cache"
     return r
