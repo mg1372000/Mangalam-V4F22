@@ -185,7 +185,7 @@ def clog_columns():
         equipment_options = [r["name"] for r in cur.fetchall()]
     if u["role"] != "admin":
         rows = [r for r in rows if r["active"]]
-    return jsonify({"columns": rows, "units": list(UNITS), "equipmentOptions": equipment_options}
+    return jsonify({"columns": rows, "units": list(UNITS), "equipmentOptions": equipment_options})
 
 @app.route("/api/clog/column", methods=["POST"])
 def clog_save_column():
