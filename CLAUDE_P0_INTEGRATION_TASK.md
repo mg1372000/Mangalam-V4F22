@@ -192,7 +192,7 @@ The earlier section titled “BMR master version-history regression — confirme
 ## Follow-up verification — 2026-12-28
 
 - CI runner change: `bbbeb01ccbb90dbba2b8d6c2a852d5b9d53d918a` updates `.github/workflows/p0-cloud-verify.yml` to continue running all PostgreSQL suites after an individual suite fails, while still returning a failing job if any suite fails. This makes `test_sm.py` run even when `test_c.py` fails.
-- Latest P0 Cloud Verification: [run 52194749241](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/52194749241), tested HEAD `bbbeb01ccbb90dbba2b8d6c2a852d5d9b53d918a`.
+- Latest P0 Cloud Verification: [run 52194749241](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/52194749241), tested HEAD `bbbeb01ccbb90dbba2b8d6c2a852d5b9d53d918a`.
 - Source compile + session security: PASS.
 - PostgreSQL 16 results: `test_fix4.py` 83 checks / 0 failed; `test_b.py` 49 / 0; `test_f22.py` 21 / 0; `test_f9.py` 8 / 0; `test_f11.py` 10 / 0; `test_f20.py` 32 / 0; `test_sm.py` 20 / 0.
 - `test_c.py` still has three failures: QA signing before Manager, Manager final sign-off, and QA final sign-off all receive “This person is not on the current shift signing roster.” The following assertion then raises `KeyError: 'final'` because the Manager sign-off was rejected. The runner nevertheless continued and completed `test_sm.py` successfully.
