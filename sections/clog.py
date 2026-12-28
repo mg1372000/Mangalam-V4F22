@@ -218,9 +218,11 @@ def clog_save_column():
             if orig != c["id"]:
                 raise ApiError("A saved column keeps its ID. Use Duplicate to create a new one.")
         if old:
-            same = all(json.dumps(old[k], sort_keys=True) == json.dumps(c[k], sort_keys=True) for k in ("params", "shifts", "totals", "comps", "sums", "signoff")) \
-                and old["name"] == c["name"] and old["reviewer"] == c["reviewer"] and old["active"] == c["active"] \\
+            same = (
+                all(json.dumps(old[k], sort_keys=True) == json.dumps(c[k], sort_keys=True) for k in ("params", "shifts", "totals", "comps", "sums", "signoff"))
+                and old["name"] == c["name"] and old["reviewer"] == c["reviewer"] and old["active"] == c["active"]
                 and (old.get("equipment_name") or "") == c["equipmentName"]
+            )
             if same:
                 raise ApiError("No changes.")
             ver = old["version"] + 1
