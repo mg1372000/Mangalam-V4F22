@@ -355,11 +355,10 @@ for label, client in (("Admin", admin), ("Operator", operator),
         if label in ("Operator", "Supervisor"):
             ok("%s dashboard includes %s synthetic batch" % (label, process), visible)
 
-print("SYNTHETIC BATCHES " + json.dumps(batch_numbers, sort_keys=True))
-print("BMR FULL EXERCISE TOTAL %d FAILED %d" % (N, F))
-sys.exit(1 if F else 0)
-
 # Manager/QA final BMR sign-off is deliberately not impersonated here.
 # Existing CI evidence identifies a shared core.py signer-eligibility blocker;
 # leave these GMP signature slots unsigned pending security-owner coordination.
 print("BLOCKED: Manager/QA final BMR sign-off requires coordinated signer-policy review.")
+print("SYNTHETIC BATCHES " + json.dumps(batch_numbers, sort_keys=True))
+print("BMR FULL EXERCISE TOTAL %d FAILED %d" % (N, F))
+sys.exit(1 if F else 0)
