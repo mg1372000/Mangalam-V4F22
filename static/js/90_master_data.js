@@ -9,7 +9,7 @@ PAGES.qc_supervisor.push('settings');
 const _showPage90=showPage;showPage=function(p){_showPage90(p);if(p==='settings'){$('pageTitle').textContent='Master Data';mdHome()}};
 /* ---- tiles ---- */
 function mdTiles(){const a=ME.role==='admin',t=[];
- if(a)t.push(['lists','▤','Master Lists','QC components, equipment and materials – made once, used everywhere'],['bmr','❖','BMR Documents','Edit the BMR of each process (versions, steps, limits)'],['colflk','▥','Column & Flaker Setup','Columns, flaker grades, month codes'],['users','☺','Users & MPIN','Users, roles, plants, departments'],['backup','⬇','Backup','Download a data export']);
+ if(a)t.push(['lists','▤','Master Lists','QC components, equipment and materials – made once, used everywhere'],['bmr','❖','BMR Documents','Edit the BMR of each process (versions, steps, limits)'],['colflk','▥','Column & Flaker Setup','Columns, flaker grades, month codes'],['users','☺','Users & MPIN','Users, roles, plants, departments'],['mpin','⌁','MPIN Signing Window','Configure same-browser signing grace after logout'],['backup','⬇','Backup','Download a data export']);
  t.push(['qcusers','◈','QC Analysts List','Who appears in the QC dropdowns (set once)']);return t}
 function mdHome(){document.querySelectorAll('#settings .mdv').forEach(x=>x.classList.add('hidden'));$('mdBar').classList.add('hidden');$('mdHome').classList.remove('hidden');
  $('mdHome').innerHTML=`<div class="heading"><div><div class="eyebrow">ADMIN CONTROL</div><h2>Master Data</h2><div class="sub">Everything that is set once and used everywhere. Pick a tile.</div></div></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px">${mdTiles().map(([k,i,t,d])=>`<button class="panel" style="text-align:left;cursor:pointer;padding:20px" onclick="mdOpen('${k}')"><div style="font-size:30px">${i}</div><div style="font-weight:700;font-size:17px;margin-top:6px">${t}</div><div class="sub">${d}</div></button>`).join('')}</div>`}
@@ -18,7 +18,21 @@ async function mdOpen(v){if(v==='bmr'){showPage('bmrmaster');return}if(v==='user
  document.querySelectorAll('#settings .mdv').forEach(x=>x.classList.toggle('hidden',x.dataset.v!==v));
  if(v==='lists'){await loadML();drawML()}
  if(v==='colflk'){await loadML();renderAreaAdmin()}
- if(v==='qcusers'){await loadRoster();$('mdQc').innerHTML=qcListPanel()||'<div class="panel sub">Only the QC Supervisor or Admin can set this list.</div>'}}
+ if(v==='qcusers'){await loadRoster();$('mdQc').innerHTML=qcListPanel()||'<div class="panel sub">Only the QC Supervisor or Admin can set this list.</div>'}
+ if(v==='mpin'){await loadMpinGrace()}}
+async function loadMpinGrace(){
+ try{
+  const r=await api('GET','/api/mpin-signing-settings');
+  $('mpinGracePanel').innerHTML=`<div class="heading"><div><div class="eyebrow">SIGNATURE SECURITY</div><h2>MPIN Signing Window</h2><div class="sub">A user who has signed in with their own ID and password can continue signing with their own MPIN on this same browser after logout. The authorization expires after the configured time. It does not depend on the shift roster.</div></div></div><div class="panel"><div class="field" style="max-width:320px"><label>Grace period after logout (minutes)</label><input id="mpinGraceMinutes" type="number" min="0" max="60" step="1" value="${r.graceMinutes}"><div class="sub">0 disables signing after logout. Allowed range: 0–60 minutes. Default: 10 minutes.</div></div><div class="field"><label>Reason for changing this setting (required for audit)</label><input id="mpinGraceReason" maxlength="300" placeholder="Enter reason"></div><div class="actions"><button class="btn" onclick="saveMpinGrace()">Save MPIN setting</button></div></div>`;
+ }catch(e){$('mpinGracePanel').innerHTML='<div class="notice bad">Could not load MPIN signing settings: '+esc(e.message)+'</div>'}
+}
+async function saveMpinGrace(){
+ const minutes=Number($('mpinGraceMinutes').value),reason=$('mpinGraceReason').value.trim();
+ if(!Number.isInteger(minutes)||minutes<0||minutes>60){alert('Enter a whole number from 0 to 60 minutes.');return}
+ if(!reason){alert('Enter a reason for the audit trail.');return}
+ try{await api('PUT','/api/mpin-signing-settings',{graceMinutes:minutes,reason});alert('MPIN signing window saved.');await loadMpinGrace()}
+ catch(e){alert(e.message)}
+}
 /* ---- master lists screen ---- */
 function drawML(){if(!MLX){$('mdLists').innerHTML='<div class="notice bad">Could not load the lists.</div>';return}
  const k=MLTAB,L=MLX[k],extra=k==='qc'?'<th>Unit</th><th>Default min %</th><th>Default max %</th>':k==='equip'?'<th>Tag no.</th><th>Area / type</th>':k==='test'?'<th>Unit</th><th>Min</th><th>Max</th><th>Applies to</th>':'<th>Unit</th>';
