@@ -56,9 +56,10 @@ def extra_tests(cur, proc):
              "hi": None if r["hi"] is None else float(r["hi"])} for r in cur.fetchall()]
 
 
-def clean_extra(cur, proc, raw):
-    """Returns ({name: value}, any_outside_limit). Only listed tests are accepted."""
-    tests = {t["name"]: t for t in extra_tests(cur, proc)}
+def clean_extra(cur, proc, raw, allowed_tests=None):
+    """Returns ({name: value}, any_outside_limit). Send-time snapshots may freeze the allowed tests."""
+    tests = ({t["name"]: t for t in allowed_tests} if allowed_tests is not None
+             else {t["name"]: t for t in extra_tests(cur, proc)})
     out, bad = {}, False
     for k, v in (raw or {}).items():
         if k not in tests:
@@ -92,7 +93,9 @@ def sample_out(r):
             "status": r["status"], "enteredBy": r["entered_by"], "enteredAt": out_iso(r["entered_at"]),
             "specInfo": r["spec_info"], "purpose": r["purpose"], "extra": r["extra"] or {},
             "remarks": r["result_remark"] or r["remarks"] or "", "sentRemark": r["sent_remark"] or "",
-            "resultRemark": r["result_remark"] or r["remarks"] or "", "area": r["area"] or "", "equip": r["equip"] or "",
+            "resultRemark": r["result_remark"] or r["remarks"] or "", "area": r["area"] or "", "equip": r["equip"] or "", "source": r.get("sample_source") or (r["area"] or "Reactor"),
+            "sampleType": r.get("sample_type") or "", "productName": r.get("product_name") or "",
+            "selectedTests": r.get("selected_tests") or {},
             "decidedBy": r["decided_by"], "decidedAt": out_iso(r["decided_at"]),
             "comment": r["decision_comment"] or "", "version": r["version"]}
 
@@ -117,8 +120,9 @@ def list_samples():
         cur = conn.cursor()
         want = request.args.get("process") or ""
         procs = [want] if want in PROC_NAMES else allowed_procs(g.user)
-        cur.execute("SELECT sm.* FROM samples sm JOIN batches bb ON bb.batch_no = sm.batch_no WHERE bb.process = ANY(%s) AND "
-                    "(sm.batch_no || ' ' || COALESCE(sm.sample_no,'') || ' ' || COALESCE(sm.ar_no,'') || ' ' || sm.status) ILIKE %s "
+        cur.execute("SELECT sm.* FROM samples sm LEFT JOIN batches bb ON bb.batch_no = sm.batch_no WHERE "
+                    "(bb.process = ANY(%s) OR sm.sample_source IN ('Tank','Other')) AND "
+                    "(COALESCE(sm.batch_no,'') || ' ' || COALESCE(sm.sample_no,'') || ' ' || COALESCE(sm.ar_no,'') || ' ' || sm.status || ' ' || COALESCE(sm.product_name,'')) ILIKE %s "
                     "ORDER BY sm.id DESC OFFSET %s LIMIT %s", (procs, q, off, lim + 1))
         rows = cur.fetchall()
         res = [sample_out(r) for r in rows[:lim]]
@@ -249,17 +253,17 @@ def sctx(cur, s):
             names = list(snap.get("names") or csv_list(cfg, "qcComps"))
             cfg["qcComps"] = ",".join(names)
             return {"area": s["area"], "cfg": cfg, "proc": s["area"], "bt": None,
-                    "limits": snap.get("limits") or {}, "names": names}
+                    "limits": snap.get("limits") or {}, "names": names, "extraTests": snap.get("extraTests")}
         bt = get_batch(cur, s["batch_no"], lock=False)
         return {"area": "", "cfg": cfg, "proc": bt["process"], "bt": bt, "limits": None,
-                "names": snap.get("names")}
+                "names": snap.get("names"), "extraTests": snap.get("extraTests")}
     if s["area"]:
         names, limits = area_comps(cur, s["area"], s["equip"])
         cfg = dict(get_cfg(cur))
         cfg["qcComps"] = ",".join(names)
-        return {"area": s["area"], "cfg": cfg, "proc": s["area"], "bt": None, "limits": limits, "names": names}
+        return {"area": s["area"], "cfg": cfg, "proc": s["area"], "bt": None, "limits": limits, "names": names, "extraTests": None}
     bt = get_batch(cur, s["batch_no"], lock=False)
-    return {"area": "", "cfg": get_cfg(cur, bt["process"]), "proc": bt["process"], "bt": bt, "limits": None, "names": None}
+    return {"area": "", "cfg": get_cfg(cur, bt["process"]), "proc": bt["process"], "bt": bt, "limits": None, "names": None, "extraTests": None}
 
 def column_sum_alerts(cur, s, comps, by):
     """Highlighted sums of a Column (e.g. Alpha + Beta + T+C, NLT 90 %): if a released result does not meet the specification,
@@ -327,6 +331,70 @@ def send_sample(no):
         audit(cur, "SAMPLE SENT", "%s: sample #%s sent to QC%s" % (no, sid, (" | remark: " + rmk) if rmk else ""))
     return jsonify({"ok": True, "id": sid})
 
+@app.route("/api/samples/send", methods=["POST"])
+def send_unified_sample():
+    """Send a Tank or Other sample. Its component/test selection is frozen at send time."""
+    u = require(PROD)
+    b = request.get_json() or {}
+    source = str(b.get("source") or "")
+    if source not in ("Tank", "Other"):
+        raise ApiError("This endpoint accepts Tank or Other samples only.")
+    sent = parse_ts(b.get("sentAt")) or now_ist()
+    if sent > now_ist() + timedelta(minutes=1):
+        raise ApiError("Sample sent time cannot be in the future.")
+    sample_type = str(b.get("sampleType") or "").strip()
+    if not sample_type or len(sample_type) > 80:
+        raise ApiError("Enter the sample type.")
+    remark = str(b.get("remark") or "").strip()[:500]
+    batch_no = str(b.get("batchNo") or "").strip()[:80] or None
+    equip, product = "", ""
+    with db() as conn:
+        cur = conn.cursor()
+        if source == "Tank":
+            equipment_id = str(b.get("equipmentId") or "").strip()
+            cur.execute("SELECT mi.name, mi.equipment_id, mi.material_name, mi.active, mat.name AS linked_product "
+                        "FROM master_items mi LEFT JOIN master_items mat ON mat.kind='material' AND mat.name=mi.material_name "
+                        "WHERE mi.kind='equip' AND mi.equipment_type='Tank' AND mi.equipment_id=%s", (equipment_id,))
+            tank = cur.fetchone()
+            if not tank or not tank["active"]:
+                raise ApiError("Select an active Tank from Master Lists.")
+            equip = tank["name"]
+            product = tank["linked_product"] or ""
+            batch_no = None
+        else:
+            if not batch_no:
+                raise ApiError("Enter the batch number for an Other sample.")
+        cur.execute("SELECT name, unit, lo, hi FROM master_items WHERE kind='qc' AND active ORDER BY lower(name)")
+        components = cur.fetchall()
+        selected = b.get("components")
+        if not isinstance(selected, list) or not selected:
+            raise ApiError("Select at least one QC component.")
+        comp_map = {r["name"]: r for r in components}
+        if any(n not in comp_map for n in selected) or len(set(selected)) != len(selected):
+            raise ApiError("One or more selected QC components are no longer active. Refresh and select again.")
+        limits = {n: {"min": comp_map[n]["lo"], "max": comp_map[n]["hi"]} for n in selected}
+        cur.execute("SELECT name, unit, lo, hi FROM master_items WHERE kind='test' AND active ORDER BY lower(name)")
+        tests = cur.fetchall()
+        test_map = {r["name"]: r for r in tests}
+        selected_extra = b.get("extraTests") or []
+        if not isinstance(selected_extra, list) or any(n not in test_map for n in selected_extra) or len(set(selected_extra)) != len(selected_extra):
+            raise ApiError("One or more selected Extra tests are no longer active. Refresh and select again.")
+        extra_snapshot = [{"name": n, "unit": test_map[n]["unit"], "lo": test_map[n]["lo"], "hi": test_map[n]["hi"]} for n in selected_extra]
+        cfg = dict(get_cfg(cur))
+        cfg["qcComps"] = ",".join(selected)
+        snap = {"area": source, "cfg": cfg, "names": selected, "limits": limits, "extraTests": extra_snapshot}
+        cur.execute("INSERT INTO samples (batch_no,sample_type,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot,sample_source,product_name,selected_tests) "
+                    "VALUES (%s,%s,%s,%s,'Sent',%s,%s,%s,%s,%s::jsonb,%s,%s,%s::jsonb) RETURNING id",
+                    (batch_no, sample_type, sent, u["id"], remark, source, equip, u["id"], json.dumps(snap), source, product,
+                     json.dumps({"components": selected, "extra": selected_extra})))
+        sid = cur.fetchone()["id"]
+        hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "source": source, "equipment": equip, "batch": batch_no,
+             "sampleType": sample_type, "product": product, "components": selected, "extraTests": selected_extra}, remark)
+        audit(cur, "SAMPLE SENT", "%s%s%s: sample #%s sent to QC%s" %
+              (source, (" " + equip) if equip else "", (" " + batch_no) if batch_no else "", sid, (" | remark: " + remark) if remark else ""))
+    return jsonify({"ok": True, "id": sid, "batchNo": batch_no or ""})
+
+
 @app.route("/api/samples/<int:sid>/receive", methods=["POST"])
 def receive_sample(sid):
     """QC Operator: A.R. number (suggested = last entered + 1, always editable), received time and receiver."""
@@ -367,7 +435,7 @@ def sample_result(sid):
             raise ApiError("Total is %g%%. It must be 100 ± %g%% — otherwise write the reason." % (total, cfg["totalTol"]))
         ratio = None if cx["area"] else to_num(b.get("ratio"), "Ratio", allow_null=True, minimum=0)
         meets = area_meets(comps, cx["limits"]) if cx["area"] else spec_check(cfg, comps, ratio, proc)
-        extra, xbad = clean_extra(cur, proc, b.get("extra"))
+        extra, xbad = clean_extra(cur, proc, b.get("extra"), cx.get("extraTests"))
         if s["spec_info"]:
             meets = None
         elif xbad:
@@ -404,7 +472,8 @@ def cfg_for_sample(cur, s):
 def approve_core(cur, cfg, u, s, comment):
     cur.execute("UPDATE samples SET status='Approved', decided_by=%s, decided_at=now(), decision_comment=%s WHERE id=%s",
                 (u["id"], comment, s["id"]))
-    auto_close(cur, "qc_oos", s["batch_no"], s["id"], "Decision by " + u["id"])
+    if s["batch_no"]:
+        auto_close(cur, "qc_oos", s["batch_no"], s["id"], "Decision by " + u["id"])
     hist(cur, s["id"], u["id"], "APPROVED", {"status": s["status"]},
          {"status": "Approved", "decidedBy": u["id"]}, comment)
     audit(cur, "QC APPROVED", "%s%s: sample #%s A.R. %s%s" % ((s["area"] + " " + s["equip"] + " ") if s["area"] else "", s["batch_no"], s["id"], s["ar_no"], (" | " + comment) if comment else ""))
@@ -434,7 +503,8 @@ def sample_decision(sid):
                 raise ApiError("Write the reason for rejecting (retest needed).")
             cur.execute("UPDATE samples SET status='Rejected', decided_by=%s, decided_at=now(), decision_comment=%s WHERE id=%s",
                         (u["id"], comment, sid))
-            auto_close(cur, "qc_oos", s["batch_no"], sid, "Rejected by " + u["id"])
+            if s["batch_no"]:
+                auto_close(cur, "qc_oos", s["batch_no"], sid, "Rejected by " + u["id"])
             hist(cur, sid, u["id"], "REJECTED", {"status": s["status"]},
                  {"status": "Rejected", "decidedBy": u["id"]}, comment)
             audit(cur, "QC REJECTED", "%s%s: sample #%s A.R. %s | %s" % ((s["area"] + " " + s["equip"] + " ") if s["area"] else "", s["batch_no"], sid, s["ar_no"], comment))
@@ -499,7 +569,7 @@ def sample_edit(sid):
             raise ApiError("Total is %g%%. It must be 100 ± %g%% — otherwise write the reason." % (total, cfg["totalTol"]))
         ratio = None if cx["area"] else to_num(b.get("ratio"), "Ratio", allow_null=True, minimum=0)
         meets = area_meets(comps, cx["limits"]) if cx["area"] else spec_check(cfg, comps, ratio, proc)
-        extra, xbad = clean_extra(cur, proc, b.get("extra")) if "extra" in b else (s["extra"] or {}, False)
+        extra, xbad = clean_extra(cur, proc, b.get("extra"), cx.get("extraTests")) if "extra" in b else (s["extra"] or {}, False)
         if s["spec_info"]:
             meets = None
         elif xbad:
@@ -516,7 +586,8 @@ def sample_edit(sid):
         hist(cur, sid, u["id"], "MODIFIED", {"status": s["status"], "components": s["components"] or {}, "ar": s["ar_no"]},
              {"status": "Approved", "components": comps, "ar": ar, "meets": meets}, reason)
         audit(cur, "QC RESULT MODIFIED", "%s: sample #%s A.R. %s | %s" % (s["batch_no"], sid, ar, reason))
-        auto_close(cur, "qc_oos", s["batch_no"], sid, "Modified and re-approved by " + u["id"])
+        if s["batch_no"]:
+            auto_close(cur, "qc_oos", s["batch_no"], sid, "Modified and re-approved by " + u["id"])
         column_sum_alerts(cur, s, comps, u["id"])
         if meets is False:
             sc = "IBA" if proc == PROCESS else cfg.get("specComp", "")
