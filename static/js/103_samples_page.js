@@ -29,7 +29,7 @@ function smDrawTestChecks(opt){
  const rows=[];
  (opt.components||[]).forEach(x=>rows.push({name:x.name,kind:'component',unit:'%'}));
  (opt.extraTests||[]).forEach(x=>rows.push({name:x.name,kind:'extra',unit:x.unit||''}));
- box.innerHTML=rows.map(x=>'<label style="display:flex;gap:7px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:7px"><input type="checkbox" class="smTestCheck" data-kind="'+x.kind+'" value="'+esc(x.name)+'" '+(/^(gc)$/i.test(x.name)?'checked':'')+'><span>'+esc(x.name)+(x.unit?' <small class="sub">('+esc(x.unit)+')</small>':'')+'</span></label>').join('')||'<span class="sub">No active Master QC components or Extra tests are configured.</span>';
+ box.innerHTML=rows.map(x=>'<label style="display:flex;gap:7px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:7px"><input type="checkbox" class="smTestCheck" data-kind="'+x.kind+'" value="'+esc(x.name)+'" '+(/^gc(\s|$)/i.test(x.name)?'checked':'')+'><span>'+esc(x.name)+(x.unit?' <small class="sub">('+esc(x.unit)+')</small>':'')+'</span></label>').join('')||'<span class="sub">No active Master QC components or Extra tests are configured.</span>';
 }
 async function renderSampleSendForm(force=false){
  const source=$('smSource');if(!source)return;
