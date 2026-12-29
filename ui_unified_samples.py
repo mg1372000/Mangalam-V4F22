@@ -63,6 +63,8 @@ with sync_playwright() as pw:
     sources = page.locator("#smSource option").all_text_contents()
     ok("all five sample sources are available", all(x in sources for x in ["Reactor", "Column", "Flaker", "Tank", "Other"]), sources)
 
+    page.locator("#smProc").select_option("Isomerisation")
+    page.wait_for_timeout(500)
     page.locator("#smBatch").select_option(batch_no)
     page.wait_for_timeout(1000)
     ok("Reactor sample types are populated from BMR", page.locator("#smSampleType option").count() > 1)
