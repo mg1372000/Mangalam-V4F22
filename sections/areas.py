@@ -238,6 +238,16 @@ def area_send_sample():
     _past(sent)
     rmk = str(b.get("remark") or "").strip()[:500]
     equip = str(b.get("equip") or "")
+    sample_type = str(b.get("sampleType") or "").strip()
+    if area == "Column":
+        if sample_type and sample_type not in ("Top", "Feed", "Reflux", "Bottom"):
+            raise ApiError("Column sample type must be Top, Feed, Reflux or Bottom.")
+        sample_type = sample_type or "Sample"
+    else:
+        if len(sample_type) > 80:
+            raise ApiError("Sample type is too long.")
+        sample_type = sample_type or "Sample"
+    product = ""
     with db() as conn:
         cur = conn.cursor()
         if area == "Column":
@@ -253,6 +263,7 @@ def area_send_sample():
             if sent < ab["start_at"]:
                 raise ApiError("Sample time is before the batch start.")
             bno = ab["batch_no"]
+            product = ab.get("product") or ""
         else:
             cur.execute("SELECT * FROM flaker_grades WHERE name=%s", (equip,))
             r = cur.fetchone()
@@ -261,10 +272,11 @@ def area_send_sample():
             if not r["active"]:
                 raise ApiError("Grade %s is disabled by Admin." % equip)
             bno = flk_batch_no(cur, r, sent)
+            product = equip
         snap = snapshot_area_spec(cur, area, equip)
-        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot) "
-                    "VALUES (%s,%s,%s,'Sent',%s,%s,%s,%s,%s::jsonb) RETURNING id",
-                    (bno, sent, u["id"], rmk, area, equip, op_name(cur, u["id"]), json.dumps(snap)))
+        cur.execute("INSERT INTO samples (batch_no,sample_type,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot,sample_source,product_name) "
+                    "VALUES (%s,%s,%s,%s,'Sent',%s,%s,%s,%s,%s::jsonb,%s,%s) RETURNING id",
+                    (bno, sample_type, sent, u["id"], rmk, area, equip, op_name(cur, u["id"]), json.dumps(snap), area, product))
         sid = cur.fetchone()["id"]
         hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "area": area, "equip": equip, "batch": bno}, rmk)
         auto_close(cur, "sample_due", bno, note="Sample sent by " + u["id"])
