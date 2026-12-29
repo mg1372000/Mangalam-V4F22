@@ -3,7 +3,7 @@
 # OWNS: Samples, A.R. numbers, results, approvals, sample edits and history.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'QC'
-VERSION = '1.5'
+VERSION = '1.6'
 
 import json
 import re
