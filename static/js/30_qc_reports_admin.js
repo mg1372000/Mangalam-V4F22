@@ -16,7 +16,7 @@ document.querySelectorAll('#qcTabs button').forEach(b=>b.onclick=()=>{qcTab=b.da
 const qcLive=s=>{const b=DB.batches.find(x=>x.no===s.no);return b&&b.process===PROC&&!['Cancelled','Released'].includes(b.status)};
 const findSample=id=>DB.samples.find(x=>x.id===id)||(qcHist||[]).find(x=>x.id===id);
 function compHead(){return list('qcComps').map(n=>`<th>${esc(n)}</th>`).join('')}
-function compCells(s){return list('qcComps').map(n=>`<td ${n===specKey()&&s.meets===false?'class="red"':''}>${s.comps&&s.comps[n]!=null?s.comps[n]:'—'}</td>`).join('')}
+function compCells(s){return ((s.componentNames&&s.componentNames.length)?s.componentNames:list('qcComps')).map(n=>`<td ${n===specKey()&&s.meets===false?'class="red"':''}>${s.comps&&s.comps[n]!=null?s.comps[n]:'—'}</td>`).join('')}
 function specPill(s){return s.meets===true?'<span class="pill g">Meets</span>':s.meets===false?'<span class="pill r">OUT OF SPEC</span>':'—'}
 const pad3=n=>String(n).padStart(3,'0');
 function renderQC(){const c=cfg(),op=isR(QCOP),sup=isR(QCSUP);
@@ -38,12 +38,13 @@ function drawQcHist(){const el=$('qcHistBody');if(!el)return;const sup=isR(QCSUP
  srvPager('qcHistPager',qcHistPage,qcHistMore,'loadQcHist')}
 async function receiveSample(id){const ar=$('ar_'+id).value.trim();if(!ar)return alert('Enter the A.R. number.');if(!dtOk(['rc_'+id]))return;
  try{const r=await api('POST','/api/samples/'+id+'/receive',{ar,receivedAt:getDT('rc_'+id)||nowLocal()});await loadState();if(r.warning)alert('Saved. Note: '+r.warning);renderQC();renderDash()}catch(e){alert(e.message);try{await loadState();renderQC()}catch(x){}}}
-function openResult(id,mode){const s=findSample(id);if(!s)return;const names=list('qcComps');
+function openResult(id,mode){const s=findSample(id);if(!s)return;const names=(s.componentNames&&s.componentNames.length)?s.componentNames:list('qcComps'),extraNames=s.extraNames||[];
  openModal(`<h3>${mode==='edit'?'Modify':'Enter'} result · ${esc(s.no)} · A.R. ${esc(s.ar)}</h3>
  <div class="formgrid">${mode==='edit'?`<div class="field"><label>A.R. number</label><input id="rsAr" value="${esc(s.ar)}"></div>`:''}${PROC===EST?`<div class="field"><label>AA/T+C ratio (optional)</label><input id="rsRatio" type="number" step=".01" value="${s.ratio??''}"></div>`:''}</div>
  <div class="sectiontitle">Components (%) – total starts at 100 and counts down as you enter values</div>
  <div class="compgrid">${names.map(n=>`<div class="field"><label>${esc(n)}</label><input class="cmp" data-n="${esc(n)}" type="number" step=".01" min="0" value="${s.comps&&s.comps[n]!=null&&mode==='edit'?s.comps[n]:''}" oninput="compCalc()"></div>`).join('')}</div>
  <div class="totbar">Total <b id="cTot">0</b>% · Remaining <b id="cRem">100</b>% <span id="cMsg"></span></div>
+ ${extraNames.length?'<div class="sectiontitle">Selected extra QC tests</div><div class="compgrid">'+extraNames.map(n=>'<div class="field"><label>'+esc(n)+'</label><input class="extraCmp" data-n="'+esc(n)+'" type="number" step=".01" value="'+(s.extra&&s.extra[n]!=null?s.extra[n]:'')+'"></div>').join('')+'</div>':''}
  <div class="formgrid" style="grid-template-columns:1fr"><div class="field"><label>Reason if total is not 100 ± ${cfg().totalTol}%</label><input id="rsTotReason" value="${esc(mode==='edit'?s.totalReason:'')}"></div><div class="field"><label>Remark (optional)</label><input id="rsRemarks" value="${esc(s.resultRemark||'')}" maxlength="500"></div>
  ${mode==='edit'?`<div class="field"><label>Reason for the change (required – recorded in the audit trail)</label><input id="rsReason"></div><div class="field"><label>Electronic signature – re-enter your password</label><input id="rsPw" type="password"></div>`:''}</div>
  <div class="actions"><button class="btn" onclick="submitResult(${id},'${mode}')">${mode==='edit'?'Save change & re-approve':'Save result for approval'}</button><button class="btn secondary" onclick="closeModal()">Cancel</button></div>`);compCalc()}
@@ -51,7 +52,8 @@ function compCalc(){const ins=[...document.querySelectorAll('.cmp')];let t=0;ins
  $('cTot').textContent=t;$('cRem').textContent=rem;$('cMsg').innerHTML=ok?'<span style="color:green">Total OK</span>':'<span class="red">Outside 100 ± '+tol+' – a reason is required</span>';
  ins.forEach(i=>{if(i.dataset.n===specKey()){i.classList.toggle('redin',specBad(cfg(),PROC,i.value))}})}
 async function submitResult(id,mode){const comps={};document.querySelectorAll('.cmp').forEach(i=>comps[i.dataset.n]=i.value);
- const body={comps,ratio:$('rsRatio')?$('rsRatio').value:'',totalReason:$('rsTotReason').value,remarks:$('rsRemarks').value};
+ const extra={};document.querySelectorAll('.extraCmp').forEach(i=>extra[i.dataset.n]=i.value);
+ const body={comps,extra,ratio:$('rsRatio')?$('rsRatio').value:'',totalReason:$('rsTotReason').value,remarks:$('rsRemarks').value};
  if(mode==='edit'){body.reason=$('rsReason').value;body.password=$('rsPw').value;body.ar=$('rsAr').value.trim()}
  try{const r=await api('POST','/api/samples/'+id+(mode==='edit'?'/edit':'/result'),body);await loadState();closeModal();qcHist=null;refreshAll();if(r.meets===false)alert('Result is OUT OF SPECIFICATION. The QC Supervisor has been alerted.')}catch(e){alert(e.message)}}
 async function decide(id,d){const s=findSample(id);const need=d==='Rejected'||s.meets===false;
