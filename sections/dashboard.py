@@ -3,7 +3,7 @@
 # OWNS: Dashboard state, change polling (/api/ping), reactor stats, search, alert closing.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Dashboard'
-VERSION = '1.0'
+VERSION = '1.1'
 
 from datetime import datetime, timedelta, timezone
 import json
