@@ -243,7 +243,16 @@ def _clean(kind, b):
             raise ApiError("Material density must be a number in kg/L.")
         if density is not None and density <= 0:
             raise ApiError("Material density must be greater than zero.")
+    equipment_id = str(b.get("equipment_id") or "").strip()[:60]
+    equipment_type = str(b.get("equipment_type") or "").strip()[:40]
+    material_name = str(b.get("material_name") or "").strip()[:100]
     if kind == "equip":
+        if not equipment_id:
+            raise ApiError("Equipment ID is required.")
+        if equipment_type not in ("Reactor", "Tank", "Filter", "Vessel", "Other"):
+            raise ApiError("Select a valid Equipment Type.")
+        if equipment_type == "Tank" and not material_name:
+            raise ApiError("Select the Material assigned to this Tank.")
         try:
             capacity = None if b.get("capacity_l") in (None, "") else float(b.get("capacity_l"))
         except (TypeError, ValueError):
@@ -263,9 +272,8 @@ def _clean(kind, b):
         raise ApiError("Next calibration due date cannot be before the last calibration date.")
     return {"name": name, "unit": str(b.get("unit") or "").strip()[:20], "lo": lo, "hi": hi,
             "tag": str(b.get("tag") or "").strip()[:30], "area": str(b.get("area") or "").strip()[:40],
-            "density": density, "equipment_id": str(b.get("equipment_id") or "").strip()[:60],
-            "equipment_type": str(b.get("equipment_type") or "").strip()[:40], "moc": str(b.get("moc") or "").strip()[:80],
-            "material_name": str(b.get("material_name") or "").strip()[:100], "capacity_l": capacity,
+            "density": density, "equipment_id": equipment_id, "equipment_type": equipment_type,
+            "moc": str(b.get("moc") or "").strip()[:80], "material_name": material_name, "capacity_l": capacity,
             "last_calibration_date": last_cal, "next_calibration_due": next_cal}
 
 
@@ -414,6 +422,8 @@ def _cascade(cur, kind, old, new):
         n += cur.rowcount
     else:
         cur.execute("UPDATE material_transactions SET name=%s WHERE name=%s", (new, old))
+        n += cur.rowcount
+        cur.execute("UPDATE master_items SET material_name=%s WHERE kind='equip' AND material_name=%s", (new, old))
         n += cur.rowcount
     cache_clear()
     return n
