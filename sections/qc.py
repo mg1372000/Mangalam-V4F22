@@ -388,9 +388,10 @@ def send_sample(no):
             raise ApiError("Select the sample type from the BMR sampling instructions.")
         else:
             sample_type = "Sample"
-        cur.execute("INSERT INTO samples (batch_no,sample_type,sent_at,sent_by,status,sent_remark,purpose,spec_info,spec_snapshot,sample_source) "
-                    "VALUES (%s,%s,%s,%s,'Sent',%s,%s,%s,%s::jsonb,'Reactor') RETURNING id",
-                    (no, sample_type, sent, u["id"], rmk, purpose or ("inprocess" if info else ""), info, json.dumps(snap)))
+        cur.execute("INSERT INTO samples (batch_no,sample_type,sent_at,sent_by,status,sent_remark,purpose,spec_info,spec_snapshot,sample_source,product_name,sample_process) "
+                    "VALUES (%s,%s,%s,%s,'Sent',%s,%s,%s,%s::jsonb,'Reactor',%s,%s) RETURNING id",
+                    (no, sample_type, sent, u["id"], rmk, purpose or ("inprocess" if info else ""), info, json.dumps(snap),
+                     bt.get("product") or "", bt["process"]))
         sid = cur.fetchone()["id"]
         hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "batch": no, "purpose": purpose or ("inprocess" if info else "")}, rmk)
         auto_close(cur, "sample_due", no, note="Sample sent by " + u["id"])
