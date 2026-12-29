@@ -250,6 +250,11 @@ def area_send_sample():
             raise ApiError("Sample type is too long.")
         sample_type = sample_type or "Sample"
     product = ""
+    process_name = str(b.get("process") or "").strip()
+    if area == "Column":
+        process_name = process_name or "Recovery"
+        if process_name != "Recovery":
+            raise ApiError("Select the supported Column process: Recovery.")
     with db() as conn:
         cur = conn.cursor()
         if area == "Column":
@@ -276,9 +281,9 @@ def area_send_sample():
             bno = flk_batch_no(cur, r, sent)
             product = equip
         snap = snapshot_area_spec(cur, area, equip)
-        cur.execute("INSERT INTO samples (batch_no,sample_type,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot,sample_source,product_name) "
-                    "VALUES (%s,%s,%s,%s,'Sent',%s,%s,%s,%s,%s::jsonb,%s,%s) RETURNING id",
-                    (bno, sample_type, sent, u["id"], rmk, area, equip, op_name(cur, u["id"]), json.dumps(snap), area, product))
+        cur.execute("INSERT INTO samples (batch_no,sample_type,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot,sample_source,product_name,sample_process) "
+                    "VALUES (%s,%s,%s,%s,'Sent',%s,%s,%s,%s,%s::jsonb,%s,%s,%s) RETURNING id",
+                    (bno, sample_type, sent, u["id"], rmk, area, equip, op_name(cur, u["id"]), json.dumps(snap), area, product, process_name))
         sid = cur.fetchone()["id"]
         hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "area": area, "equip": equip, "batch": bno}, rmk)
         auto_close(cur, "sample_due", bno, note="Sample sent by " + u["id"])
