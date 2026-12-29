@@ -209,6 +209,51 @@ def hist(cur, sid, user, action, before, after, reason=""):
                 (sid, user, action, json.dumps(before) if before is not None else None,
                  json.dumps(after) if after is not None else None, reason))
 
+def reactor_sample_options(cur, bt):
+    """Sample choices come from the frozen BMR steps that explicitly instruct sampling."""
+    _row, master = batch_master(cur, bt)
+    steps = (master or {}).get("data", {}).get("steps", [])
+    out = []
+    for index, step in enumerate(steps):
+        text = str(step.get("text") or "").strip()
+        if re.search(r"\bsampl(?:e|ing)\b", text, re.I):
+            clean = re.sub(r"^\d+\.\s*", "", text)
+            out.append({"step": index, "label": "Step %d — %s" % (index + 1, clean[:110])})
+    return out
+
+
+@app.route("/api/samples/options")
+def sample_options():
+    u = require(PROD)
+    source = str(request.args.get("source") or "")
+    out = {"source": source, "sampleTypes": [], "tanks": [], "components": [], "extraTests": []}
+    with db() as conn:
+        cur = conn.cursor()
+        if source == "Reactor":
+            no = str(request.args.get("batchNo") or "").strip()
+            if no:
+                bt = get_batch(cur, no, lock=False)
+                check_proc(u, bt["process"])
+                out["sampleTypes"] = reactor_sample_options(cur, bt)
+        elif source == "Column":
+            out["sampleTypes"] = [{"value": x, "label": x} for x in ("Top", "Feed", "Reflux", "Bottom")]
+        elif source in ("Tank", "Other", "Flaker"):
+            cur.execute("SELECT mi.equipment_id, mi.name, mi.material_name, mat.density "
+                        "FROM master_items mi LEFT JOIN master_items mat ON mat.kind='material' AND mat.name=mi.material_name "
+                        "WHERE mi.kind='equip' AND mi.equipment_type='Tank' AND mi.active AND mi.equipment_id IS NOT NULL "
+                        "ORDER BY mi.name")
+            out["tanks"] = [{"id": r["equipment_id"], "name": r["name"], "product": r["material_name"] or "",
+                             "density": float(r["density"]) if r["density"] is not None else None} for r in cur.fetchall()]
+            cur.execute("SELECT name, lo, hi FROM master_items WHERE kind='qc' AND active ORDER BY lower(name)")
+            out["components"] = [{"name": r["name"], "lo": float(r["lo"]) if r["lo"] is not None else None,
+                                  "hi": float(r["hi"]) if r["hi"] is not None else None} for r in cur.fetchall()]
+            cur.execute("SELECT name, unit, lo, hi FROM master_items WHERE kind='test' AND active ORDER BY lower(name)")
+            out["extraTests"] = [{"name": r["name"], "unit": r["unit"],
+                                  "lo": float(r["lo"]) if r["lo"] is not None else None,
+                                  "hi": float(r["hi"]) if r["hi"] is not None else None} for r in cur.fetchall()]
+    return jsonify(out)
+
+
 def process_spec_snapshot(cur, bt):
     """Freeze the process QC settings at the time the production sample is sent."""
     cfg = dict(get_cfg(cur, bt["process"]))
@@ -322,9 +367,25 @@ def send_sample(no):
         purpose = purpose if purpose in PURPOSES else ""
         info = spec_is_info(cur, bt, b)
         snap = process_spec_snapshot(cur, bt)
-        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,purpose,spec_info,spec_snapshot) "
-                    "VALUES (%s,%s,%s,'Sent',%s,%s,%s,%s::jsonb) RETURNING id",
-                    (no, sent, u["id"], rmk, purpose or ("inprocess" if info else ""), info, json.dumps(snap)))
+        sample_type = str(b.get("sampleType") or "").strip()
+        step = b.get("step")
+        if step not in (None, ""):
+            try:
+                step = int(step)
+            except (TypeError, ValueError):
+                raise ApiError("Select a valid BMR sampling step.")
+            options = reactor_sample_options(cur, bt)
+            chosen = next((x for x in options if x["step"] == step), None)
+            if not chosen or sample_type != chosen["label"]:
+                raise ApiError("This sample type is not in the selected batch's BMR sampling instructions.")
+            snap["sampleStep"] = step
+        elif sample_type:
+            raise ApiError("Select the sample type from the BMR sampling instructions.")
+        else:
+            sample_type = "Sample"
+        cur.execute("INSERT INTO samples (batch_no,sample_type,sent_at,sent_by,status,sent_remark,purpose,spec_info,spec_snapshot,sample_source) "
+                    "VALUES (%s,%s,%s,%s,'Sent',%s,%s,%s,%s::jsonb,'Reactor') RETURNING id",
+                    (no, sample_type, sent, u["id"], rmk, purpose or ("inprocess" if info else ""), info, json.dumps(snap)))
         sid = cur.fetchone()["id"]
         hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "batch": no, "purpose": purpose or ("inprocess" if info else "")}, rmk)
         auto_close(cur, "sample_due", no, note="Sample sent by " + u["id"])
