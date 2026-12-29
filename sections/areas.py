@@ -3,7 +3,7 @@
 # OWNS: Shared Column/Flaker data: area data, settings, sample sending, snapshots, area report, overlap list, area alerts.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Column and Flaker (shared)'
-VERSION = '1.4'
+VERSION = '1.5'
 
 import json
 import re
