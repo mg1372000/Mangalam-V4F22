@@ -101,9 +101,10 @@ def area_comps(cur, area, equip):
             if not cam:
                 raise ApiError("Add a Camphor component to Master Lists → QC components before setting a Flaker purity target.")
             cam["min"] = float(r["camphor_purity_target"])
+            cam["required"] = True
     if not lst:
         raise ApiError("Admin has not defined the analysis components for %s %s yet." % (area, equip))
-    return [c["n"] for c in lst], {c["n"]: {"min": c.get("min"), "max": c.get("max")} for c in lst}
+    return [c["n"] for c in lst], {c["n"]: {"min": c.get("min"), "max": c.get("max"), "required": bool(c.get("required"))} for c in lst}
 
 def shift_start(now):
     now = now.astimezone(IST)
