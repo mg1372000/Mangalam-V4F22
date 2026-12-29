@@ -72,7 +72,8 @@ PostgreSQL 16, Chrome. CI run 51898349682 passed on `71a9d44`.
 | `test_p3.py` | 85 checks passed |  |
 | `test_s3.py` | 88 checks passed |  |
 | `test_session_revocation.py` | 8 tests passed | yes |
-| `test_sm.py` | 20 checks passed | yes |
+| `test_sm.py` | 20 checks passed (previous run) | yes |
+| `test_unified_samples.py` | Added: Reactor BMR sample type, Tank send/receipt/result/approval, Other sample source and manual batch | yes |
 | `upgrade_p3.py` | cannot run (missing outside folder) |  |
 
 ### Browser
