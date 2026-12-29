@@ -660,7 +660,7 @@ def sample_edit(sid):
             raise_alert(cur, "qc_oos", ("%s: sample A.R. %s is OUT OF SPECIFICATION after modification (%s %g%%)." %
                         (s["batch_no"], ar, sc, comps.get(sc, 0))) if not cx["area"] else
                         ("%s %s (%s): sample A.R. %s is OUT OF LIMITS after modification." % (cx["area"], s["equip"], s["batch_no"], ar)),
-                        "qc_supervisor", s["batch_no"], None, sid, "high", u["id"])
+                        "qc_supervisor", None if s["area"] in ("Tank", "Other") else s["batch_no"], None, sid, "high", u["id"])
         if was_approved:
             raise_alert(cur, "result_modified", "%s: approved result of sample A.R. %s was modified by %s. Reason: %s" %
                         (s["batch_no"], ar, u["id"], reason), "supervisor,qc_supervisor", None if s["area"] in ("Tank", "Other") else s["batch_no"], None, sid, "warning", u["id"])
