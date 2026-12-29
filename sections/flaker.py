@@ -50,7 +50,7 @@ def flk_batch_no(cur, grade, at):
 
 def grade_out(r):
     return {"name": r["name"], "suffix": r["suffix"], "kgBag": num(r["kg_bag"]), "sampleHours": num(r["sample_hours"]) if r["sample_hours"] is not None else None,
-            "comps": r["comps"] or [], "camphorPurityTarget": num(r["camphor_purity_target"]) if r.get("camphor_purity_target") is not None else None, "active": r["active"]}
+            "camphorPurityTarget": num(r["camphor_purity_target"]) if r.get("camphor_purity_target") is not None else None, "active": r["active"]}
 
 def flaker_totals(cur, batch_nos):
     """Totals per batch number AND grade (grades can share one batch number). Key: 'batch|grade'."""
@@ -71,15 +71,18 @@ def area_grade_save():
         raise ApiError("Enter the kg per bag (more than 0).")
     sh = to_num(b.get("sampleHours"), "Sample frequency", allow_null=True, minimum=0)
     sh = sh or None
-    comps = norm_comps(b.get("comps"))
+    comps = norm_comps(b.get("comps")) if "comps" in b else None
     target = to_num(b.get("camphorPurityTarget"), "Camphor Purity target", allow_null=True, minimum=0)
     if target is not None and target > 100:
         raise ApiError("Camphor Purity target must be between 0 and 100%.")
     active = bool(b.get("active", True))
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT 1 FROM flaker_grades WHERE name=%s", (name,))
-        new = cur.fetchone() is None
+        cur.execute("SELECT comps FROM flaker_grades WHERE name=%s", (name,))
+        old_grade = cur.fetchone()
+        new = old_grade is None
+        if comps is None:
+            comps = (old_grade["comps"] or []) if old_grade else []
         cur.execute("INSERT INTO flaker_grades (name,suffix,kg_bag,sample_hours,comps,camphor_purity_target,active) VALUES (%s,%s,%s,%s,%s,%s,%s) "
                     "ON CONFLICT (name) DO UPDATE SET suffix=EXCLUDED.suffix, kg_bag=EXCLUDED.kg_bag, sample_hours=EXCLUDED.sample_hours, "
                     "comps=EXCLUDED.comps, camphor_purity_target=EXCLUDED.camphor_purity_target, active=EXCLUDED.active",
