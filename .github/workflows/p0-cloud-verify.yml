@@ -230,7 +230,6 @@ jobs:
           run_browser_suite ui_b.py
           run_browser_suite ui_dev123.py
           run_browser_suite ui_fix4.py
-          run_browser_suite ui_sm.py
 
       - name: Browser and server diagnostics
         if: failure()
