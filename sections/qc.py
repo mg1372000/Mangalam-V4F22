@@ -94,7 +94,7 @@ def sample_out(r):
             "specInfo": r["spec_info"], "purpose": r["purpose"], "extra": r["extra"] or {},
             "remarks": r["result_remark"] or r["remarks"] or "", "sentRemark": r["sent_remark"] or "",
             "resultRemark": r["result_remark"] or r["remarks"] or "", "area": r["area"] or "", "equip": r["equip"] or "", "source": r.get("sample_source") or (r["area"] or "Reactor"),
-            "sampleType": r.get("sample_type") or "", "productName": r.get("product_name") or "",
+            "sampleType": r.get("sample_type") or "", "sampleProcess": r.get("sample_process") or "", "productName": r.get("product_name") or "",
             "selectedTests": r.get("selected_tests") or {},
             "componentNames": ((r.get("spec_snapshot") or {}).get("names") or []),
             "extraNames": [x.get("name") for x in ((r.get("spec_snapshot") or {}).get("extraTests") or [])],
