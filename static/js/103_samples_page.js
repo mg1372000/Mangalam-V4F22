@@ -16,8 +16,9 @@ function smAreaOptions(area,d){
  return(d.grades||[]).filter(x=>x.active&&(d.batchNow||{})[x.name]).map(x=>({name:x.name,detail:d.batchNow[x.name],product:x.name}));
 }
 let SM_OPTIONS={};
-async function smOptions(source,batchNo){
+async function smOptions(source,batchNo,force=false){
  const key=source+'|'+(batchNo||'');
+ if(force)delete SM_OPTIONS[key];
  if(SM_OPTIONS[key])return SM_OPTIONS[key];
  const url='/api/samples/options?source='+encodeURIComponent(source)+(batchNo?'&batchNo='+encodeURIComponent(batchNo):'');
  try{SM_OPTIONS[key]=await api('GET',url)}catch(e){SM_OPTIONS[key]={error:e.message}}
@@ -48,7 +49,7 @@ async function renderSampleSendForm(force=false){
  $('smProduct').value='';$('smBatchDisplay').value='';$('smBatchDisplayField').classList.add('hidden');
  if(process){
   const no=$('smBatch').value;
-  const opt=await smOptions('Reactor',no);
+  const opt=await smOptions('Reactor',no,force);
   $('smSampleType').innerHTML='<option value="">Select BMR sampling step</option>'+(opt.sampleTypes||[]).map(x=>'<option value="'+x.step+'">'+esc(x.label)+'</option>').join('');
   $('smProduct').value=(DB.batches||[]).find(x=>x.no===no)?.product||'';
   $('smProductField').classList.toggle('hidden',!$('smProduct').value);
@@ -78,7 +79,7 @@ async function renderSampleSendForm(force=false){
   btn.disabled=!items.length;
   return;
  }
- const opt=await smOptions(area);
+ const opt=await smOptions(area,'',force);
  if(source.value!==area)return;
  if(tank){
   $('smAreaEquipLabel').textContent='Tank';
