@@ -24,9 +24,9 @@ lists in `NEEDS_FROM`, and initialises the database.
 | Dashboard, search, alerts | `dashboard.py` | | `20_dashboard_batches` |
 | Batches | `batches.py` | `020_batches` | `20_dashboard_batches`, `60_print_column_handover` |
 | BMR master and e-BMR | `bmr.py` | `090_bmr` | `70_bmr_master`, `75_ebmr_page`, `96_smart_bmr`, `97_ebmr_layout`, `98_bmr_editor`, `104_deh`, `105_now_note_reactor`, `101_table_corr` |
-| QC samples | `qc.py` | `030_qc`, `031_sample_number`, `032_sample_integrity` | `30_qc_reports_admin` |
+| QC samples | `qc.py` | `030_qc`, `031_sample_number`, `032_sample_integrity`, `122_unified_send_sample` | `30_qc_reports_admin`, `103_samples_page` |
 | Samples page | `areas.py`, `qc.py` | | `103_samples_page` |
-| Column and Flaker | `areas.py`, `column.py`, `flaker.py` | `050_column`, `060_flaker` | `40_column_flaker_area`, `60_print_column_handover` |
+| Column and Flaker | `areas.py`, `column.py`, `flaker.py` | `050_column`, `060_flaker`, `123_flaker_camphor_target` | `40_column_flaker_area`, `60_print_column_handover` |
 | Column log sheet | `clog.py` | `140_clog` | `99_column_log` |
 | Shift handover and roster | `handover.py`, `roster.py` | `040_handover`, `110_roster_handover` | `85_handover` |
 | Master lists and data | `masterlists.py` | `120_master_lists`, `121_equipment_material_master` | `90_master_data` |
@@ -37,7 +37,7 @@ lists in `NEEDS_FROM`, and initialises the database.
 | Health, export | `health_backup.py` | | |
 | Static pages | `static_pages.py` | | `static/index.html`, `static/css/` |
 
-Later additions: linked equipment/material master data with material density and calibration dates (`schema/121_equipment_material_master.sql`); immutable sample send-time QC specification snapshots and lifecycle history (`schema/032_sample_integrity.sql`); completed-BMR archive (`sections/archive.py`, `archive_store.py`,
+Later additions: linked equipment/material master data with material density and calibration dates (`schema/121_equipment_material_master.sql`); unified Tank/Other sample metadata and Flaker grade Camphor Purity targets (`schema/122_unified_send_sample.sql`, `schema/123_flaker_camphor_target.sql`); immutable sample send-time QC specification snapshots and lifecycle history (`schema/032_sample_integrity.sql`); completed-BMR archive (`sections/archive.py`, `archive_store.py`,
 `schema/150_archive.sql`, `archive_schema.sql`, `105_archive.js`; see
 [ARCHIVE_DATABASE.md](ARCHIVE_DATABASE.md)), MPIN hardening and browser signing grants
 (`schema/125_mpin_hardening.sql`, `160_mpin_device_grants.sql`), and browser routes
