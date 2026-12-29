@@ -345,6 +345,8 @@ def area_meets(comps, limits):
             continue
         chk = True
         v = float(comps.get(n) or 0)
+        if lim.get("required") and v <= 0:
+            return False
         if hi is not None and v > float(hi):
             return False
         if lo is not None and v > 0 and v < float(lo):
