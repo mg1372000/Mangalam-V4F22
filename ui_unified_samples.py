@@ -72,6 +72,8 @@ with sync_playwright() as pw:
     column_types = page.locator("#smSampleType option").all_text_contents()
     ok("Column types are Top, Feed, Reflux and Bottom",
        column_types[-4:] == ["Top", "Feed", "Reflux", "Bottom"], column_types)
+    ok("Column process defaults to Recovery",
+       not page.locator("#smAreaProcessField").is_hidden() and page.locator("#smAreaProcess").input_value() == "Recovery")
 
     page.locator("#smSource").select_option("Flaker")
     page.wait_for_timeout(500)
