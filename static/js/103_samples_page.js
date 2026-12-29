@@ -3,7 +3,7 @@ Object.keys(PAGES).forEach(r=>{if(!PAGES[r].includes('samples')){const i=PAGES[r
 let SMF={proc:'',status:'',q:''};
 const SM_AREA_CACHE={};
 const smProcOf=s=>s.area||procOf(s.no);
-const smAreaAllowed=area=>!(ME&&ME.role==='operator'&&Array.isArray(ME.procs)&&ME.procs.length&&!ME.procs.includes(area));
+const smAreaAllowed=area=>!Array.isArray(DB.areas)||DB.areas.includes(area);
 async function smAreaData(area,force=false){
  if(!force&&SM_AREA_CACHE[area])return SM_AREA_CACHE[area];
  try{SM_AREA_CACHE[area]=await api('GET','/api/area/data?area='+encodeURIComponent(area))}
@@ -151,7 +151,7 @@ function openSampleCard(id){
   '<div class="actions"><button class="btn secondary" onclick="sampleHistory('+s.id+')">Changes / history</button><button class="btn secondary" onclick="closeModal()">Close</button></div>');
 }
 function renderSamples(){const host=$('smList');if(!host)return;
- const procs=DB.procs.concat(DB.allAreas||[]),sts=['Sent','Received','Pending Approval','Approved','Rejected'];
+ const procs=[...new Set(DB.procs.concat(DB.allAreas||[],['Tank','Other']))],sts=['Sent','Received','Pending Approval','Approved','Rejected'];
  const pp=$('samplePanel');pp.style.display=isR(PROD)?'':'none';
  if(isR(PROD)&&!$('smProc')){const f=document.createElement('div');f.id='smProcField';f.className='field';f.innerHTML='<label>Process</label><select id="smProc"></select>';pp.querySelector('.formgrid').insertBefore(f,pp.querySelector('.formgrid').firstChild);$('smProc').onchange=()=>{PROC=$('smProc').value;fillSelects();renderSampleSendForm(true)}}
  if($('smProc')){$('smProc').innerHTML=DB.procs.map(p=>'<option '+(p===PROC?'selected':'')+'>'+esc(p)+'</option>').join('')}
