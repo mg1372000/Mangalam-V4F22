@@ -3,7 +3,7 @@
 # OWNS: Flaker grades, grade-wise entries and shared batch numbers.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Flaker'
-VERSION = '1.0'
+VERSION = '1.2'
 
 import json
 import re
