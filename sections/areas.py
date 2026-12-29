@@ -171,7 +171,8 @@ def area_data():
             gr = cur.fetchall()
             out["grades"] = [grade_out(r) for r in gr]
             out["monthCodes"] = month_codes(cur)
-            out["defComps"] = default_flaker_comps(cur)
+            cur.execute("SELECT name, lo, hi FROM master_items WHERE kind='qc' AND active ORDER BY lower(name)")
+            out["defComps"] = [{"n": r["name"], "min": num(r["lo"]), "max": num(r["hi"])} for r in cur.fetchall()]
             cur.execute("SELECT * FROM flaker_entries ORDER BY at DESC, id DESC OFFSET %s LIMIT %s", (off, lim + 1))
             more = cur.fetchall()
             ents = more[:lim]
