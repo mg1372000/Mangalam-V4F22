@@ -94,6 +94,7 @@ PostgreSQL 16, Chrome. CI run 51898349682 passed on `71a9d44`.
 | `ui_f3.py` | 7 checks passed |  |
 | `ui_f7.py` | 6 checks passed |  |
 | `ui_fix4.py` | 34 checks passed | yes |
+| `ui_unified_samples.py` | Added: five sample sources, BMR sample types, Tank linkage, Column Recovery default, GC default, responsive widths | yes |
 | `ui_p3.py` | 53 checks passed |  |
 | `ui_sm.py` | 13 checks passed |  |
 
