@@ -3,6 +3,7 @@
 ALTER TABLE samples ALTER COLUMN batch_no DROP NOT NULL;
 ALTER TABLE samples ADD COLUMN IF NOT EXISTS sample_source TEXT NOT NULL DEFAULT 'Reactor';
 ALTER TABLE samples ADD COLUMN IF NOT EXISTS product_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE samples ADD COLUMN IF NOT EXISTS sample_process TEXT NOT NULL DEFAULT '';
 ALTER TABLE samples ADD COLUMN IF NOT EXISTS selected_tests JSONB NOT NULL DEFAULT '{}'::jsonb;
 UPDATE samples
    SET sample_source = CASE WHEN area IN ('Column','Flaker') THEN area ELSE 'Reactor' END
