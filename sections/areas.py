@@ -87,11 +87,20 @@ def area_comps(cur, area, equip):
             raise ApiError("Column %s not found." % equip, 404)
         lst = r["comps"] or []
     else:
-        cur.execute("SELECT comps FROM flaker_grades WHERE name=%s", (equip,))
+        cur.execute("SELECT camphor_purity_target FROM flaker_grades WHERE name=%s AND active", (equip,))
         r = cur.fetchone()
         if not r:
-            raise ApiError("Flaker grade %s not found." % equip, 404)
-        lst = r["comps"] or default_flaker_comps(cur)
+            raise ApiError("Active Flaker grade %s not found." % equip, 404)
+        cur.execute("SELECT name, lo, hi FROM master_items WHERE kind='qc' AND active ORDER BY lower(name)")
+        rows = cur.fetchall()
+        if not rows:
+            raise ApiError("Admin has not defined the common QC components in Master Lists yet.")
+        lst = [{"n": x["name"], "min": x["lo"], "max": x["hi"]} for x in rows]
+        if r["camphor_purity_target"] is not None:
+            cam = next((x for x in lst if "camphor" in x["n"].lower()), None)
+            if not cam:
+                raise ApiError("Add a Camphor component to Master Lists → QC components before setting a Flaker purity target.")
+            cam["min"] = float(r["camphor_purity_target"])
     if not lst:
         raise ApiError("Admin has not defined the analysis components for %s %s yet." % (area, equip))
     return [c["n"] for c in lst], {c["n"]: {"min": c.get("min"), "max": c.get("max")} for c in lst}
