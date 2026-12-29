@@ -38,6 +38,7 @@ async function renderSampleSendForm(force=false){
  if(procField)procField.classList.toggle('hidden',!process);
  batchField.classList.toggle('hidden',!process);
  equipField.classList.toggle('hidden',!(column||flaker||tank));
+ $('smAreaProcessField').classList.toggle('hidden',!column);
  $('smOtherBatchField').classList.toggle('hidden',!other);
  $('smProductField').classList.add('hidden');
  $('smSampleTypeField').classList.toggle('hidden',false);
@@ -107,7 +108,7 @@ window.sendSample=async function(){
    await api('POST','/api/batches/'+encodeURIComponent(no)+'/samples',{sentAt:at,remark:remark,step:step,sampleType:chosen.label});
   }else if(source==='Column'||source==='Flaker'){
    const equip=$('smAreaEquip').value;if(!equip)return alert('Select equipment.');
-   await api('POST','/api/area/samples',{area:source,equip:equip,sentAt:at,remark:remark,sampleType:sampleType});
+   await api('POST','/api/area/samples',{area:source,equip:equip,sentAt:at,remark:remark,sampleType:sampleType,process:source==='Column'?$('smAreaProcess').value:''});
   }else{
    const components=[...document.querySelectorAll('.smTestCheck[data-kind="component"]:checked')].map(x=>x.value);
    const extraTests=[...document.querySelectorAll('.smTestCheck[data-kind="extra"]:checked')].map(x=>x.value);
