@@ -249,7 +249,7 @@ def _clean(kind, b):
     if kind == "equip":
         if not equipment_id:
             raise ApiError("Equipment ID is required.")
-        if equipment_type not in ("Reactor", "Tank", "Filter", "Vessel", "Other"):
+        if equipment_type not in ("Reactor", "Tank", "Filter", "Vessel", "Pump", "Condenser", "Heat Exchanger", "Dryer", "Flaker", "Other"):
             raise ApiError("Select a valid Equipment Type.")
         if equipment_type == "Tank" and not material_name:
             raise ApiError("Select the Material assigned to this Tank.")
