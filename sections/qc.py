@@ -519,7 +519,7 @@ def sample_result(sid):
             column_sum_alerts(cur, s, comps, u["id"])
             if meets is False:
                 raise_alert(cur, "qc_oos", "%s %s (%s): sample A.R. %s is OUT OF LIMITS." % (cx["area"], s["equip"], s["batch_no"], s["ar_no"]),
-                            "qc_supervisor", s["batch_no"], s["equip"], sid, "high", u["id"])
+                            "qc_supervisor", None if s["area"] in ("Tank", "Other") else s["batch_no"], s["equip"], sid, "high", u["id"])
         else:
             sc = "IBA" if proc == PROCESS else cfg["specComp"]
             audit(cur, "QC RESULT", "%s: sample #%s A.R. %s · %s %g%% · total %g%% · %s%s" %
@@ -528,7 +528,7 @@ def sample_result(sid):
             if meets is False:
                 raise_alert(cur, "qc_oos", "%s: sample A.R. %s is OUT OF SPECIFICATION (%s %g%%, limit %s)." %
                             (s["batch_no"], s["ar_no"], sc, comps.get(sc, 0), spec_text(cfg, proc)),
-                            "qc_supervisor", s["batch_no"], None, sid, "high", u["id"])
+                            "qc_supervisor", None if s["area"] in ("Tank", "Other") else s["batch_no"], None, sid, "high", u["id"])
             recalc_yield(cur, cfg, s["batch_no"])
     return jsonify({"ok": True, "meets": meets})
 
@@ -538,7 +538,7 @@ def cfg_for_sample(cur, s):
 def approve_core(cur, cfg, u, s, comment):
     cur.execute("UPDATE samples SET status='Approved', decided_by=%s, decided_at=now(), decision_comment=%s WHERE id=%s",
                 (u["id"], comment, s["id"]))
-    if s["batch_no"]:
+    if s["batch_no"] and s["area"] not in ("Tank", "Other"):
         auto_close(cur, "qc_oos", s["batch_no"], s["id"], "Decision by " + u["id"])
     hist(cur, s["id"], u["id"], "APPROVED", {"status": s["status"]},
          {"status": "Approved", "decidedBy": u["id"]}, comment)
@@ -569,7 +569,7 @@ def sample_decision(sid):
                 raise ApiError("Write the reason for rejecting (retest needed).")
             cur.execute("UPDATE samples SET status='Rejected', decided_by=%s, decided_at=now(), decision_comment=%s WHERE id=%s",
                         (u["id"], comment, sid))
-            if s["batch_no"]:
+            if s["batch_no"] and s["area"] not in ("Tank", "Other"):
                 auto_close(cur, "qc_oos", s["batch_no"], sid, "Rejected by " + u["id"])
             hist(cur, sid, u["id"], "REJECTED", {"status": s["status"]},
                  {"status": "Rejected", "decidedBy": u["id"]}, comment)
@@ -590,7 +590,7 @@ def approve_all():
         process = str(b.get("process") or "")
         if process not in PROC_NAMES:
             raise ApiError("Select one process before using bulk approval.")
-        q = ("SELECT sm.* FROM samples sm JOIN batches bb ON bb.batch_no=sm.batch_no "
+        q = ("SELECT sm.* FROM samples sm JOIN batches bb ON bb.batch_no=sm.batch_no AND sm.sample_source='Reactor' AND sm.area='' "
              "WHERE sm.status='Pending Approval' AND (sm.meets IS TRUE OR sm.spec_info) AND bb.process=%s")
         p = [process]
         if b.get("batch"):
@@ -600,7 +600,7 @@ def approve_all():
         rows = cur.fetchall()
         for s in rows:
             approve_core(cur, cfg_for_sample(cur, s), u, s, "Approve-all")
-        left_q = ("SELECT count(*) AS n FROM samples sm JOIN batches bb ON bb.batch_no=sm.batch_no "
+        left_q = ("SELECT count(*) AS n FROM samples sm JOIN batches bb ON bb.batch_no=sm.batch_no AND sm.sample_source='Reactor' AND sm.area='' "
                   "WHERE sm.status='Pending Approval' AND sm.meets IS NOT TRUE AND NOT sm.spec_info AND bb.process=%s")
         left_p = [process]
         if b.get("batch"):
@@ -652,7 +652,7 @@ def sample_edit(sid):
         hist(cur, sid, u["id"], "MODIFIED", {"status": s["status"], "components": s["components"] or {}, "ar": s["ar_no"]},
              {"status": "Approved", "components": comps, "ar": ar, "meets": meets}, reason)
         audit(cur, "QC RESULT MODIFIED", "%s: sample #%s A.R. %s | %s" % (s["batch_no"], sid, ar, reason))
-        if s["batch_no"]:
+        if s["batch_no"] and s["area"] not in ("Tank", "Other"):
             auto_close(cur, "qc_oos", s["batch_no"], sid, "Modified and re-approved by " + u["id"])
         column_sum_alerts(cur, s, comps, u["id"])
         if meets is False:
@@ -663,7 +663,7 @@ def sample_edit(sid):
                         "qc_supervisor", s["batch_no"], None, sid, "high", u["id"])
         if was_approved:
             raise_alert(cur, "result_modified", "%s: approved result of sample A.R. %s was modified by %s. Reason: %s" %
-                        (s["batch_no"], ar, u["id"], reason), "supervisor,qc_supervisor", s["batch_no"], None, sid, "warning", u["id"])
+                        (s["batch_no"], ar, u["id"], reason), "supervisor,qc_supervisor", None if s["area"] in ("Tank", "Other") else s["batch_no"], None, sid, "warning", u["id"])
         if not cx["area"]:
             recalc_yield(cur, cfg, s["batch_no"], audit_it=True)
     return jsonify({"ok": True, "meets": meets})
