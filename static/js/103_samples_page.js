@@ -45,7 +45,7 @@ async function renderSampleSendForm(force=false){
  $('smSampleTypeText').classList.toggle('hidden',process||column);
  $('smSampleType').innerHTML='<option value="">Select sample type</option>';
  $('smSampleTypeText').value='';
- $('smProduct').value='';
+ $('smProduct').value='';$('smBatchDisplay').value='';$('smBatchDisplayField').classList.add('hidden');
  if(process){
   const no=$('smBatch').value;
   const opt=await smOptions('Reactor',no);
@@ -67,6 +67,8 @@ async function renderSampleSendForm(force=false){
    const x=items.find(z=>z.name===$('smAreaEquip').value);
    $('smProduct').value=x?x.product:'';
    $('smProductField').classList.toggle('hidden',!$('smProduct').value);
+   $('smBatchDisplay').value=x?x.detail:'';
+   $('smBatchDisplayField').classList.toggle('hidden',!x||tank);
    btn.disabled=!x;
   };
   $('smSampleType').classList.toggle('hidden',!column);
@@ -81,7 +83,7 @@ async function renderSampleSendForm(force=false){
  if(tank){
   $('smAreaEquipLabel').textContent='Tank';
   $('smAreaEquip').innerHTML='<option value="">Select Tank</option>'+(opt.tanks||[]).map(x=>'<option value="'+esc(x.id)+'" data-product="'+esc(x.product)+'">'+esc(x.name)+' · '+esc(x.id)+'</option>').join('');
-  $('smAreaEquip').onchange=()=>{const x=(opt.tanks||[]).find(z=>z.id===$('smAreaEquip').value);$('smProduct').value=x?x.product:'';$('smProductField').classList.toggle('hidden',!$('smProduct').value);btn.disabled=!x};
+  $('smAreaEquip').onchange=()=>{const x=(opt.tanks||[]).find(z=>z.id===$('smAreaEquip').value);$('smProduct').value=x?x.product:'';$('smProductField').classList.toggle('hidden',!$('smProduct').value);$('smBatchDisplay').value='';$('smBatchDisplayField').classList.add('hidden');btn.disabled=!x};
   hint.textContent=opt.error||'Tank product is linked to the Material selected in Equipment Master.';
  }else{
   $('smAreaEquipField').classList.add('hidden');
