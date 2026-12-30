@@ -13,3 +13,7 @@ CREATE TABLE IF NOT EXISTS archive_transfer_jobs (
 );
 CREATE INDEX IF NOT EXISTS ix_archive_transfer_jobs_status
   ON archive_transfer_jobs (status, queued_at);
+
+ALTER TABLE archive_transfer_jobs DROP CONSTRAINT IF EXISTS archive_transfer_jobs_batch_no_fkey;
+ALTER TABLE archive_transfer_jobs ADD CONSTRAINT archive_transfer_jobs_batch_no_fkey
+  FOREIGN KEY (batch_no) REFERENCES batches(batch_no) ON UPDATE CASCADE ON DELETE RESTRICT;
