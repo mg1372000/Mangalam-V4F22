@@ -2,6 +2,7 @@
    Page file - replace only this file to update this part. Loaded in numeric order by index.html.
    Layout follows the approved e-BMR prototype: header strip, 5 tabs + full sheet, sign badges, auto-save (no Save button). */
 const E2={no:null,tab:1,d:null,md:null,nf:null,saved:'',masters:null,view:false};
+let E2_BATCH_NO_EDIT=false;
 const E2_EST={'Fresh Acetic Acid':'freshAA','Recovered Acetic Acid':'recAA','Pure Camphene':'camphene','Top-up Camphene':'topup','Catalyst':'catQty'};
 const e2b=()=>DB.batches.find(x=>x.no===E2.no);
 const e2n=v=>v===''||v==null||isNaN(+v)?'':+v;
@@ -20,8 +21,20 @@ function e2List(){if(!$('ebList')||!ME)return;const rows=PB().slice().sort((a,b)
  ${rows.length?`<div class="tw"><table><thead><tr><th class="l">Batch</th><th>Reactor</th><th>Status</th><th>Stage</th><th></th></tr></thead><tbody>${rows.map(b=>`<tr><td class="l">${esc(b.no)}</td><td>${esc(b.reactor)}</td><td><span class="pill ${statPill(b.status)}">${esc(b.status)}</span></td><td>${esc(stage(b))}</td><td><button class="btn small" onclick="e2Open('${esc(b.no)}')">Open e-BMR</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No batches yet for this process.</div>'}</div>`}
 renderOpen=function(){e2List()};
 /* ------------------------------------------------ open / new */
-async function e2Open(no,tab){try{closeModal(true);const b0=DB.batches.find(x=>x.no===no);if(b0&&b0.process!==PROC){PROC=b0.process;renderProcTabs();fillSelects();renderDash()}showPage('batch');await e2Masters();await loadDetail(no);E2.d=await api('GET','/api/bmr/batch/'+encodeURIComponent(no));E2.no=no;E2.nf=null;E2.md=E2.d.master.data;E2.drawn=null;E2.tab=tab||E2.tab||1;if(E2.tab==='new')E2.tab=1;e2Show(true);e2Draw()}catch(e){alert(e.message)}}
+async function e2Open(no,tab){try{closeModal(true);const b0=DB.batches.find(x=>x.no===no);if(b0&&b0.process!==PROC){PROC=b0.process;renderProcTabs();fillSelects();renderDash()}showPage('batch');try{E2_BATCH_NO_EDIT=(await api('GET','/api/batch-number-edit-setting')).enabled===true}catch(x){E2_BATCH_NO_EDIT=false}await e2Masters();await loadDetail(no);E2.d=await api('GET','/api/bmr/batch/'+encodeURIComponent(no));E2.no=no;E2.nf=null;E2.md=E2.d.master.data;E2.drawn=null;E2.tab=tab||E2.tab||1;if(E2.tab==='new')E2.tab=1;e2Show(true);e2Draw()}catch(e){alert(e.message)}}
 editBatch=function(no){e2Open(no)};openEbmr=function(no,step){e2Open(no,step)};
+async function e2ChangeBatchNumber(){
+ if(!E2.no||!E2_BATCH_NO_EDIT||!['operator','supervisor','manager'].includes(ME.role))return;
+ const old=E2.no,o=await ask('Correct batch number',[
+  {id:'newBatchNo',label:'New batch number',value:old,required:true},
+  {id:'reason',label:'Reason for the correction (required)',required:true},SIGN
+ ],'Correct');
+ if(!o)return;
+ try{
+  const r=await api('POST','/api/batches/'+encodeURIComponent(old)+'/number',{newBatchNo:o.newBatchNo,reason:o.reason,secret:o.password});
+  await loadState();await e2Open(r.newBatchNo,E2.tab);alert('Batch number corrected. Linked records and BMR signatures were retained.');
+ }catch(e){alert(e.message)}
+}
 async function e2New(){try{E2.masters=null;await e2Masters();const m=E2.masters[PROC];if(!m)return alert('No BMR master for '+PROC+'.');showPage('batch');E2.md=m.data;E2.no=null;E2.d=null;E2.tab=1;
   E2.nf={reactor:'',operatorId:(ME.role==='operator'?ME.id:''),startAt:nowLocal(),chk:{},eq:{},inp:{},ar:{},sources:[],catalyst:'',pur:{}};e2Show(true);e2Draw()}catch(e){alert(e.message)}}
 newDraft=function(){};
@@ -161,7 +174,7 @@ function e2Draw(){const host=$('ebView');if(!host)return;const nw=!E2.no,b=nw?nu
  const prog=nw?0:e2Progress(),proc=nw?PROC:b.process,tabs=f1Tabs(nw,md,proc);if(!tabs.some(t=>t[0]===String(E2.tab)))E2.tab='1';
  const hdr=`<div class="ebhead"><div class="ebt"><span class="pill ebno">${esc(hd.bmrNo)}-${esc(hd.revision)}</span><div><div class="ebh1">${esc(hd.title||proc)}</div><div class="sub">${esc(proc)} · ${E2.d?'master v'+E2.d.master.version:'latest master'} · 21 CFR Part 11 e-signatures (MPIN)</div></div>
   <div class="ebtools">${nw?'':`<span class="sub">Started ${esc(fmt(b.startAt))}</span> `}<span id="e2Saved" class="sub">${esc(E2.saved)}</span> <select id="e2Sw" onchange="e2Switch(this.value)" title="Quick switch user (MPIN required)"><option value="">Switch user…</option>${signersHere().filter(u=>!ME||u.id!==ME.id).map(u=>`<option value="${esc(u.id)}">${esc(u.name)} (${esc(e2RoleName(u.role))})</option>`).join('')}</select>
-  ${nw?'':`<button class="btn secondary sm" onclick="printBMR('${esc(b.no)}')">Print</button><button class="btn secondary sm" onclick="batchDetail('${esc(b.no)}')">Batch actions</button>`}<button class="btn secondary sm" onclick="e2Back()">← Batches</button></div></div>
+  ${nw?'':`${E2_BATCH_NO_EDIT&&['operator','supervisor','manager'].includes(ME.role)?`<button class="btn secondary sm" onclick="e2ChangeBatchNumber()">Change Batch No.</button>`:''}<button class="btn secondary sm" onclick="printBMR('${esc(b.no)}')">Print</button><button class="btn secondary sm" onclick="batchDetail('${esc(b.no)}')">Batch actions</button>`}<button class="btn secondary sm" onclick="e2Back()">← Batches</button></div></div>
   <div class="ebmeta"><div><label>Batch Number</label><b>${nw?'<span class="sub">given at Start Batch</span>':esc(b.no)}</b></div><div><label>Reactor</label><b>${esc(nw?(E2.nf.reactor||'—'):b.reactor)}</b></div><div><label>Date of Commencement</label><b>${nw?'—':esc(fmt(b.startAt))}</b></div><div><label>Date of Completion</label><b>${nw||!b.endAt?'—':esc(fmt(b.endAt))}</b></div><div><label>Status</label><b>${nw?'Not started':esc(b.status)}${closed?' · closed':''}</b></div><div><label>Batch Execution <b>${prog}%</b></label><div class="ebbar"><i style="width:${prog}%"></i></div></div></div>
   <div class="tabs ebtabs">${tabs.map((t,i)=>`<button class="${String(E2.tab)===t[0]?'active':''}" ${nw&&t[0]!=='1'?'disabled':''} onclick="E2.tab='${t[0]}';e2Draw();window.scrollTo(0,0)">${t[0]==='y'?'':(i+1)+'. '}${esc(t[1])}${e2TabCount(t[0],md,proc,nw)}</button>`).join('')}</div></div>`;
  const ccp=nw?'':e2Ccp(b);
