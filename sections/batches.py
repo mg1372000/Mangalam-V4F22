@@ -1,9 +1,9 @@
 # SECTION: Batches (BMR)
-# VERSION: 1.0
+# VERSION: 1.1
 # OWNS: Batch lifecycle: drafts, Start Batch, edit, readings, consumption, yield, hold/complete/verify/release, overlap rule, reactor status.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Batches (BMR)'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
 from decimal import Decimal
@@ -136,6 +136,16 @@ def fetch_batches(cur, only=None, nos=None, full_all=True):
         res.append(o)
     return res
 
+def transfer_taken_map(cur, batch_nos):
+    """Aggregate downstream consumption for a set of source batches in one query."""
+    if not batch_nos:
+        return {}
+    cur.execute("SELECT s.src_batch, COALESCE(sum(s.kg),0) AS kg FROM batch_sources s "
+                "JOIN batches d ON d.batch_no = s.batch_no "
+                "WHERE s.src_batch = ANY(%s) AND d.status <> 'Cancelled' GROUP BY s.src_batch", (list(batch_nos),))
+    return {r["src_batch"]: float(r["kg"]) for r in cur.fetchall()}
+
+
 def transfer_pool(cur):
     """Saponification (R-501) batches whose material has not been fully taken into R-601: 'awaiting transfer'."""
     cur.execute("SELECT b.batch_no, b.reactor, b.status, b.final_qty, b.quantity, b.components_last FROM ("
@@ -143,14 +153,13 @@ def transfer_pool(cur):
                 "ORDER BY COALESCE(sm.sent_at, sm.created_at) DESC, sm.id DESC LIMIT 1) AS components_last FROM batches bt "
                 "WHERE bt.process='Saponification' AND bt.status = ANY(%s)) b ORDER BY b.created_at", (list(POOL_STATUS),))
     rows = cur.fetchall()
+    taken_by_source = transfer_taken_map(cur, [r["batch_no"] for r in rows])
     out = []
     for r in rows:
         qty = r["final_qty"] if r["final_qty"] is not None else r["quantity"]
         if not qty:
             continue
-        cur.execute("SELECT COALESCE(sum(s.kg),0) AS kg FROM batch_sources s JOIN batches d ON d.batch_no = s.batch_no "
-                    "WHERE s.src_batch=%s AND d.status <> 'Cancelled'", (r["batch_no"],))
-        taken = float(cur.fetchone()["kg"])
+        taken = taken_by_source.get(r["batch_no"], 0.0)
         left = float(qty) - taken
         if left > 0.005:
             out.append({"no": r["batch_no"], "reactor": r["reactor"], "status": r["status"], "made": num(qty),

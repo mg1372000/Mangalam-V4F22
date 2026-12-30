@@ -1,9 +1,9 @@
 # SECTION: Core
-# VERSION: 1.0
+# VERSION: 1.2
 # OWNS: Flask app object, .env/config, db(), time and number helpers, audit(), config cache, permission/session helpers, alerts helpers. Every other section imports from here.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Core'
-VERSION = '1.0'
+VERSION = '1.2'
 
 import base64
 import hashlib
@@ -13,11 +13,13 @@ import os
 import re
 import secrets
 import time
+import threading
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 import pdefs
 import psycopg
+from psycopg_pool import ConnectionPool
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from dotenv import load_dotenv
@@ -232,13 +234,41 @@ def _unhandled(e):
     app.logger.exception("Unhandled error")
     return jsonify({"error": "Server error. See server log."}), 500
 
+_DB_POOL = None
+_DB_POOL_LOCK = threading.Lock()
+
 def db():
-    return psycopg.connect(
-        host=os.getenv("DB_HOST", "localhost"), port=os.getenv("DB_PORT", "5432"),
-        dbname=os.getenv("DB_NAME", "mangalam_production"), user=os.getenv("DB_USER", "postgres"),
-        password=os.getenv("DB_PASSWORD"), row_factory=dict_row,
-        options="-c timezone=Asia/Kolkata",
-    )
+    """Return a pooled connection context in normal operation; preserve direct connections when pooling is disabled."""
+    global _DB_POOL
+    if os.getenv("DB_POOL_ENABLED", "1").strip().lower() in ("0", "false", "no", "off"):
+        return psycopg.connect(
+            host=os.getenv("DB_HOST", "localhost"), port=os.getenv("DB_PORT", "5432"),
+            dbname=os.getenv("DB_NAME", "mangalam_production"), user=os.getenv("DB_USER", "postgres"),
+            password=os.getenv("DB_PASSWORD"), row_factory=dict_row,
+            options="-c timezone=Asia/Kolkata",
+        )
+    if _DB_POOL is None:
+        with _DB_POOL_LOCK:
+            if _DB_POOL is None:
+                min_size = max(1, int(os.getenv("DB_POOL_MIN_SIZE", "1")))
+                max_size = max(min_size, int(os.getenv("DB_POOL_MAX_SIZE", "10")))
+                _DB_POOL = ConnectionPool(
+                    conninfo="",
+                    min_size=min_size,
+                    max_size=max_size,
+                    timeout=float(os.getenv("DB_POOL_TIMEOUT", "10")),
+                    kwargs={
+                        "host": os.getenv("DB_HOST", "localhost"),
+                        "port": os.getenv("DB_PORT", "5432"),
+                        "dbname": os.getenv("DB_NAME", "mangalam_production"),
+                        "user": os.getenv("DB_USER", "postgres"),
+                        "password": os.getenv("DB_PASSWORD"),
+                        "row_factory": dict_row,
+                        "options": "-c timezone=Asia/Kolkata",
+                    },
+                    open=True,
+                )
+    return _DB_POOL.connection()
 
 def num(v):
     return float(v) if isinstance(v, Decimal) else v
@@ -641,13 +671,25 @@ def refresh_alerts(cur, cfg=None):
     now = now_ist()
     cfgs = get_all_cfg(cur)
     cur.execute("SELECT batch_no, reactor, process, start_at, reaction_start FROM batches WHERE status='Running'")
-    for b in cur.fetchall():
+    batches = cur.fetchall()
+    sample_nos = [b["batch_no"] for b in batches if b["reaction_start"]]
+    reading_nos = [b["batch_no"] for b in batches
+                   if float(cfgs[b["process"]]["readingInterval"] or 0) > 0]
+    latest_samples, latest_readings = {}, {}
+    if sample_nos:
+        cur.execute("SELECT DISTINCT ON (batch_no) batch_no, sent_at, status, meets FROM samples "
+                    "WHERE batch_no = ANY(%s) ORDER BY batch_no, COALESCE(sent_at, created_at) DESC, id DESC",
+                    (sample_nos,))
+        latest_samples = {r["batch_no"]: r for r in cur.fetchall()}
+    if reading_nos:
+        cur.execute("SELECT batch_no, max(at) AS m FROM temperature_readings "
+                    "WHERE batch_no = ANY(%s) GROUP BY batch_no", (reading_nos,))
+        latest_readings = {r["batch_no"]: r["m"] for r in cur.fetchall()}
+    for b in batches:
         cfg = cfgs[b["process"]]
         base = b["reaction_start"]
+        last = latest_samples.get(b["batch_no"])
         if base:
-            cur.execute("SELECT sent_at, status, meets FROM samples WHERE batch_no=%s "
-                        "ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (b["batch_no"],))
-            last = cur.fetchone()
             if last and last["status"] == "Approved" and last["meets"]:
                 due_at = None  # last sample approved and within limits: no further sample needed
             elif last and last["sent_at"]:
@@ -660,8 +702,7 @@ def refresh_alerts(cur, cfg=None):
                             "operator,supervisor", b["batch_no"], b["reactor"])
         iv = float(cfg["readingInterval"] or 0)
         if iv > 0:
-            cur.execute("SELECT max(at) AS m FROM temperature_readings WHERE batch_no=%s", (b["batch_no"],))
-            m = cur.fetchone()["m"] or b["start_at"]
+            m = latest_readings.get(b["batch_no"]) or b["start_at"]
             if m and now >= m + timedelta(minutes=iv):
                 raise_alert(cur, "reading_overdue", "%s (%s): reading overdue (every %g min)." %
                             (b["batch_no"], b["reactor"], iv), "operator,supervisor", b["batch_no"], b["reactor"])

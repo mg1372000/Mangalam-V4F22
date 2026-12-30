@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - p0-sample-management
+      - 'perf/**'
     paths:
       - "app.py"
       - "core.py"
@@ -12,6 +13,7 @@ on:
       - "requirements.txt"
       - "test_session_revocation.py"
       - "test_*.py"
+      - "loadtest.py"
       - "ui_*.py"
       - "mpin_patch.py"
       - "pdefs.py"
@@ -36,7 +38,7 @@ jobs:
       - name: Checkout P0
         uses: actions/checkout@v4
         with:
-          ref: p0-sample-management
+          ref: ${{ github.ref_name }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -51,7 +53,7 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Compile application and section modules
-        run: python -m compileall -q app.py core.py sections
+        run: python -m compileall -q app.py core.py sections loadtest.py
 
       - name: Run database-independent session security tests
         env:
@@ -72,7 +74,7 @@ jobs:
       - name: Checkout P0
         uses: actions/checkout@v4
         with:
-          ref: p0-sample-management
+          ref: ${{ github.ref_name }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -168,7 +170,7 @@ jobs:
       - name: Checkout P0
         uses: actions/checkout@v4
         with:
-          ref: p0-sample-management
+          ref: ${{ github.ref_name }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
