@@ -59,7 +59,7 @@ with A.db() as conn:
     cur.execute("INSERT INTO material_transactions(name,type,qty,batch_no,lot,by_user) VALUES ('Alpha Pinene','Issue',10,%s,'LOT-1','operator')",(old,))
     cur.execute("INSERT INTO alerts(kind,message,roles,batch_no) VALUES ('test','Batch number link test','operator',%s)",(old,))
     cur.execute("INSERT INTO archive_transfer_jobs(batch_no) VALUES (%s) ON CONFLICT(batch_no) DO NOTHING",(old,))
-    before=cur.execute("SELECT data,master_snapshot,master_id FROM batch_bmr WHERE batch_no=%s",(old,)).fetchone()
+    cur.execute("SELECT data,master_snapshot,master_id FROM batch_bmr WHERE batch_no=%s",(old,)); before=cur.fetchone()
 
 status, setting=call(admin,"get","/api/batch-number-edit-setting")
 ok("Batch-number editing defaults to disabled",status==200 and setting.get("enabled") is False,setting)
