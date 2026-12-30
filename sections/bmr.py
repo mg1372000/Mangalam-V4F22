@@ -1338,7 +1338,7 @@ def _deh_ctx(cur, bt):
     out = {}
     cur.execute("SELECT src_batch FROM batch_sources WHERE batch_no=%s", (bt["batch_no"],))
     for sr in cur.fetchall():
-        cur.execute("SELECT components, ar_no, status FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+        cur.execute("SELECT components, ar_no, status FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                     "ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (sr["src_batch"],))
         f = cur.fetchone()
         if f:

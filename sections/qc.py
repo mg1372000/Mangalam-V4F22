@@ -362,7 +362,7 @@ def send_sample(no):
     b = request.get_json() or {}
     with db() as conn:
         cur = conn.cursor()
-        bt = get_batch(cur, no, lock=False)
+        bt = get_batch(cur, no)   # locked: a batch-number correction cannot run at the same time
         check_proc(u, bt["process"])
         if bt["status"] not in ACTIVE:
             raise ApiError("Samples can be sent only for an active batch (Running, Hold or Completed). This batch is %s." % bt["status"])
@@ -444,14 +444,14 @@ def send_unified_sample():
         comp_map = {r["name"]: r for r in components}
         if any(n not in comp_map for n in selected) or len(set(selected)) != len(selected):
             raise ApiError("One or more selected QC components are no longer active. Refresh and select again.")
-        limits = {n: {"min": comp_map[n]["lo"], "max": comp_map[n]["hi"]} for n in selected}
+        limits = {n: {"min": num(comp_map[n]["lo"]), "max": num(comp_map[n]["hi"])} for n in selected}
         cur.execute("SELECT name, unit, lo, hi FROM master_items WHERE kind='test' AND active ORDER BY lower(name)")
         tests = cur.fetchall()
         test_map = {r["name"]: r for r in tests}
         selected_extra = b.get("extraTests") or []
         if not isinstance(selected_extra, list) or any(n not in test_map for n in selected_extra) or len(set(selected_extra)) != len(selected_extra):
             raise ApiError("One or more selected Extra tests are no longer active. Refresh and select again.")
-        extra_snapshot = [{"name": n, "unit": test_map[n]["unit"], "lo": test_map[n]["lo"], "hi": test_map[n]["hi"]} for n in selected_extra]
+        extra_snapshot = [{"name": n, "unit": test_map[n]["unit"], "lo": num(test_map[n]["lo"]), "hi": num(test_map[n]["hi"])} for n in selected_extra]
         cfg = dict(get_cfg(cur))
         cfg["qcComps"] = ",".join(selected)
         snap = {"area": source, "cfg": cfg, "names": selected, "limits": limits, "extraTests": extra_snapshot}
@@ -538,14 +538,17 @@ def sample_result(sid):
             recalc_yield(cur, cfg, s["batch_no"])
     return jsonify({"ok": True, "meets": meets})
 
+def alert_batch(s):
+    """Batch number stored on a sample's alerts (Tank/Other alerts have none; they are matched by sample id)."""
+    return None if s["area"] in ("Tank", "Other") else s["batch_no"]
+
 def cfg_for_sample(cur, s):
     return sctx(cur, s)["cfg"]
 
 def approve_core(cur, cfg, u, s, comment):
     cur.execute("UPDATE samples SET status='Approved', decided_by=%s, decided_at=now(), decision_comment=%s WHERE id=%s",
                 (u["id"], comment, s["id"]))
-    if s["batch_no"] and s["area"] not in ("Tank", "Other"):
-        auto_close(cur, "qc_oos", s["batch_no"], s["id"], "Decision by " + u["id"])
+    auto_close(cur, "qc_oos", alert_batch(s), s["id"], "Decision by " + u["id"])
     hist(cur, s["id"], u["id"], "APPROVED", {"status": s["status"]},
          {"status": "Approved", "decidedBy": u["id"]}, comment)
     audit(cur, "QC APPROVED", "%s%s: sample #%s A.R. %s%s" % ((s["area"] + " " + s["equip"] + " ") if s["area"] else "", s["batch_no"], s["id"], s["ar_no"], (" | " + comment) if comment else ""))
@@ -575,8 +578,7 @@ def sample_decision(sid):
                 raise ApiError("Write the reason for rejecting (retest needed).")
             cur.execute("UPDATE samples SET status='Rejected', decided_by=%s, decided_at=now(), decision_comment=%s WHERE id=%s",
                         (u["id"], comment, sid))
-            if s["batch_no"] and s["area"] not in ("Tank", "Other"):
-                auto_close(cur, "qc_oos", s["batch_no"], sid, "Rejected by " + u["id"])
+            auto_close(cur, "qc_oos", alert_batch(s), sid, "Rejected by " + u["id"])
             hist(cur, sid, u["id"], "REJECTED", {"status": s["status"]},
                  {"status": "Rejected", "decidedBy": u["id"]}, comment)
             audit(cur, "QC REJECTED", "%s%s: sample #%s A.R. %s | %s" % ((s["area"] + " " + s["equip"] + " ") if s["area"] else "", s["batch_no"], sid, s["ar_no"], comment))
@@ -658,8 +660,7 @@ def sample_edit(sid):
         hist(cur, sid, u["id"], "MODIFIED", {"status": s["status"], "components": s["components"] or {}, "ar": s["ar_no"]},
              {"status": "Approved", "components": comps, "ar": ar, "meets": meets}, reason)
         audit(cur, "QC RESULT MODIFIED", "%s: sample #%s A.R. %s | %s" % (s["batch_no"], sid, ar, reason))
-        if s["batch_no"] and s["area"] not in ("Tank", "Other"):
-            auto_close(cur, "qc_oos", s["batch_no"], sid, "Modified and re-approved by " + u["id"])
+        auto_close(cur, "qc_oos", alert_batch(s), sid, "Modified and re-approved by " + u["id"])
         column_sum_alerts(cur, s, comps, u["id"])
         if meets is False:
             sc = "IBA" if proc == PROCESS else cfg.get("specComp", "")

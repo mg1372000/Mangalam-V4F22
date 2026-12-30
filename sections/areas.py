@@ -98,7 +98,7 @@ def area_comps(cur, area, equip):
             lst = default_flaker_comps(cur)
         if not lst:
             cur.execute("SELECT name, lo, hi FROM master_items WHERE kind='qc' AND active ORDER BY lower(name)")
-            lst = [{"n": x["name"], "min": x["lo"], "max": x["hi"]} for x in cur.fetchall()]
+            lst = [{"n": x["name"], "min": num(x["lo"]), "max": num(x["hi"])} for x in cur.fetchall()]
         if r["camphor_purity_target"] is not None:
             cam = next((x for x in lst if "camphor" in x["n"].lower()), None)
             if not cam:

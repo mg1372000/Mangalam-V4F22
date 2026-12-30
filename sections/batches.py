@@ -150,7 +150,7 @@ def transfer_taken_map(cur, batch_nos):
 def transfer_pool(cur):
     """Saponification (R-501) batches whose material has not been fully taken into R-601: 'awaiting transfer'."""
     cur.execute("SELECT b.batch_no, b.reactor, b.status, b.final_qty, b.quantity, b.components_last FROM ("
-                "SELECT bt.*, (SELECT components FROM samples sm WHERE sm.batch_no = bt.batch_no AND sm.status IN ('Pending Approval','Approved') "
+                "SELECT bt.*, (SELECT components FROM samples sm WHERE sm.batch_no = bt.batch_no AND sm.area='' AND sm.status IN ('Pending Approval','Approved') "
                 "ORDER BY COALESCE(sm.sent_at, sm.created_at) DESC, sm.id DESC LIMIT 1) AS components_last FROM batches bt "
                 "WHERE bt.process='Saponification' AND bt.status = ANY(%s)) b ORDER BY b.created_at", (list(POOL_STATUS),))
     rows = cur.fetchall()
@@ -175,7 +175,7 @@ def batch_detail_api():
         cur = conn.cursor()
         bt0 = get_batch(cur, no, lock=False)
         check_proc(g.user, bt0["process"])
-        cur.execute("SELECT * FROM samples WHERE batch_no=%s ORDER BY id", (no,))
+        cur.execute("SELECT * FROM samples WHERE batch_no=%s AND area='' ORDER BY id", (no,))
         smp = [sample_out(r) for r in cur.fetchall()]
         return jsonify({"batch": fetch_batches(cur, no)[0], "samples": smp})
 
@@ -617,7 +617,7 @@ def add_reading(no):
     return jsonify({"ok": True, "outOfRange": bad})
 
 def last_sample(cur, no):
-    cur.execute("SELECT * FROM samples WHERE batch_no=%s ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (no,))
+    cur.execute("SELECT * FROM samples WHERE batch_no=%s AND area='' ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (no,))
     return cur.fetchone()
 
 def last_sample_ok(cur, no):
@@ -652,7 +652,7 @@ def _yield_iso(cur, bt, comps, D):
     E = % of T+C in the LAST sample, F = D*E/100, Yield = F/C*100."""
     inp = bt["inputs"] or {}
     A = _f(bt["batch_size"])
-    cur.execute("SELECT components FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+    cur.execute("SELECT components FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                 "ORDER BY COALESCE(sent_at, created_at) ASC, id ASC LIMIT 1", (bt["batch_no"],))
     first = cur.fetchone()
     B = sum(_f((first["components"] or {}).get(k)) for k in ISO_FEED_SUM) if first else 0.0
@@ -680,7 +680,7 @@ def _yield_deh(cur, bt, comps, D):
         return None, None, None, "Add the R-501 source batch(es)."
     tot, acc = 0.0, 0.0
     for sr in srcs:
-        cur.execute("SELECT components FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+        cur.execute("SELECT components FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                     "ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (sr["src_batch"],))
         f = cur.fetchone()
         if not f:
@@ -715,7 +715,7 @@ def recalc_yield(cur, cfg, no, audit_it=False):
     """BMR yield (formula of the batch's process) from the LAST sample that has results.
     The yield is 'provisional' until that sample is approved."""
     bt = get_batch(cur, no, lock=False)
-    cur.execute("SELECT * FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+    cur.execute("SELECT * FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                 "ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (no,))
     fs = cur.fetchone()
     clear = "UPDATE batches SET yield_pct=NULL, yield_e=NULL, yield_g=NULL, yield_approved=NULL WHERE batch_no=%s"
@@ -731,7 +731,7 @@ def recalc_yield(cur, cfg, no, audit_it=False):
     if y is not None and yc.get("method") == "custom":
         A = _f(bt["batch_size"])
         bc = yc.get("bComps") or list(ISO_FEED_SUM)
-        cur.execute("SELECT components FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+        cur.execute("SELECT components FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                     "ORDER BY COALESCE(sent_at, created_at) ASC, id ASC LIMIT 1", (no,))
         f0 = cur.fetchone()
         B = sum(_f((f0["components"] or {}).get(k)) for k in bc) if f0 else 0.0

@@ -438,10 +438,10 @@ def ml_edit(kind, name):
     with db() as conn:
         cur = conn.cursor()
         cur.execute("SELECT * FROM master_items WHERE kind=%s AND name=%s FOR UPDATE", (kind, name))
-        _validate_master_links(cur, kind, d, name)
         r = cur.fetchone()
         if not r:
             raise ApiError("Not found.", 404)
+        _validate_master_links(cur, kind, d, name)   # runs its own queries, so only after the row is read
         renamed = d["name"] != name
         moved = 0
         if renamed:

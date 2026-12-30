@@ -446,8 +446,8 @@ def clog_sample():
         rmk = str(b.get("remark") or "").strip()[:300]
         cur.execute("SELECT emp_name FROM app_users WHERE id=%s", (u["id"],))
         r0 = cur.fetchone()
-        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot) "
-                    "VALUES (%s,now(),%s,'Sent',%s,'Column',%s,%s,%s::jsonb) RETURNING id",
+        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot,sample_source) "
+                    "VALUES (%s,now(),%s,'Sent',%s,'Column',%s,%s,%s::jsonb,'Column') RETURNING id",
                     (ref, u["id"], rmk, c["id"], (r0 and r0["emp_name"]) or u["id"], json.dumps(snap)))
         sid = cur.fetchone()["id"]
         hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "area": "Column", "equip": c["id"], "batch": ref}, rmk)

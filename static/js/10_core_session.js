@@ -137,7 +137,7 @@ const nv=id=>Number($(id).value)||0;
 const fh=h=>h<1?Math.round(h*60)+' min':h.toFixed(1)+' h';
 const isActive=b=>ACTIVE.includes(b.status);
 const activeBatch=r=>DB.batches.find(b=>b.reactor===r&&isActive(b));
-const samplesFor=no=>DB.samples.filter(s=>s.no===no);
+const samplesFor=no=>DB.samples.filter(s=>s.no===no&&!s.area);   // batch samples only (not Tank/Other/Column/Flaker)
 const rstat=r=>DB.reactors.find(x=>x.reactor===r)||{};
 function stage(b){if(b.status==='Hold')return 'On Hold';if(b.status==='Completed')return 'Completed – awaiting verification';if(b.status!=='Running')return b.status;
  if(b.settleStart&&!b.settleEnd)return 'Settling';if(b.settleEnd)return 'Transfer';if(b.reactionStart&&!b.reactionEnd)return 'Reaction';if(b.reactionEnd)return 'Awaiting settling';return 'Charging'}

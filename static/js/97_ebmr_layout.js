@@ -69,7 +69,10 @@ async function f1Na(i){const o=await e2AskSign('Not applicable: step '+(i+1),['o
 /* A quantity typed in a step that is linked to a BOM line also sets that line's used quantity on the batch (typed once, batch size follows). */
 const _e2Sv97=e2Sv;
 e2Sv=async function(i,key,v){await _e2Sv97(i,key,v);const b=e2b(),f=b&&E2.md.steps[i]&&(E2.md.steps[i].fields||[]).find(z=>z.key===key);
- if(!f||!f.link||f.type!=='number')return;const L=E2.md.bom.find(z=>z.key===f.link),LK=L?e2key(L,b.process):null;
+ if(!f||!f.link||f.type!=='number')return;
+ /* if the step value was not saved (correction cancelled or refused), do not change the BOM quantity either */
+ const saved=((((E2.d.extra.steps||{})[i])||{}).vals||{})[key];if(String(e2n(saved??''))!==String(e2n(v)))return;
+ const L=E2.md.bom.find(z=>z.key===f.link),LK=L?e2key(L,b.process):null;
  if(LK&&String(e2val(b,LK,b.process)??'')!==String(e2n(v)===''?0:e2n(v)))await e2Used(LK,v,L.key)};
 
 /* ---- Dehydrogenation Samples tab: the same samples as the QC Samples page (nothing is entered twice) */

@@ -81,7 +81,7 @@ def _reactor_rows(cur, cfg, P, row_rem, now):
             lt = cur.fetchone()
             if lt:
                 row["lastTemp"], row["lastAt"], row["lastP2"] = num(lt["temp"]), out_local(lt["at"]), num(lt["param2"])
-            cur.execute("SELECT count(*) AS n FROM samples WHERE batch_no=%s AND status IN ('Sent','Received','Pending Approval')", (r["activeBatch"],))
+            cur.execute("SELECT count(*) AS n FROM samples WHERE batch_no=%s AND area='' AND status IN ('Sent','Received','Pending Approval')", (r["activeBatch"],))
             row["samplesPending"] = cur.fetchone()["n"]
         rows.append(row)
     return rows

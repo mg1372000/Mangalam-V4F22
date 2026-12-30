@@ -67,7 +67,7 @@ s, j = P(ad, "/api/masterlists/equip/T-311F", {"name": "T-311G", "equipment_id":
 m = G(ad, "/api/bmr/masters")[1]["masters"]["Isomerisation"]["data"]
 ok("BMR master shows new equipment name", "T-311G" in m["cfg"]["tanks"] and "T-311F" not in str(m["equipment"]), m["cfg"]["tanks"])
 # switch off / on
-s, j = P(ad, "/api/masterlists/equip/R-778/active", {"active": False}); ok("switch off unused item", s == 200, j)
+s, j = P(ad, "/api/masterlists/equip/R-777/active", {"active": False}); ok("switch off unused item", s == 200, j)
 s, j = P(ad, "/api/masterlists/qc/IBA/active", {"active": False}); ok("locked item cannot be switched off", s == 400, j)
 # re-scan finds nothing new and reports duplicates
 s, j = P(ad, "/api/masterlists/rescan", {}); ok("rescan adds nothing new", s == 200 and j["added"] == 0, j)

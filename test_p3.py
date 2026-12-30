@@ -138,7 +138,7 @@ ok("totals are kept per grade (FG-1 15 bags 375 kg; FG-2 5 bags 100 kg)", j3["to
 fd = G(sv, "/api/area/data?area=Flaker&limit=20")[1]; bn = j1["batchNo"]
 ok("area data totals keyed by batch and grade", fd["totals"].get(bn + "|FG-1", {}).get("kg") == 375 and fd["totals"].get(bn + "|FG-2", {}).get("kg") == 100, fd["totals"])
 ok("entries show operator name", fd["entries"][0]["by"] == "Ramesh Patil")
-s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "FG-2", "sentAt": FD + "T11:30"}); ok("sample per grade uses the shared batch number", s == 200 and j["batchNo"] == bn, j)
+s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "FG-2", "sampleType": "Feed", "sentAt": FD + "T11:30"}); ok("sample per grade uses the shared batch number", s == 200 and j["batchNo"] == bn, j)
 # next production day after 07:00 -> new day number; before 07:00 -> previous day
 s, j = fe("FG-1", FD + "T06:30", 21, 22); ok("before 07:00 belongs to the previous production day", s == 200 and j["batchNo"] != bn, j)
 # ---------- Handover
