@@ -63,7 +63,8 @@ if status == 200 and draft.get("id"):
                 row = None
                 with A.db() as conn:
                     row = conn.execute("SELECT sample_type, sample_source, spec_snapshot FROM samples WHERE id=%s", (sent["id"],)).fetchone()
-                ok("reactor sample type and source are stored", row and row["sample_type"] == choice["label"] and row["sample_source"] == "Reactor" and row["spec_snapshot"].get("sampleStep") == choice["step"], row)
+                 ok("reactor sample type and source are stored", row and row["sample_type"] == choice["label"] and row["sample_source"] == "Reactor" and row["spec_snapshot"].get("sampleStep") == choice["step"], row)
+                reactor_sample_id = sent["id"]
 
 # Area-page Send Sample must require the source-specific sample type as well.
 for area, body in (
@@ -103,6 +104,7 @@ if component and tank_option:
         "components": [component], "extraTests": [], "sentAt": A.out_iso(now)
     })
     ok("Tank sample sends without a batch number", status == 200, sent)
+    tank_id = sent.get("id") if status == 200 else None
     if status == 200:
         with A.db() as conn:
             row = conn.execute("SELECT batch_no, sample_source, sample_type, product_name, spec_snapshot FROM samples WHERE id=%s",
@@ -127,6 +129,7 @@ if component:
         "components": [component], "extraTests": [], "sentAt": A.out_iso(now)
     })
     ok("Other sample keeps manually entered batch and sample type", status == 200, sent)
+    other_id = sent.get("id") if status == 200 else None
     if status == 200:
         with A.db() as conn:
             row = conn.execute("SELECT batch_no, sample_source, sample_type FROM samples WHERE id=%s", (sent["id"],)).fetchone()
@@ -211,6 +214,14 @@ if component:
                 listed_ids = [x["id"] for x in listed.get("rows", [])]
                 ok("Column sample appears in central QC history across process filters",
                    status == 200 and col_id in listed_ids, listed_ids)
+
+# Dashboard state must carry all sample origins and lifecycle states to the QC work queue.
+status, state = call(qc, "/api/state", method="get")
+state_ids = {x["id"] for x in state.get("samples", [])}
+required_ids = {x for x in (locals().get("reactor_sample_id"), locals().get("tank_id"),
+                            locals().get("other_id"), locals().get("col_id")) if x}
+ok("Dashboard state includes Reactor, Tank, Other and Column samples for QC tracking",
+   status == 200 and required_ids.issubset(state_ids), sorted(required_ids - state_ids))
 
 print("TOTAL", checks[0], "FAIL", checks[1])
 sys.exit(1 if checks[1] else 0)
