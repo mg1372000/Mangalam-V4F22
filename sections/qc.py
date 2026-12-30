@@ -674,10 +674,15 @@ def sample_edit(sid):
 
 @app.route("/api/samples/<int:sid>/history")
 def sample_history(sid):
-    require(PROD | QCOP)
+    u = require(PROD | QCOP)
     with db() as conn:
         cur = conn.cursor()
-        get_sample(cur, sid, lock=False)
+        s = get_sample(cur, sid, lock=False)
+        if s.get("area") in ("Column", "Flaker"):
+            check_area(u, s["area"])
+        elif s.get("sample_source") == "Reactor" and s.get("batch_no"):
+            bt = get_batch(cur, s["batch_no"], lock=False)
+            check_proc(u, bt["process"])
         cur.execute("SELECT * FROM sample_history WHERE sample_id=%s ORDER BY id", (sid,))
         return jsonify({"history": [{"at": out_iso(r["at"]), "user": r["user_id"], "action": r["action"],
                                      "before": r["before"], "after": r["after"], "reason": r["reason"] or ""}
