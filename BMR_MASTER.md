@@ -16,6 +16,15 @@ A new process can be copied from Isomerisation, Saponification or Dehydrogenatio
 Esterification, which has a special form). A copy keeps the source's batch form and yield formula.
 The Saponification → Dehydrogenation transfer link stays with the original processes.
 
+## Started batch number correction
+
+Admin controls this under Master Data → Batch Number Control (default Off). When enabled, an
+Operator, Supervisor or Manager can correct an existing batch number from the open e-BMR. The
+correction requires a reason and the acting user's six-digit MPIN. Duplicate numbers are rejected.
+Linked operational records are retained under the new number; the original signature data and
+historical audit/sample-history snapshots are not rewritten. The append-only audit trail records
+the old number, new number, actor, signer and reason.
+
 ## Signatures
 - Step signature slots and final sign-off come from the master.
 - Final sign-off: Production Manager, then QA.
