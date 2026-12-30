@@ -39,8 +39,8 @@ const aEquip=s=>AREA==='Column'?(AD.columns||[]).find(c=>c.name===s.equip):(AD.g
 function aCompList(s){const e=aEquip(s);if(!e)return[];if(AREA==='Column')return e.comps||[];return(e.comps&&e.comps.length)?e.comps:(AD.defComps||[])}
 function aActive(){return(AREA==='Column'?AD.columns:AD.grades).filter(x=>x.active)}
 /* ---------- Readings / entries + send sample ---------- */
-async function aSendSample(){const eq=$('asEq').value;if(!eq)return alert('Select '+(AREA==='Column'?'a column':'a grade')+'.');const at=getDT('asAt');if(at&&at>nowLocal())return alert('Sample sent time cannot be in the future.');
- const r=await aRun(()=>api('POST','/api/area/samples',{area:AREA,equip:eq,sentAt:at||nowLocal(),remark:$('asRm').value}));if(r){$('asRm').value='';$('asAt').value='';alert('Sample recorded as sent to QC (batch '+(AD.samples.length?'':'')+').')}}
+async function aSendSample(){const eq=$('asEq').value;if(!eq)return alert('Select '+(AREA==='Column'?'a column':'a grade')+'.');const sampleType=$('asSampleType').value.trim();if(!sampleType)return alert(AREA==='Column'?'Select a Column sample type.':'Enter the Flaker sample type (for example, Feed).');const at=getDT('asAt');if(at&&at>nowLocal())return alert('Sample sent time cannot be in the future.');
+ const r=await aRun(()=>api('POST','/api/area/samples',{area:AREA,equip:eq,sampleType:sampleType,sentAt:at||nowLocal(),remark:$('asRm').value}));if(r){$('asRm').value='';$('asAt').value='';$('asSampleType').value='';alert('Sample recorded as sent to QC.')}}
 function aFlkCalc(){const el=$('afCalc');if(!el)return;const g=(AD.grades||[]).find(x=>x.name===$('afG').value),f=Number($('afF').value),t=$('afT').value;
  if(!g||t===''){el.textContent='Enter bag TO. Bags = TO − FROM + 1, quantity = bags × kg per bag.';return}
  const n=Number(t)-f+1;el.innerHTML=n<1?'<span class="red">Bag TO cannot be less than bag FROM.</span>':'Bags <b>'+n+'</b> · quantity <b>'+(Math.round(n*g.kgBag*1000)/1000)+' kg</b> ('+g.kgBag+' kg per bag) · batch <b>'+esc((AD.batchNow||{})[g.name]||'—')+'</b>'}
