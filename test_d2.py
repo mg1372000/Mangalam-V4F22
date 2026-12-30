@@ -28,7 +28,7 @@ s, j = P(ad, "/api/masterlists/qc", {"name": "Resin X", "unit": "%", "lo": 0, "h
 s, j = P(ad, "/api/masterlists/qc", {"name": "others"}); ok("same name in other capitals refused", s == 409, j)
 s, j = P(ad, "/api/masterlists/qc", {"name": "A,B"}); ok("comma refused", s == 400, j)
 s, j = P(ad, "/api/masterlists/qc", {"name": "X", "lo": 5, "hi": 2}); ok("min above max refused", s == 400, j)
-s, j = P(ad, "/api/masterlists/equip", {"name": "R-777", "tag": "R-777", "area": "Isomerisation"}); ok("admin adds equipment", s == 200, j)
+s, j = P(ad, "/api/masterlists/equip", {"name": "R-777", "equipment_id": "R-777", "equipment_type": "Reactor", "tag": "R-777", "area": "Isomerisation"}); ok("admin adds equipment", s == 200, j)
 s, j = P(ad, "/api/masterlists/material", {"name": "Xylene Fresh", "unit": "kg"}); ok("admin adds material", s == 200, j)
 # pick rule: only names in the list
 cf = G(ad, "/api/state")[1]["cfg"] if "cfg" in G(ad, "/api/state")[1] else None
@@ -39,7 +39,7 @@ r0 = C["reactors"] if C else None
 s, j = cfgsave("Isomerisation", {"qcComps": G(ad, "/api/state")[1]["cfgs"]["Isomerisation"]["qcComps"] + ",Nonsense"}); ok("free-typed QC component refused", s == 400, j)
 s, j = cfgsave("Isomerisation", {"catalysts": "Nonexistent cat"}); ok("free-typed catalyst refused", s == 400, j)
 # rename cascade
-s, j = P(ad, "/api/masterlists/equip/R-777", {"name": "R-778", "reason": ""}, "put"); ok("rename needs a reason", s == 400, j)
+s, j = P(ad, "/api/masterlists/equip/R-777", {"name": "R-778", "equipment_id": "R-778", "equipment_type": "Reactor", "tag": "R-777", "area": "Isomerisation", "reason": ""}, "put"); ok("rename needs a reason", s == 400, j)
 s, j = P(ad, "/api/masterlists/qc/IBA", {"name": "IBA2", "reason": "x"}, "put"); ok("locked name cannot be renamed", s == 400, j)
 # use a QC comp in a sample key + column + flaker, then rename
 P(ad, "/api/masterlists/qc", {"name": "Tmpcomp"})
@@ -58,16 +58,16 @@ ok("audit keeps old and new name and the reason", "Tmpcomp" in d and "Tmp rename
 # equipment rename used by a process cfg
 s, j = cfgsave("Isomerisation", {"tanks": "T-539,R-777"}) if False else (200, None)
 cfg0 = G(ad, "/api/state")[1]["cfgs"]["Isomerisation"]
-P(ad, "/api/masterlists/equip", {"name": "T-NEW"})
+P(ad, "/api/masterlists/equip", {"name": "T-NEW", "equipment_id": "T-NEW", "equipment_type": "Tank", "material_name": "Tulsion T66"})
 s, j = cfgsave("Isomerisation", {"tanks": (cfg0["tanks"] + ",T-NEW") if cfg0["tanks"] else "T-NEW"}); ok("picked equipment saved", s == 200, j)
-s, j = P(ad, "/api/masterlists/equip/T-NEW", {"name": "T-NEW2", "reason": "tag change"}, "put"); ok("equipment renamed", s == 200 and j["moved"] >= 1, j)
+s, j = P(ad, "/api/masterlists/equip/T-NEW", {"name": "T-NEW2", "equipment_id": "T-NEW2", "equipment_type": "Tank", "material_name": "Tulsion T66", "reason": "tag change"}, "put"); ok("equipment renamed", s == 200 and j["moved"] >= 1, j)
 cfg1 = G(ad, "/api/state")[1]["cfgs"]["Isomerisation"]
 ok("settings show new equipment name", "T-NEW2" in cfg1["tanks"].split(",") and "T-NEW" not in cfg1["tanks"].split(","), cfg1["tanks"])
-s, j = P(ad, "/api/masterlists/equip/T-311F", {"name": "T-311G", "reason": "retag"}, "put"); ok("equipment in a BMR master renamed", s == 200 and j["moved"] >= 2, j)
+s, j = P(ad, "/api/masterlists/equip/T-311F", {"name": "T-311G", "equipment_id": "T-311G", "equipment_type": "Tank", "material_name": "Tulsion T66", "reason": "retag"}, "put"); ok("equipment in a BMR master renamed", s == 200 and j["moved"] >= 2, j)
 m = G(ad, "/api/bmr/masters")[1]["masters"]["Isomerisation"]["data"]
 ok("BMR master shows new equipment name", "T-311G" in m["cfg"]["tanks"] and "T-311F" not in str(m["equipment"]), m["cfg"]["tanks"])
 # switch off / on
-s, j = P(ad, "/api/masterlists/equip/R-777/active", {"active": False}); ok("switch off unused item", s == 200, j)
+s, j = P(ad, "/api/masterlists/equip/R-778/active", {"active": False}); ok("switch off unused item", s == 200, j)
 s, j = P(ad, "/api/masterlists/qc/IBA/active", {"active": False}); ok("locked item cannot be switched off", s == 400, j)
 # re-scan finds nothing new and reports duplicates
 s, j = P(ad, "/api/masterlists/rescan", {}); ok("rescan adds nothing new", s == 200 and j["added"] == 0, j)
