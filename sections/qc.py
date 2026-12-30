@@ -20,6 +20,7 @@ from core import (
     QCOP,
     QCSUP,
     _page_args,
+    allowed_areas,
     allowed_procs,
     audit,
     auto_close,
@@ -125,9 +126,9 @@ def list_samples():
         mine = allowed_procs(g.user)
         procs = [want] if want in mine else mine
         cur.execute("SELECT sm.* FROM samples sm LEFT JOIN batches bb ON bb.batch_no = sm.batch_no AND sm.sample_source='Reactor' AND sm.area='' WHERE "
-                    "(bb.process = ANY(%s) OR sm.sample_source IN ('Column','Flaker','Tank','Other')) AND "
+                    "(bb.process = ANY(%s) OR sm.sample_source IN ('Tank','Other') OR sm.area = ANY(%s)) AND "
                     "(COALESCE(sm.batch_no,'') || ' ' || COALESCE(sm.sample_no,'') || ' ' || COALESCE(sm.ar_no,'') || ' ' || sm.status || ' ' || COALESCE(sm.product_name,'')) ILIKE %s "
-                    "ORDER BY sm.id DESC OFFSET %s LIMIT %s", (procs, q, off, lim + 1))
+                    "ORDER BY sm.id DESC OFFSET %s LIMIT %s", (procs, allowed_areas(g.user), q, off, lim + 1))
         rows = cur.fetchall()
         res = [sample_out(r) for r in rows[:lim]]
         nos = [x["no"] for x in res if x["no"] and x["source"] == "Reactor" and not x["area"]]

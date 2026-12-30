@@ -237,16 +237,20 @@ def _unhandled(e):
 _DB_POOL = None
 _DB_POOL_LOCK = threading.Lock()
 
+def db_direct():
+    """A new connection outside the pool: for a second transaction opened while the caller already holds one."""
+    return psycopg.connect(
+        host=os.getenv("DB_HOST", "localhost"), port=os.getenv("DB_PORT", "5432"),
+        dbname=os.getenv("DB_NAME", "mangalam_production"), user=os.getenv("DB_USER", "postgres"),
+        password=os.getenv("DB_PASSWORD"), row_factory=dict_row,
+        options="-c timezone=Asia/Kolkata",
+    )
+
 def db():
     """Return a pooled connection context in normal operation; preserve direct connections when pooling is disabled."""
     global _DB_POOL
     if os.getenv("DB_POOL_ENABLED", "1").strip().lower() in ("0", "false", "no", "off"):
-        return psycopg.connect(
-            host=os.getenv("DB_HOST", "localhost"), port=os.getenv("DB_PORT", "5432"),
-            dbname=os.getenv("DB_NAME", "mangalam_production"), user=os.getenv("DB_USER", "postgres"),
-            password=os.getenv("DB_PASSWORD"), row_factory=dict_row,
-            options="-c timezone=Asia/Kolkata",
-        )
+        return db_direct()
     if _DB_POOL is None:
         with _DB_POOL_LOCK:
             if _DB_POOL is None:
@@ -266,6 +270,7 @@ def db():
                         "row_factory": dict_row,
                         "options": "-c timezone=Asia/Kolkata",
                     },
+                    check=ConnectionPool.check_connection,   # replace connections lost after a database restart
                     open=True,
                 )
     return _DB_POOL.connection()
@@ -560,7 +565,7 @@ def verify_mpin(cur, uid, secret, attempted_by=None, allow_legacy_upgrade=False)
         raise ApiError("Enter the %s-digit MPIN." % (4 if legacy_upgrade else 6), 403)
 
     wrong = False
-    with db() as c2:
+    with db_direct() as c2:   # never wait on the pool while holding a pooled connection
         k = c2.cursor()
         k.execute("SELECT mpin_fails, mpin_lock_level, mpin_lock_until, role FROM app_users WHERE id=%s AND active FOR UPDATE", (actor_id,))
         actor = k.fetchone()

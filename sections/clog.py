@@ -12,7 +12,7 @@ from datetime import date as _date, datetime, timedelta
 from flask import jsonify, request
 
 from core import app
-from core import (ApiError, IST, PROD, audit, db, now_ist, out_iso, parse_ts, require, sign)
+from core import (ApiError, IST, PROD, audit, check_area, db, now_ist, out_iso, parse_ts, require, sign)
 
 NEEDS_FROM = {
     'qc': ['snapshot_clog_spec', 'hist'],
@@ -436,6 +436,7 @@ def clog_sample():
     d = _day(b.get("date"))
     with db() as conn:
         cur = conn.cursor()
+        check_area(u, "Column")
         c = _col(cur, str(b.get("column") or ""))
         if not c["comps"]:
             raise ApiError("Admin has not defined the analysis components for %s yet." % c["id"])

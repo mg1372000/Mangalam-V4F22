@@ -6,6 +6,7 @@ SECTION = 'Batches (BMR)'
 VERSION = '1.1'
 
 import json
+import re
 from decimal import Decimal
 import pdefs
 from psycopg.errors import UniqueViolation
@@ -971,8 +972,9 @@ def correct_batch_number(no):
     b = request.get_json() or {}
     new_no = str(b.get("newBatchNo") or "").strip()
     reason = str(b.get("reason") or "").strip()
-    if not new_no or len(new_no) > 80 or any(ord(ch) < 32 for ch in new_no):
-        raise ApiError("Enter a valid new batch number (1–80 characters).")
+    # The number is shown inside page buttons, so only safe characters are accepted.
+    if len(new_no) > 80 or not re.fullmatch(r"[A-Za-z0-9/_. -]+", new_no):
+        raise ApiError("Enter a valid new batch number (1–80 characters: letters, numbers, space and / _ . - only).")
     if not reason or len(reason) > 300:
         raise ApiError("Enter a reason (maximum 300 characters).")
     if new_no == no:
