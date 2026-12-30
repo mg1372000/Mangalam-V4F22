@@ -242,13 +242,13 @@ def area_send_sample():
     equip = str(b.get("equip") or "")
     sample_type = str(b.get("sampleType") or "").strip()
     if area == "Column":
-        if sample_type and sample_type not in ("Top", "Feed", "Reflux", "Bottom"):
-            raise ApiError("Column sample type must be Top, Feed, Reflux or Bottom.")
-        sample_type = sample_type or "Sample"
+        if sample_type not in ("Top", "Feed", "Reflux", "Bottom"):
+            raise ApiError("Select a Column sample type: Top, Feed, Reflux or Bottom.")
     else:
+        if not sample_type:
+            raise ApiError("Enter the Flaker sample type (for example, Feed).")
         if len(sample_type) > 80:
             raise ApiError("Sample type is too long.")
-        sample_type = sample_type or "Sample"
     product = ""
     process_name = str(b.get("process") or "").strip()
     if area == "Column":
