@@ -75,6 +75,8 @@ PostgreSQL 16, Chrome. CI run 51898349682 passed on `71a9d44`.
 | `test_sm.py` | 20 checks passed (2026-12-26) | yes |
 | `test_unified_samples.py` | Current branch: Reactor BMR step, Tank, Other, Column and dashboard lifecycle coverage | yes |
 | `test_batch_number_edit.py` | Current branch: Admin toggle, role/MPIN, duplicate rejection, linked-record retention and historical snapshot | yes |
+| `test_corr_batches.py` | API regression for audited correction of recorded batch cycle times | yes |
+| `test_urgent.py` | API regression for concurrency, correction and MPIN edge cases | yes |
 | `test_bmr_full.py` | Current branch: BMR sample-step to QC linkage and all four process flows | yes |
 | `test_session_revocation.py` | 8 tests passed (2026-12-26) | yes |
 | `upgrade_p3.py` | Requires an older build outside this repository | no |
@@ -100,6 +102,8 @@ PostgreSQL 16, Chrome. CI run 51898349682 passed on `71a9d44`.
 | `ui_unified_samples.py` | Current branch: five sample sources and responsive widths 375/768/1024/1400 | yes |
 | `ui_p3.py` | 53 checks passed (2026-12-26) | yes |
 | `ui_sm.py` | 13 checks passed (2026-12-26) | yes |
+| `ui_corr_batches.py` | Browser regression for audited cycle-time corrections | yes |
+| `ui_times4.py` | Browser regression for four BMR cycle-time fields and MPIN corrections | yes |
 | `ui_urgent.py` | Uses a separate port (5066); manual suite | no |
 
 ## Not covered
