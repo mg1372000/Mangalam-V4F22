@@ -37,9 +37,10 @@ step but stops every process matching `import app` first.
 - First-login password change is enforced, so complete it before calling other APIs.
 
 ## Continuous integration
-`.github/workflows/p0-cloud-verify.yml` runs on pushes to `p0-sample-management` only: compile and
-session tests, then the API and browser suites marked "yes" below. It does **not** cover the rest,
-so run all suites before promoting a branch.
+`.github/workflows/p0-cloud-verify.yml` runs on pushes to `p0-sample-management` only. It compiles
+source, runs session-security unit tests, and runs every in-repository API and Chromium suite listed
+below except the legacy upgrade/browser scripts that require files outside this repository. Each API
+suite gets a fresh disposable PostgreSQL database; each browser suite gets a fresh disposable database.
 
 ## Run of 2026-12-28 (merge of `p0-sample-management` 5b64f17)
 Local run, PostgreSQL 16. All API suites passed except `upgrade_p3.py` (needs an old build outside the
@@ -53,7 +54,7 @@ PostgreSQL 16, Chrome. CI run 51898349682 passed on `71a9d44`.
 ### API
 | Suite | Result | In CI |
 |---|---|---|
-| `test_b.py` | 48 checks passed | yes |
+| `test_b.py` | 48 checks passed (historical 2026-12-26) | yes |
 | `test_c.py` | 52 checks passed | yes |
 | `test_c2.py` | 39 checks passed |  |
 | `test_cf.py` | 109 checks passed |  |
@@ -99,6 +100,6 @@ PostgreSQL 16, Chrome. CI run 51898349682 passed on `71a9d44`.
 | `ui_sm.py` | 13 checks passed |  |
 
 ## Not covered
-Real plant PCs, printers, other browsers, phones, production data, load on the plant server, and
+`upgrade_p3.py` and `ui_f22.py` need an older project folder not present in this repository. `ui_urgent.py` uses a separate port (5066) and remains a manual suite. Real plant PCs, printers, other browsers, phones, production data, load on the plant server, and
 upgrade of a real production database. An upgrade check on synthetic data (2026-12-26) lost no
 existing rows.
