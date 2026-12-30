@@ -67,7 +67,7 @@ jobs:
   postgres-regression:
     name: PostgreSQL 16 API and regression suites
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout P0
         uses: actions/checkout@v4
@@ -134,6 +134,16 @@ jobs:
           run_suite test_sm.py p0_test_sm
           run_suite test_unified_samples.py p0_unified_samples
           run_suite test_batch_number_edit.py p0_batch_number_edit
+          run_suite test_c2.py p0_test_c2
+          run_suite test_cf.py p0_test_cf
+          run_suite test_d1.py p0_test_d1
+          run_suite test_d2.py p0_test_d2
+          run_suite test_e1.py p0_test_e1
+          run_suite test_f2.py p0_test_f2
+          run_suite test_f3.py p0_test_f3
+          run_suite test_p2.py p0_test_p2
+          run_suite test_p3.py p0_test_p3
+          run_suite test_s3.py p0_test_s3
           run_suite test_clog.py p0_test_clog
           run_suite test_bmr_full.py p0_bmr_full
           exit "$FAILURES"
@@ -147,7 +157,7 @@ jobs:
   browser-regression:
     name: Chromium browser regression suites
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - name: Checkout P0
         uses: actions/checkout@v4
@@ -232,6 +242,19 @@ jobs:
           run_browser_suite ui_dev123.py
           run_browser_suite ui_fix4.py
           run_browser_suite ui_unified_samples.py
+          run_browser_suite ui_c.py
+          run_browser_suite ui_c2.py
+          run_browser_suite ui_c3.py
+          run_browser_suite ui_clog.py
+          run_browser_suite ui_d1.py
+          run_browser_suite ui_d2.py
+          run_browser_suite ui_e1.py
+          run_browser_suite ui_f1.py
+          run_browser_suite ui_f20.py
+          run_browser_suite ui_f3.py
+          run_browser_suite ui_f7.py
+          run_browser_suite ui_p3.py
+          run_browser_suite ui_sm.py
 
       - name: Browser and server diagnostics
         if: failure()
