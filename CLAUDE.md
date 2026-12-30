@@ -37,7 +37,7 @@ Open decision: the project description (`developer` + Pull Requests) and recent 
 2. Trace the requirement through UI, API, schema and tests.
 3. Classify it: Implemented, Partially Implemented, Missing, Defective or Unverified.
 4. Separate application defects from stale test fixtures or environment problems.
-5. Change, add a test, run the narrow test, then all suites (see TESTING.md). CI runs only part of them.
+5. Change, add a test, run the narrow test, then all in-repository suites (see TESTING.md). CI runs the full in-repository API and Chromium inventory.
 6. Report files, commit, tested SHA, commands, results and remaining risks.
 
 ## Do not rebuild these (they exist)
@@ -121,5 +121,5 @@ Do not promote until the disposable PostgreSQL and browser suites pass.
 - Admin limit on backdated entry.
 
 ### Test and CI gaps
-- `upgrade_p3.py` and `ui_f22.py` cannot run: they expect folders outside the repository.
-- CI runs 9 API suites and 3 browser suites, and does not run for `version_p-0`.
+- `upgrade_p3.py` and `ui_f22.py` cannot run: they expect folders outside the repository; `ui_urgent.py` remains a manual port-5066 suite.
+- P0 CI runs the in-repository API and Chromium suites. It does not run for `version_p-0`.
