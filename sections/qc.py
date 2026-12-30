@@ -381,8 +381,11 @@ def send_sample(no):
                 raise ApiError("Select a valid BMR sampling step.")
             options = reactor_sample_options(cur, bt)
             chosen = next((x for x in options if x["step"] == step), None)
-            if not chosen or sample_type != chosen["label"]:
+            if not chosen:
                 raise ApiError("This sample type is not in the selected batch's BMR sampling instructions.")
+            if sample_type and sample_type != chosen["label"]:
+                raise ApiError("This sample type is not in the selected batch's BMR sampling instructions.")
+            sample_type = chosen["label"]
             snap["sampleStep"] = step
         elif sample_type:
             raise ApiError("Select the sample type from the BMR sampling instructions.")
