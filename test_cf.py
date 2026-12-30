@@ -126,11 +126,11 @@ s, j = P(qc, "/api/samples/%d/result" % fs1, {"comps": {"Purity": 99, "Moisture"
 s, j = P(qs, "/api/samples/%d/decision" % fs1, {"decision": "Rejected", "comment": "retest", "password": PW("qcsuper123")}); ok("QC supervisor rejects flaker sample", s == 200)
 s, j = P(qc, "/api/samples/%d/result" % fs1, {"comps": {"Purity": 97, "Moisture": 0.1}, "totalReason": "x", "remark": "second run"}); ok("flaker retest -> out of limit (purity min 98)", j["meets"] is False, j)
 s, j = P(qs, "/api/samples/%d/edit" % fs1, {"comps": {"Purity": 99, "Moisture": 0.1}, "totalReason": "x", "reason": "calc error", "password": PW("qcsuper123")}); ok("QC supervisor modifies result", s == 200 and j["meets"] is True, j)
-s, j = P(qs, "/api/samples/approve-all", {"password": PW("qcsuper123")}); ok("approve-all works with area samples present", s == 200, j)
+s, j = P(qs, "/api/samples/approve-all", {"password": PW("qcsuper123"), "process": "Isomerisation"}); ok("approve-all works with area samples present", s == 200, j)
 dat = G(qc, "/api/area/data?area=Column")[1]
 cs = [x for x in dat["samples"] if x["id"] == cs1][0]
 ok("sample remarks stored and returned (sent + result)", cs["sentRemark"] == "from top tray" and cs["resultRemark"] == "retest ok" and cs["status"] == "Approved", cs)
-ok("area samples not in reactor-process state", not [x for x in G(op, "/api/state")[1]["samples"] if x["area"]])
+ok("area samples retain their Column/Flaker source identity in shared state", all(x.get("source") in ("Column", "Flaker") and x.get("area") == x.get("source") for x in G(op, "/api/state")[1]["samples"] if x.get("area")))
 rep = G(sv, "/api/area/report?area=Column&from=%s&to=%s" % (D, D))[1]
 ok("column report returns readings and samples with remarks", len(rep["rows"]) >= 4 and any(x["sentRemark"] for x in rep["samples"]), len(rep["rows"]))
 ok("flaker sample reminder: grade A 4 h with entries 3 days ago -> no alert (not running)", not any(x["kind"] == "sample_due" and "Flaker" in x["message"] for x in G(sv, "/api/state")[1]["alerts"]))
