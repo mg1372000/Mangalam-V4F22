@@ -87,6 +87,12 @@ def submit_sample(sender, qc, qcs, process, batch_no, cfg, serial, step=None, pu
         body["step"] = step
     sent = must(sender, "post", "/api/batches/%s/samples" % batch_no, body)
     sid = sent["id"]
+    if step is not None:
+        with A.db() as conn:
+            row = conn.execute("SELECT sample_type,spec_snapshot FROM samples WHERE id=%s", (sid,)).fetchone()
+        snap = row["spec_snapshot"] if row else {}
+        ok("%s BMR step %d is linked to the exact QC sample type" % (process, step + 1),
+           row is not None and snap.get("sampleStep") == step and row["sample_type"].startswith("Step %d —" % (step + 1)), row)
     ar = "TEST-AR-%s-%03d" % (pdefs.PROC_CODE[process], serial)
     must(qc, "post", "/api/samples/%d/receive" % sid, {"ar": ar})
     comps = sample_components(process, [x.strip() for x in cfg["qcComps"].split(",") if x.strip()])
