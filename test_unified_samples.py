@@ -65,6 +65,21 @@ if status == 200 and draft.get("id"):
                     row = conn.execute("SELECT sample_type, sample_source FROM samples WHERE id=%s", (sent["id"],)).fetchone()
                 ok("reactor sample type and source are stored", row and row["sample_type"] == choice["label"] and row["sample_source"] == "Reactor", row)
 
+# Area-page Send Sample must require the source-specific sample type as well.
+for area, body in (
+    ("Column", {"area": "Column", "equip": "UT-NOT-USED", "sentAt": A.out_iso(now)}),
+    ("Flaker", {"area": "Flaker", "equip": "UT-NOT-USED", "sentAt": A.out_iso(now)}),
+):
+    status, result = call(operator, "/api/area/samples", body)
+    ok("%s area-page sample rejects a missing sample type" % area,
+       status == 400 and "sample type" in str(result).lower(), (status, result))
+status, result = call(operator, "/api/area/samples", {
+    "area": "Column", "equip": "UT-NOT-USED", "sampleType": "Unknown",
+    "sentAt": A.out_iso(now)
+})
+ok("Column area-page sample rejects unsupported sample types",
+   status == 400 and "Top, Feed, Reflux or Bottom" in str(result), (status, result))
+
 # Create Material + Tank through Master Lists, then send a Tank sample with a frozen QC selection.
 mat_name = "UT-Sample-Material"
 tank_name = "UT-Sample-Tank"
