@@ -100,6 +100,25 @@ ok("Append-only audit records old number, new number and correction",audit_row a
 
 status, duplicate=call(operator,"post","/api/batches/"+source+"/number",{"newBatchNo":new,"reason":"duplicate test","secret":"628419"})
 ok("Duplicate batch number is rejected",status==409,duplicate)
+
+supervisor, spw=login("supervisor","super123")
+status, mpin=call(supervisor,"post","/api/mpin/set",{"password":spw,"mpin":"628419"})
+ok("Supervisor can set MPIN for batch-number correction",status==200,mpin)
+source_new="UT-BN-SOURCE-NEW-001"
+status, moved_source=call(supervisor,"post","/api/batches/"+source+"/number",{"newBatchNo":source_new,"reason":"Supervisor source-link test","secret":"628419"})
+with A.db() as conn:
+    source_link=conn.execute("SELECT src_batch FROM batch_sources WHERE batch_no=%s",(new,)).fetchone()
+ok("Supervisor can correct a batch number and source-batch references follow",status==200 and source_link and source_link["src_batch"]==source_new,(moved_source,source_link))
+
+# Change this test account's role to Manager and prove the third authorized role.
+status, role=call(admin,"post","/api/users/supervisor/role",{"role":"manager"})
+manager, mpw=login("supervisor",spw)
+manager_no="UT-BN-MANAGER-001"; manager_new="UT-BN-MANAGER-002"
+with A.db() as conn:
+    conn.execute("INSERT INTO batches(batch_no,reactor,batch_size,process,status,start_at,created_by) VALUES (%s,'R-301H',1000,'Isomerisation','Verified',now(),'admin')",(manager_no,))
+status, moved_manager=call(manager,"post","/api/batches/"+manager_no+"/number",{"newBatchNo":manager_new,"reason":"Manager permission test","secret":"628419"})
+ok("Manager can correct a started batch number",status==200 and moved_manager.get("newBatchNo")==manager_new,(role,moved_manager))
+
 status, off=call(admin,"put","/api/batch-number-edit-setting",{"enabled":False,"reason":"Disable after regression"})
 ok("Admin can disable batch-number correction again",status==200 and off.get("enabled") is False,off)
 status, denied=call(operator,"post","/api/batches/"+new+"/number",{"newBatchNo":"UT-BN-NEW-002","reason":"setting disabled","secret":"628419"})
