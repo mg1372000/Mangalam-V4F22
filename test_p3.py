@@ -99,7 +99,7 @@ al = [x for x in G(sv, "/api/state")[1]["alerts"] if x["kind"] == "param" and x[
 ok("supervisor alert names the parameter, not the unlimited one", len(al) == 1 and "Column Top Temp" in al[0]["message"] and "Feed" not in al[0]["message"], al)
 rd = G(sv, "/api/area/data?area=Column")[1]["readings"]
 ok("reading shows operator name and shift", rd and rd[0]["by"] == "Ramesh Patil" and rd[0]["shift"] in "ABC", rd[:1])
-s, j = P(op, "/api/area/samples", {"area": "Column", "equip": "503C1", "remark": "top tray"}); sid = j.get("id"); ok("sample goes against the running batch number", s == 200 and j["batchNo"] == b1["no"], j)
+s, j = P(op, "/api/area/samples", {"area": "Column", "equip": "503C1", "sampleType": "Top", "remark": "top tray"}); sid = j.get("id"); ok("sample goes against the running batch number", s == 200 and j["batchNo"] == b1["no"], j)
 # QC flow
 s, j = P(qc, "/api/samples/%d/receive" % sid, {"ar": "INP/1226/501"}); ok("QC receives column sample", s == 200, j)
 s, j = P(qc, "/api/samples/%d/result" % sid, {"comps": {"IBA": 98.5, "Camphene": 1.5}, "remark": "fine"}); ok("QC enters table 01 results", s == 200, j)
