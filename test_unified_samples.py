@@ -70,10 +70,10 @@ for area, body in (
     ("Column", {"area": "Column", "equip": "UT-NOT-USED", "sentAt": A.out_iso(now)}),
     ("Flaker", {"area": "Flaker", "equip": "UT-NOT-USED", "sentAt": A.out_iso(now)}),
 ):
-    status, result = call(operator, "/api/area/samples", body)
+    status, result = call(admin, "/api/area/samples", body)
     ok("%s area-page sample rejects a missing sample type" % area,
        status == 400 and "sample type" in str(result).lower(), (status, result))
-status, result = call(operator, "/api/area/samples", {
+status, result = call(admin, "/api/area/samples", {
     "area": "Column", "equip": "UT-NOT-USED", "sampleType": "Unknown",
     "sentAt": A.out_iso(now)
 })
