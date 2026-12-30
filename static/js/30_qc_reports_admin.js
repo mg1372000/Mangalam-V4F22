@@ -13,7 +13,7 @@ function snapshotNow(){return DB.reactors.filter(r=>list('reactors').includes(r.
 /* ---------- QC ---------- */
 let qcHist=null,qcHistPage=0,qcHistMore=false,qcQ='',qcT=null;
 document.querySelectorAll('#qcTabs button').forEach(b=>b.onclick=()=>{qcTab=b.dataset.t;renderQC()});
-const qcLive=s=>{if(s.source==='Tank'||s.source==='Other')return true;const b=DB.batches.find(x=>x.no===s.no);return b&&b.process===PROC&&!['Cancelled','Released'].includes(b.status)};
+const qcLive=s=>{if(['Column','Flaker','Tank','Other'].includes(s.source))return true;const b=DB.batches.find(x=>x.no===s.no);return b&&b.process===PROC&&!['Cancelled','Released'].includes(b.status)};
 const findSample=id=>DB.samples.find(x=>x.id===id)||(qcHist||[]).find(x=>x.id===id);
 function compHead(names){return (names||list('qcComps')).map(n=>`<th>${esc(n)}</th>`).join('')}
 function compCells(s,names){return (names||((s.componentNames&&s.componentNames.length)?s.componentNames:list('qcComps'))).map(n=>`<td ${n===specKey()&&s.meets===false?'class="red"':''}>${s.comps&&s.comps[n]!=null?s.comps[n]:'—'}</td>`).join('')}
