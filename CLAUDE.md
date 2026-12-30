@@ -94,10 +94,14 @@ To settle before coding: the exact matching key, who may override, how a pending
 and how tank identity is recorded (`e2Sample()` currently sends only a text remark).
 Inspect `schema/030_qc.sql`, every send route, BMR step data, Column tank linkage and Admin settings.
 
-### Batch number edit on a started BMR (approved, not implemented)
-An Admin setting (on/off) lets Operator, Supervisor and Manager change the batch number. Reject
-duplicates in one transaction, keep every linked record and signature, and audit the old and new
-number. `batches.batch_no` is a primary key that other tables reference: map every reference first.
+### Batch number edit on a started BMR (implemented on P0; verification pending)
+Admin → Master Data → Batch Number Control enables/disables correction. When enabled, Operator,
+Supervisor and Manager can change an already-started batch number with a reason and six-digit MPIN.
+Duplicates are rejected under a transaction lock. FK-linked readings, consumption, source batches,
+legacy QC and archive outbox links cascade; samples, per-batch BMR data, request IDs, material
+transactions and alerts are updated in the same transaction. BMR signature JSON and historical
+sample-history/audit snapshots remain unchanged. Regression coverage: `test_batch_number_edit.py`.
+Do not promote until the disposable PostgreSQL and browser suites pass.
 
 ### Admin configuration (source-reviewed, not remediated)
 - Build a UI → API → default → storage → test matrix for every setting.
