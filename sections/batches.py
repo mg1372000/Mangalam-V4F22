@@ -923,3 +923,78 @@ def reactor_set_status(rc):
                     (rc, st, note, u["id"]))
         audit(cur, "REACTOR STATUS", "%s → %s%s" % (rc, st, (": " + note) if note else ""))
     return jsonify({"ok": True})
+
+# Approved Admin-controlled correction of an already-started batch number.
+def _batch_number_edit_enabled(cur):
+    cur.execute("SELECT value FROM app_settings WHERE key='batch_number.edit_enabled'")
+    row = cur.fetchone()
+    return bool(row and str(row["value"]).lower() in ("1", "true", "yes", "on"))
+
+
+@app.route("/api/batch-number-edit-setting", methods=["GET", "PUT"])
+def batch_number_edit_setting():
+    u = require()
+    with db() as conn:
+        cur = conn.cursor()
+        if request.method == "PUT":
+            if u["role"] != "admin":
+                raise ApiError("Only Admin can change the batch-number editing setting.", 403)
+            b = request.get_json() or {}
+            enabled = b.get("enabled")
+            if not isinstance(enabled, bool):
+                raise ApiError("Enabled must be true or false.")
+            reason = str(b.get("reason") or "").strip()
+            if not reason:
+                raise ApiError("Reason is required for the audit trail.")
+            cur.execute(
+                "INSERT INTO app_settings (key,value,updated_by) VALUES ('batch_number.edit_enabled',%s,%s) "
+                "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_by=EXCLUDED.updated_by,updated_at=now()",
+                ("true" if enabled else "false", u["id"]),
+            )
+            audit(cur, "BATCH NUMBER EDIT SETTING", "Batch-number editing %s. Reason: %s" %
+                  ("enabled" if enabled else "disabled", reason))
+        return jsonify({"enabled": _batch_number_edit_enabled(cur)})
+
+
+@app.route("/api/batches/<path:no>/number", methods=["POST"])
+def correct_batch_number(no):
+    u = require({"operator", "supervisor", "manager"})
+    b = request.get_json() or {}
+    new_no = str(b.get("newBatchNo") or "").strip()
+    reason = str(b.get("reason") or "").strip()
+    if not new_no or len(new_no) > 80 or any(ord(ch) < 32 for ch in new_no):
+        raise ApiError("Enter a valid new batch number (1–80 characters).")
+    if not reason or len(reason) > 300:
+        raise ApiError("Enter a reason (maximum 300 characters).")
+    if new_no == no:
+        raise ApiError("The new batch number is the same as the current number.")
+    with db() as conn:
+        cur = conn.cursor()
+        if not _batch_number_edit_enabled(cur):
+            raise ApiError("Batch-number editing is disabled by Admin.", 403)
+        cur.execute("SELECT * FROM batches WHERE batch_no=%s FOR UPDATE", (no,))
+        bt = cur.fetchone()
+        if not bt:
+            raise ApiError("Batch not found.", 404)
+        if u["role"] == "operator":
+            check_proc(u, bt["process"])
+        # Serialize corrections targeting the same new number; the primary key remains the final guard.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("batch-number:" + new_no,))
+        cur.execute("SELECT 1 FROM batches WHERE batch_no=%s", (new_no,))
+        if cur.fetchone():
+            raise ApiError("Batch number %s already exists." % new_no, 409)
+        cur.execute("SELECT 1 FROM batch_bmr WHERE batch_no=%s", (new_no,))
+        if cur.fetchone():
+            raise ApiError("A BMR record already uses batch number %s." % new_no, 409)
+        # A six-digit MPIN is required; the acting/signer identity and reason are written to the append-only audit trail.
+        sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")},
+                  {"operator", "supervisor", "manager"})
+        cur.execute("UPDATE batches SET batch_no=%s,updated_at=now(),version=version+1 WHERE batch_no=%s",
+                    (new_no, no))
+        # These tables intentionally have no FK to batches; update their live references in this transaction.
+        for table in ("samples", "batch_bmr", "request_ids", "material_transactions", "alerts"):
+            cur.execute("UPDATE " + table + " SET batch_no=%s WHERE batch_no=%s", (new_no, no))
+        audit(cur, "BATCH NUMBER CORRECTION",
+              "Batch number changed from %s to %s by %s (signed by %s, %s). Reason: %s" %
+              (no, new_no, u["id"], sg["id"], sg["role"], reason))
+    return jsonify({"ok": True, "oldBatchNo": no, "newBatchNo": new_no})
