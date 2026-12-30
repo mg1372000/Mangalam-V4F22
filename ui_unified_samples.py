@@ -57,6 +57,8 @@ with sync_playwright() as pw:
     page.fill("#loginPass", admin_pw)
     page.click("#loginGate button.btn")
     page.wait_for_timeout(1500)
+    if page.locator("#mpOld").is_visible():   # first sign-in offers to set an MPIN; not needed here
+        page.click("#modalBody button:has-text('Later')")
     page.click("#nav button[data-page=samples]")
     page.wait_for_timeout(1600)
 
