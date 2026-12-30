@@ -212,6 +212,7 @@ c2 = A.app.test_client(); c2.post("/api/login", json={"id": "colop", "password":
 s, j = P(c2, "/api/area/flaker/entries", {"grade": "Grade A", "bagFrom": 1, "bagTo": 2}); ok("Column-only operator cannot use Flaker", s == 403, j)
 s, j = P(c2, "/api/area/column/readings", {"equip": "C-1", "at": D + "T08:10", "temp": 120, "pressure": 20}); ok("Column-only operator can use Column", s == 200, j)
 s, j = G(c2, "/api/area/data?area=Flaker"); ok("Column-only operator cannot open Flaker data", s == 403)
+s, j = G(c2, "/api/samples/%d/history" % fs1); ok("Column-only operator cannot read Flaker sample history", s == 403, j)
 st = G(c2, "/api/state")[1]; ok("state lists only allowed areas", st["areas"] == ["Column"] and st["procs"] == [], (st["areas"], st["procs"]))
 s, j = P(op, "/api/drafts", {"payload": est}); ok("unrestricted operator sees all areas", set(G(op, "/api/state")[1]["areas"]) == {"Column", "Flaker"})
 s, j = P(ad, "/api/users/colop/processes", {"processes": ["Column", "Flaker", "Isomerisation"]}); ok("Process access accepts Column and Flaker", s == 200, j)
