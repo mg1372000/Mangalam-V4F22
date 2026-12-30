@@ -134,6 +134,8 @@ jobs:
           run_suite test_sm.py p0_test_sm
           run_suite test_unified_samples.py p0_unified_samples
           run_suite test_batch_number_edit.py p0_batch_number_edit
+          run_suite test_corr_batches.py p0_corr_batches
+          run_suite test_urgent.py p0_urgent
           run_suite test_c2.py p0_test_c2
           run_suite test_cf.py p0_test_cf
           run_suite test_d1.py p0_test_d1
@@ -255,6 +257,8 @@ jobs:
           run_browser_suite ui_f7.py
           run_browser_suite ui_p3.py
           run_browser_suite ui_sm.py
+          run_browser_suite ui_corr_batches.py
+          run_browser_suite ui_times4.py
 
       - name: Browser and server diagnostics
         if: failure()
