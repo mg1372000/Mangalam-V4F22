@@ -57,13 +57,13 @@ if status == 200 and draft.get("id"):
         if sample_types:
             choice = sample_types[0]
             status, sent = call(operator, "/api/batches/" + batch_no + "/samples",
-                                {"sentAt": A.out_iso(now), "step": choice["step"], "sampleType": choice["label"]})
+                                {"sentAt": A.out_iso(now), "step": choice["step"]})
             ok("reactor sample accepts a valid BMR sampling step", status == 200, sent)
             if status == 200:
                 row = None
                 with A.db() as conn:
-                    row = conn.execute("SELECT sample_type, sample_source FROM samples WHERE id=%s", (sent["id"],)).fetchone()
-                ok("reactor sample type and source are stored", row and row["sample_type"] == choice["label"] and row["sample_source"] == "Reactor", row)
+                    row = conn.execute("SELECT sample_type, sample_source, spec_snapshot FROM samples WHERE id=%s", (sent["id"],)).fetchone()
+                ok("reactor sample type and source are stored", row and row["sample_type"] == choice["label"] and row["sample_source"] == "Reactor" and row["spec_snapshot"].get("sampleStep") == choice["step"], row)
 
 # Area-page Send Sample must require the source-specific sample type as well.
 for area, body in (
