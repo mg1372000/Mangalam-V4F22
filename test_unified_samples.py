@@ -173,14 +173,14 @@ if component:
     })
     ok("Admin can define Column QC component limits", status == 200, saved)
     if status == 200:
-        status, started_col = call(operator, "/api/area/column/batches", {
+        status, started_col = call(admin, "/api/area/column/batches", {
             "equip": col_name, "product": "QC Test Product",
             "startAt": A.out_iso(now - timedelta(hours=1))
         })
         col_batch = (started_col.get("batch") or {}).get("no")
         ok("Column QC test batch started", status == 200 and bool(col_batch), started_col)
         if col_batch:
-            status, col_sent = call(operator, "/api/area/samples", {
+            status, col_sent = call(admin, "/api/area/samples", {
                 "area": "Column", "equip": col_name, "sampleType": "Top",
                 "process": "Recovery", "sentAt": A.out_iso(now)
             })
