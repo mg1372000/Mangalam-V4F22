@@ -130,7 +130,7 @@ def state():
                         (nos, visible_areas))
         else:
             cur.execute("SELECT sm.* FROM samples sm LEFT JOIN batches bb ON bb.batch_no=sm.batch_no "
-                        "WHERE (sm.area='' AND sm.batch_no=ANY(%s)) OR sm.area=ANY(%s) ORDER BY sm.id", (nos, visible_areas))
+                        "WHERE (sm.area='' AND sm.batch_no=ANY(%s)) OR sm.area=ANY(%s) OR sm.sample_source IN ('Tank','Other') ORDER BY sm.id", (nos, visible_areas))
         samples = [sample_out(r) for r in cur.fetchall()]
         cur.execute("SELECT * FROM (SELECT * FROM material_transactions ORDER BY at DESC, id DESC LIMIT 100) t ORDER BY at, id")
         mats = [{"name": r["name"], "type": r["type"], "qty": num(r["qty"]), "batch": r["batch_no"] or "",
