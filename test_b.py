@@ -32,7 +32,8 @@ s, roster = P(ad, "/api/roster/prod", {"users": ["operator"]})
 assert s == 200 and "operator" in roster.get("prod", []), ("production roster fixture", s, roster)
 s, roster = P(ad, "/api/roster/qc", {"users": ["qc"]})
 assert s == 200 and "qc" in roster.get("qc", []), ("QC roster fixture", s, roster)
-for _n in ('R-901A', 'R-901B'): P(ad, '/api/masterlists/equip', {'name': _n})
+for _n in ('R-901A', 'R-901B'):
+    P(ad, '/api/masterlists/equip', {'name': _n, 'equipment_id': _n, 'equipment_type': 'Reactor'})
 APW, OPW = "admin1239x", "operator1239x"
 from datetime import timedelta
 now = A.now_ist(); T0 = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M"); T2 = (now - timedelta(hours=0, minutes=30)).strftime("%Y-%m-%dT%H:%M")
