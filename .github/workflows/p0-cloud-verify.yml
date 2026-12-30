@@ -133,6 +133,7 @@ jobs:
           run_suite test_c.py p0_test_c
           run_suite test_sm.py p0_test_sm
           run_suite test_unified_samples.py p0_unified_samples
+          run_suite test_batch_number_edit.py p0_batch_number_edit
           run_suite test_clog.py p0_test_clog
           run_suite test_bmr_full.py p0_bmr_full
           exit "$FAILURES"
