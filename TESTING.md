@@ -42,6 +42,11 @@ source, runs session-security unit tests, and runs every in-repository API and C
 below except the legacy upgrade/browser scripts that require files outside this repository. Each API
 suite gets a fresh disposable PostgreSQL database; each browser suite gets a fresh disposable database.
 
+## Run of 2026-12-30 (`version_p-0` after merging seven branches)
+Local run, Python 3.13, PostgreSQL 16. All API suites (including `test_merge_fixes.py`), `tests/`, the
+session-revocation tests, the 20 browser suites listed in CI order and `ui_urgent.py` passed.
+`upgrade_p3.py` was not run (needs an old build). GitHub CI does not run for `version_p-0`.
+
 ## Historical run of 2026-12-28 (merge of `p0-sample-management` 5b64f17)
 Local run, PostgreSQL 16. All API suites passed except `upgrade_p3.py` (needs an old build outside the
 repository). All browser suites passed (`ui_urgent.py` on port 5066). No upgrade check of an old
@@ -79,6 +84,7 @@ PostgreSQL 16, Chrome. CI run 51898349682 passed on `71a9d44`.
 | `test_urgent.py` | API regression for concurrency, correction and MPIN edge cases | yes |
 | `test_bmr_full.py` | Current branch: BMR sample-step to QC linkage and all four process flows | yes |
 | `test_session_revocation.py` | 8 tests passed (2026-12-26) | yes |
+| `test_merge_fixes.py` | Regressions for the 2026-12-30 bug and security fixes | yes |
 | `upgrade_p3.py` | Requires an older build outside this repository | no |
 
 ### Browser

@@ -101,7 +101,14 @@ Duplicates are rejected under a transaction lock. FK-linked readings, consumptio
 legacy QC and archive outbox links cascade; samples, per-batch BMR data, request IDs, material
 transactions and alerts are updated in the same transaction. BMR signature JSON and historical
 sample-history/audit snapshots remain unchanged. Regression coverage: `test_batch_number_edit.py`.
-Do not promote until the disposable PostgreSQL and browser suites pass.
+A new number may contain only letters, digits, space and `/ _ . -`, because numbers are placed inside
+page buttons. **Open question for the owner:** the correction is still allowed on Released and
+Cancelled batches.
+
+### Batch samples and other samples
+Only samples with an empty `samples.area` belong to a reactor batch (release check, yield, BMR values,
+alerts, batch screens). Tank, Other, Column and Flaker samples set `area`; an Other sample that quotes a
+batch number stays separate.
 
 ### Admin configuration (source-reviewed, not remediated)
 - Build a UI → API → default → storage → test matrix for every setting.
@@ -121,5 +128,11 @@ Do not promote until the disposable PostgreSQL and browser suites pass.
 - Admin limit on backdated entry.
 
 ### Test and CI gaps
-- `upgrade_p3.py` and `ui_f22.py` cannot run: they expect folders outside the repository; `ui_urgent.py` remains a manual port-5066 suite.
+- `upgrade_p3.py` cannot run: it expects a folder outside the repository. `ui_urgent.py` remains a manual port-5066 suite.
 - P0 CI runs the in-repository API and Chromium suites. It does not run for `version_p-0`.
+
+### Still to check
+- A step quantity that also fills the BOM asks for reason and MPIN twice (step value, then BOM line).
+  Confirm with the owner whether one signature should cover both.
+- The 30 Dec bug and security review did not cover `sections/bmr.py`, archive, e1, user/MPIN routes,
+  column, handover, reports or suggestions, and was not a full SQL-injection/XSS sweep.
