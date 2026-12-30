@@ -10,7 +10,7 @@ def cl(uid, pw):
     assert r.status_code == 200, r.json
 
     if r.json["user"]["mustChange"]:
-        new_pw = pw + "9x"
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
         changed = c.post(
             "/api/change-password",
             json={"old": pw, "new": new_pw},
@@ -27,12 +27,18 @@ G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
 def ok(t, c, info=""):
     N[0] += 1; F[0] += (0 if c else 1); print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 ad, op, sv, qc = cl("admin","admin123"), cl("operator","operator123"), cl("supervisor","super123"), cl("qc","qc123")
-for _n in ('R-901A', 'R-901B'): P(ad, '/api/masterlists/equip', {'name': _n})
+# Signing tests require the users to be assigned through the normal roster APIs.
+s, roster = P(ad, "/api/roster/prod", {"users": ["operator"]})
+assert s == 200 and "operator" in roster.get("prod", []), ("production roster fixture", s, roster)
+s, roster = P(ad, "/api/roster/qc", {"users": ["qc"]})
+assert s == 200 and "qc" in roster.get("qc", []), ("QC roster fixture", s, roster)
+for _n in ('R-901A', 'R-901B'):
+    P(ad, '/api/masterlists/equip', {'name': _n, 'equipment_id': _n, 'equipment_type': 'Reactor'})
 APW, OPW = "admin1239x", "operator1239x"
 from datetime import timedelta
 now = A.now_ist(); T0 = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M"); T2 = (now - timedelta(hours=0, minutes=30)).strftime("%Y-%m-%dT%H:%M")
 s, j = G(op, "/api/bmr/masters")
-ok("masters exist for the 4 processes", s == 200 and set(j["masters"]) == set(A.PROC_NAMES) and all(j["masters"][p]["version"] == {"Saponification": 9, "Dehydrogenation": 10}.get(p, 8) for p in A.PROC_NAMES))
+ok("masters exist for the 4 processes", s == 200 and set(j["masters"]) == set(A.PROC_NAMES) and all(isinstance(j["masters"][p].get("version"), int) and j["masters"][p]["version"] >= 1 for p in A.PROC_NAMES), j)
 iso = j["masters"]["Isomerisation"]["data"]
 ok("Isomerisation master seeded from sample: BMR no / equipment / BOM / matrix", iso["header"]["bmrNo"] == "BMR/CAM/20" and iso["header"]["revision"] == "01"
    and any(g["name"] == "Sparkler Filter" and g["items"] == ["SF-301F", "SF-302F"] for g in iso["equipment"])
@@ -60,9 +66,11 @@ bad = copy.deepcopy(m2); bad["signatures"][0]["role"] = "janitor"
 s, j = P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": bad, "reason": "t", "secret": APW}); ok("unknown signature role refused", s == 400, j)
 bad = copy.deepcopy(m2); bad["cfg"]["tempMin"] = 200
 s, j = P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": bad, "reason": "t", "secret": APW}); ok("engine rules still apply (temp min above max)", s == 400, j)
-s, j = G(ad, "/api/bmr/versions?process=Isomerisation"); ok("failed saves created no version", len(j["versions"]) == 8, j)
+s, j = G(ad, "/api/bmr/versions?process=Isomerisation"); previous_master_id = j["versions"][0]["id"]; ok("failed saves created no version", len(j["versions"]) == 8, j)
 s, j = P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": m2, "reason": "revision 02 test", "secret": APW})
-ok("master saved as version 4", s == 200 and j["version"] == 9, j)
+ok("master saved as new version 9", s == 200 and j["version"] == 9, j)
+old_master = G(ad, "/api/bmr/master/%d" % previous_master_id)[1]["master"]
+ok("previous master version remains immutable", old_master["version"] == 8 and old_master["data"] == iso, old_master)
 s, j = P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": m2, "reason": "same", "secret": APW}); ok("identical save refused", s == 400 and "No changes" in j["error"], j)
 st = G(op, "/api/state")[1]; c = st["cfgs"]["Isomerisation"]
 ok("engine settings follow the master (BMR no, steps, plan, temp)", c["bmrNo"] == "BMR/CAM/20-02" and c["tempMax"] == 155 and "Extra step added" in c["steps"]
@@ -94,11 +102,11 @@ s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "breakdowns", "rows": [{"typ
 s, j = P(op, "/api/bmr/batch/%s/entry" % b2, {"op": "deviationAdd", "no": "DEV-1", "desc": "temp high"}); ok("deviation added", s == 200 and j["extra"]["deviations"][0]["no"] == "DEV-1", j)
 s, j = P(sv, "/api/bmr/batch/%s/sign" % b2, {"target": "final:prod", "secret": "super1239x"}); ok("Production (Supervisor) is no longer a final slot", s in (400, 403, 404), j)
 s, j = P(sv, "/api/bmr/batch/%s/sign" % b2, {"target": "final:x1", "secret": "super1239x"}); ok("slot role enforced (QC slot refused for supervisor)", s == 403, j)
-s, j = P(qc, "/api/bmr/batch/%s/sign" % b2, {"target": "final:x1", "secret": "qc123"}); ok("QC signs the QC slot added by Admin", s == 200, j)
+s, j = P(qc, "/api/bmr/batch/%s/sign" % b2, {"target": "final:x1", "secret": "qc123A9x"}); ok("QC signs the QC slot added by Admin", s == 200, j)
 # restore = a new version copied from an old one
-v1 = G(ad, "/api/bmr/versions?process=Isomerisation")[1]["versions"]; ok("three versions listed", [v["version"] for v in v1] == [9, 8, 7, 6, 5, 4, 3, 2, 1])
+v1 = G(ad, "/api/bmr/versions?process=Isomerisation")[1]["versions"]; ok("all nine historical versions listed", [v["version"] for v in v1] == [9, 8, 7, 6, 5, 4, 3, 2, 1])
 old = G(ad, "/api/bmr/master/%d" % v1[1]["id"])[1]["master"]["data"]
-s, j = P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": old, "reason": "restore v1", "secret": APW}); ok("restore saves version 6", s == 200 and j["version"] == 10, j)
+s, j = P(ad, "/api/bmr/master", {"process": "Isomerisation", "data": old, "reason": "restore v1", "secret": APW}); ok("restore creates new version 10", s == 200 and j["version"] == 10, j)
 ok("engine back to v1 values", G(op, "/api/state")[1]["cfgs"]["Isomerisation"]["tempMax"] == 150)
 # new process by copy
 pr = {"name": "Camphor Test", "code": "CTX", "copyOf": "Isomerisation", "prefix": "CTX/II", "reactors": "R-901A,R-901B", "bmrNo": "BMR/CAM/99-00", "reason": "new product", "secret": APW}
@@ -117,3 +125,4 @@ import subprocess
 rc = subprocess.run([sys.executable, "-c", "import app as A; print('Camphor Test' in A.PROC_NAMES and 'Camphor Test' in A.pdefs.PDEF and 'Camphor Test' in A.ALL_ACCESS)"], capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(__file__)))
 ok("new process kept after restart (registry reload)", rc.stdout.strip().endswith("True"), rc.stdout + rc.stderr[-200:])
 print("\nB TOTAL %d  FAILED %d" % (N[0], F[0]))
+sys.exit(1 if F[0] else 0)

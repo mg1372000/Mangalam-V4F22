@@ -11,7 +11,7 @@ def cl(uid, pw):
     assert r.status_code == 200, r.json
 
     if r.json["user"]["mustChange"]:
-        new_pw = pw + "9x"
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
         changed = c.post(
             "/api/change-password",
             json={"old": pw, "new": new_pw},
@@ -28,6 +28,9 @@ G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
 def ok(t, c, info=""):
     N[0] += 1; F[0] += (0 if c else 1); print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 ad, op = cl("admin", "admin123"), cl("operator", "operator123")
+# Operator signing assertions require an active-shift roster entry.
+s, roster = P(ad, "/api/roster/prod", {"users": ["operator"]})
+assert s == 200 and "operator" in roster.get("prod", []), ("production roster fixture", s, roster)
 APW, OPW = "admin1239x", "operator1239x"
 E = "Esterification"
 m = G(ad, "/api/bmr/masters")[1]["masters"][E]["data"]
@@ -53,3 +56,4 @@ s, j = P(op, U + "sign", {"target": "step:2:" + k, "secret": OPW}); ok("step 3 r
 s, j = P(op, U + "sign", {"target": "step:0:" + k, "secret": OPW}); ok("step 1 signs", s == 200, (s, j))
 s, j = P(op, U + "sign", {"target": "step:1:" + k, "secret": OPW}); ok("step 2 signs or needs its A.R. (not blocked by the after rule)", s in (200, 409) and "after step" not in str(j), (s, j))
 print("TOTAL", N[0], "FAIL", F[0])
+sys.exit(1 if F[0] else 0)

@@ -11,18 +11,20 @@ def http(m, path, body=None, tok=None):
     except urllib.error.HTTPError as e: return json.load(e)
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin123"})["token"]
 http("POST", "/api/change-password", {"old": "admin123", "new": "admin1239x"}, adm)
+adm = http("POST", "/api/login", {"id": "admin", "password": "admin1239x"})["token"]   # the change ended the old session
 for i, role in (("opa", "operator"), ("opb", "operator"), ("opc", "operator"), ("sva", "supervisor"), ("svb", "supervisor")):
     r = http("POST", "/api/users", {"id": i, "password": "Passw0rd1", "role": role, "name": i.upper(), "empNo": i}, adm); assert "error" not in r, r
     t = http("POST", "/api/login", {"id": i, "password": "Passw0rd1"})["token"]
     assert "error" not in http("POST", "/api/change-password", {"old": "Passw0rd1", "new": "Passw0rd19x"}, t)
-    assert "error" not in http("POST", "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "4827"}, t)
+    t = http("POST", "/api/login", {"id": i, "password": "Passw0rd19x"})["token"]   # the change ended the old session
+    assert "error" not in http("POST", "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "482715"}, t)
 def mk(ctx):
     p = ctx.new_page(); p.on("pageerror", lambda e: errs.append(str(e))); p.on("dialog", lambda d: (DLG.append(d.message), d.accept())); return p
 def login(b, u):
     ctx = b.new_context(viewport={"width": 1400, "height": 1100}); p = mk(ctx)
     p.goto(URL); p.fill("#loginUser", u); p.fill("#loginPass", "Passw0rd19x"); p.click("#loginGate button.btn"); p.wait_for_timeout(1200)
     p.click("#nav button[data-page=handover]"); p.wait_for_timeout(900); return p
-def sign(p): p.wait_for_selector("#askModal:not(.hidden)"); p.fill("#ak_password", "4827"); p.click("#akOk"); p.wait_for_timeout(1000)
+def sign(p): p.wait_for_selector("#askModal:not(.hidden)"); p.fill("#ak_password", "482715"); p.click("#akOk"); p.wait_for_timeout(1000)
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-proxy-server"])
     a = login(b, "opa")

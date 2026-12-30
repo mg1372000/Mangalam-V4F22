@@ -7,7 +7,10 @@ import app as A
 N = [0]; F = [0]
 def cl(uid, pw):
     c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: c.post("/api/change-password", json={"old": pw, "new": pw + "9x"})
+    if r.json["user"]["mustChange"]:   # a password change ends every session: sign in again
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
+        r = c.post("/api/change-password", json={"old": pw, "new": new_pw}); assert r.status_code == 200, (uid, r.json)
+        r = c.post("/api/login", json={"id": uid, "password": new_pw}); assert r.status_code == 200, (uid, r.json)
     return c
 def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else {}); return r.status_code, r.json
 # --- Phase 3 compatibility: the Column API now works with batches and parameters; translate the old calls
@@ -106,8 +109,8 @@ ok("data lists entries, totals and next FROM suggestion", len(ad_data["entries"]
 s, j = G(qc, "/api/area/data?area=Flaker"); ok("QC can view Flaker data", s == 200)
 # ---------- area samples with remarks, A.R., result, approve
 sdate = D + "T11:00"
-s, j = P(op, "/api/area/samples", {"area": "Column", "equip": "C-1", "sentAt": sdate, "remark": "from top tray"}); cs1 = j["id"]; ok("column sample sent with remark, batch yymmdd", s == 200 and j["batchNo"] == YYMMDD, j)
-s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "Grade A", "sentAt": sdate}); fs1 = j["id"]; ok("flaker sample sent (remark optional)", s == 200 and j["batchNo"] == exp, j)
+s, j = P(op, "/api/area/samples", {"area": "Column", "equip": "C-1", "sampleType": "Top", "sentAt": sdate, "remark": "from top tray"}); cs1 = j["id"]; ok("column sample sent with remark, batch yymmdd", s == 200 and j["batchNo"] == YYMMDD, j)
+s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "Grade A", "sampleType": "Feed", "sentAt": sdate}); fs1 = j["id"]; ok("flaker sample sent (remark optional)", s == 200 and j["batchNo"] == exp, j)
 s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "Grade A", "sentAt": (now + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")}); ok("future sample refused", s == 400)
 s, j = P(qc, "/api/area/samples", {"area": "Column", "equip": "C-1"}); ok("QC cannot send samples", s == 403)
 r1 = P(qc, "/api/samples/%d/receive" % cs1, {"ar": "INP/%s/%s" % (now.strftime("%m%y"), "901")}); ok("QC receives column sample", r1[0] == 200, r1)
@@ -123,11 +126,11 @@ s, j = P(qc, "/api/samples/%d/result" % fs1, {"comps": {"Purity": 99, "Moisture"
 s, j = P(qs, "/api/samples/%d/decision" % fs1, {"decision": "Rejected", "comment": "retest", "password": PW("qcsuper123")}); ok("QC supervisor rejects flaker sample", s == 200)
 s, j = P(qc, "/api/samples/%d/result" % fs1, {"comps": {"Purity": 97, "Moisture": 0.1}, "totalReason": "x", "remark": "second run"}); ok("flaker retest -> out of limit (purity min 98)", j["meets"] is False, j)
 s, j = P(qs, "/api/samples/%d/edit" % fs1, {"comps": {"Purity": 99, "Moisture": 0.1}, "totalReason": "x", "reason": "calc error", "password": PW("qcsuper123")}); ok("QC supervisor modifies result", s == 200 and j["meets"] is True, j)
-s, j = P(qs, "/api/samples/approve-all", {"password": PW("qcsuper123")}); ok("approve-all works with area samples present", s == 200, j)
+s, j = P(qs, "/api/samples/approve-all", {"password": PW("qcsuper123"), "process": "Isomerisation"}); ok("approve-all works with area samples present", s == 200, j)
 dat = G(qc, "/api/area/data?area=Column")[1]
 cs = [x for x in dat["samples"] if x["id"] == cs1][0]
 ok("sample remarks stored and returned (sent + result)", cs["sentRemark"] == "from top tray" and cs["resultRemark"] == "retest ok" and cs["status"] == "Approved", cs)
-ok("area samples not in reactor-process state", not [x for x in G(op, "/api/state")[1]["samples"] if x["area"]])
+ok("area samples retain their Column/Flaker source identity in shared state", all(x.get("source") in ("Column", "Flaker") and x.get("area") == x.get("source") for x in G(op, "/api/state")[1]["samples"] if x.get("area")))
 rep = G(sv, "/api/area/report?area=Column&from=%s&to=%s" % (D, D))[1]
 ok("column report returns readings and samples with remarks", len(rep["rows"]) >= 4 and any(x["sentRemark"] for x in rep["samples"]), len(rep["rows"]))
 ok("flaker sample reminder: grade A 4 h with entries 3 days ago -> no alert (not running)", not any(x["kind"] == "sample_due" and "Flaker" in x["message"] for x in G(sv, "/api/state")[1]["alerts"]))
@@ -205,10 +208,11 @@ s, j = P(op, "/api/drafts", {"payload": dict(iso, startAt=(now - timedelta(days=
 ok("overlap rule applies to Isomerisation too", s == 409 and j.get("overlap"), j)
 # ---------- access
 s, j = P(ad, "/api/users", {"id": "colop", "password": "Colop1234", "role": "operator", "processes": ["Column"]}); ok("admin creates operator limited to Column", s == 200, j)
-c2 = A.app.test_client(); c2.post("/api/login", json={"id": "colop", "password": "Colop1234"}); c2.post("/api/change-password", json={"old": "Colop1234", "new": "Colop12349"})
+c2 = A.app.test_client(); c2.post("/api/login", json={"id": "colop", "password": "Colop1234"}); c2.post("/api/change-password", json={"old": "Colop1234", "new": "Colop12349"}); c2.post("/api/login", json={"id": "colop", "password": "Colop12349"})
 s, j = P(c2, "/api/area/flaker/entries", {"grade": "Grade A", "bagFrom": 1, "bagTo": 2}); ok("Column-only operator cannot use Flaker", s == 403, j)
 s, j = P(c2, "/api/area/column/readings", {"equip": "C-1", "at": D + "T08:10", "temp": 120, "pressure": 20}); ok("Column-only operator can use Column", s == 200, j)
 s, j = G(c2, "/api/area/data?area=Flaker"); ok("Column-only operator cannot open Flaker data", s == 403)
+s, j = G(c2, "/api/samples/%d/history" % fs1); ok("Column-only operator cannot read Flaker sample history", s == 403, j)
 st = G(c2, "/api/state")[1]; ok("state lists only allowed areas", st["areas"] == ["Column"] and st["procs"] == [], (st["areas"], st["procs"]))
 s, j = P(op, "/api/drafts", {"payload": est}); ok("unrestricted operator sees all areas", set(G(op, "/api/state")[1]["areas"]) == {"Column", "Flaker"})
 s, j = P(ad, "/api/users/colop/processes", {"processes": ["Column", "Flaker", "Isomerisation"]}); ok("Process access accepts Column and Flaker", s == 200, j)

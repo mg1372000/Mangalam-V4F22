@@ -6,7 +6,10 @@ import app as A
 N = [0]; F = [0]
 def cl(uid, pw):
     c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: assert c.post("/api/change-password", json={"old": pw, "new": pw + "9x"}).status_code == 200
+    if r.json["user"]["mustChange"]:   # a password change ends every session: sign in again
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
+        r = c.post("/api/change-password", json={"old": pw, "new": new_pw}); assert r.status_code == 200, (uid, r.json)
+        r = c.post("/api/login", json={"id": uid, "password": new_pw}); assert r.status_code == 200, (uid, r.json)
     return c
 def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else {}); return r.status_code, r.json
 G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
@@ -25,7 +28,7 @@ s, j = P(ad, "/api/masterlists/qc", {"name": "Resin X", "unit": "%", "lo": 0, "h
 s, j = P(ad, "/api/masterlists/qc", {"name": "others"}); ok("same name in other capitals refused", s == 409, j)
 s, j = P(ad, "/api/masterlists/qc", {"name": "A,B"}); ok("comma refused", s == 400, j)
 s, j = P(ad, "/api/masterlists/qc", {"name": "X", "lo": 5, "hi": 2}); ok("min above max refused", s == 400, j)
-s, j = P(ad, "/api/masterlists/equip", {"name": "R-777", "tag": "R-777", "area": "Isomerisation"}); ok("admin adds equipment", s == 200, j)
+s, j = P(ad, "/api/masterlists/equip", {"name": "R-777", "equipment_id": "R-777", "equipment_type": "Reactor", "tag": "R-777", "area": "Isomerisation"}); ok("admin adds equipment", s == 200, j)
 s, j = P(ad, "/api/masterlists/material", {"name": "Xylene Fresh", "unit": "kg"}); ok("admin adds material", s == 200, j)
 # pick rule: only names in the list
 cf = G(ad, "/api/state")[1]["cfg"] if "cfg" in G(ad, "/api/state")[1] else None
@@ -36,7 +39,7 @@ r0 = C["reactors"] if C else None
 s, j = cfgsave("Isomerisation", {"qcComps": G(ad, "/api/state")[1]["cfgs"]["Isomerisation"]["qcComps"] + ",Nonsense"}); ok("free-typed QC component refused", s == 400, j)
 s, j = cfgsave("Isomerisation", {"catalysts": "Nonexistent cat"}); ok("free-typed catalyst refused", s == 400, j)
 # rename cascade
-s, j = P(ad, "/api/masterlists/equip/R-777", {"name": "R-778", "reason": ""}, "put"); ok("rename needs a reason", s == 400, j)
+s, j = P(ad, "/api/masterlists/equip/R-777", {"name": "R-778", "equipment_id": "R-778", "equipment_type": "Reactor", "tag": "R-777", "area": "Isomerisation", "reason": ""}, "put"); ok("rename needs a reason", s == 400, j)
 s, j = P(ad, "/api/masterlists/qc/IBA", {"name": "IBA2", "reason": "x"}, "put"); ok("locked name cannot be renamed", s == 400, j)
 # use a QC comp in a sample key + column + flaker, then rename
 P(ad, "/api/masterlists/qc", {"name": "Tmpcomp"})
@@ -55,12 +58,12 @@ ok("audit keeps old and new name and the reason", "Tmpcomp" in d and "Tmp rename
 # equipment rename used by a process cfg
 s, j = cfgsave("Isomerisation", {"tanks": "T-539,R-777"}) if False else (200, None)
 cfg0 = G(ad, "/api/state")[1]["cfgs"]["Isomerisation"]
-P(ad, "/api/masterlists/equip", {"name": "T-NEW"})
+P(ad, "/api/masterlists/equip", {"name": "T-NEW", "equipment_id": "T-NEW", "equipment_type": "Tank", "material_name": "Tulsion T66"})
 s, j = cfgsave("Isomerisation", {"tanks": (cfg0["tanks"] + ",T-NEW") if cfg0["tanks"] else "T-NEW"}); ok("picked equipment saved", s == 200, j)
-s, j = P(ad, "/api/masterlists/equip/T-NEW", {"name": "T-NEW2", "reason": "tag change"}, "put"); ok("equipment renamed", s == 200 and j["moved"] >= 1, j)
+s, j = P(ad, "/api/masterlists/equip/T-NEW", {"name": "T-NEW2", "equipment_id": "T-NEW2", "equipment_type": "Tank", "material_name": "Tulsion T66", "reason": "tag change"}, "put"); ok("equipment renamed", s == 200 and j["moved"] >= 1, j)
 cfg1 = G(ad, "/api/state")[1]["cfgs"]["Isomerisation"]
 ok("settings show new equipment name", "T-NEW2" in cfg1["tanks"].split(",") and "T-NEW" not in cfg1["tanks"].split(","), cfg1["tanks"])
-s, j = P(ad, "/api/masterlists/equip/T-311F", {"name": "T-311G", "reason": "retag"}, "put"); ok("equipment in a BMR master renamed", s == 200 and j["moved"] >= 2, j)
+s, j = P(ad, "/api/masterlists/equip/T-311F", {"name": "T-311G", "equipment_id": "T-311G", "equipment_type": "Tank", "material_name": "Tulsion T66", "reason": "retag"}, "put"); ok("equipment in a BMR master renamed", s == 200 and j["moved"] >= 2, j)
 m = G(ad, "/api/bmr/masters")[1]["masters"]["Isomerisation"]["data"]
 ok("BMR master shows new equipment name", "T-311G" in m["cfg"]["tanks"] and "T-311F" not in str(m["equipment"]), m["cfg"]["tanks"])
 # switch off / on
@@ -97,9 +100,9 @@ A.cache_clear()
 with A.db() as conn:
     cur = conn.cursor()
     cfg = A.get_all_cfg(cur)["Saponification"]["qcComps"].split(",")
-    ok("old database: Saponification components renamed to the document names", "Tricyclene / Camphene" in cfg and "IFA-OL" in cfg and "T+C" not in cfg and "IF-OL" not in cfg, cfg)
+    ok("old database: component names are left as configured (automatic renames are off)", "T+C" in cfg and "IF-OL" in cfg, cfg)
     ok("old database: Others added to Saponification", "Others" in cfg, cfg)
-    cur.execute("SELECT comps FROM col_equipment WHERE name='COLOLD'"); ok("old database: column setup shows new name", cur.fetchone()["comps"][0]["n"] == "Tricyclene / Camphene")
+    cu2 = conn.cursor(); cu2.execute("SELECT comps FROM col_equipment WHERE name='COLOLD'"); ok("old database: column setup keeps its configured name", [c["n"] for c in cu2.fetchone()["comps"]] == ["T+C"])
     cur.execute("SELECT data FROM bmr_masters WHERE process='Saponification' ORDER BY version DESC LIMIT 1"); m = cur.fetchone()["data"]
     sat = [st for st in m["steps"] if "SAT %" in st["text"] and not st.get("ins")]
     ok("old database: every SAT step has a SAT value with NMT 0.02", len(sat) == 2 and all(any(f.get("max") == 0.02 for f in st["fields"]) for st in sat), [st["fields"] for st in sat])

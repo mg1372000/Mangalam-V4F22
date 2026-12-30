@@ -38,7 +38,10 @@ function f1Tg(b){const c=b.nextElementSibling;c.classList.toggle('f1shut');b.cla
 async function f1Correct(i,id){const its=f1Items(i),z=its.find(q=>q.id===id)||its[0];if(!z)return;
  const o=await ask('Correct an entry – step '+f1No(i),[{id:'fld',label:'Process field to correct',type:'select',options:its.map(q=>q.label)},{id:'val',label:'Corrected value',required:true},{id:'reason',label:'Reason for the correction (mandatory)',type:'textarea',required:true},SIGN],'Submit correction','Recorded now: '+its.map(q=>esc(q.label)+' = <b>'+esc(q.time?fmt(q.cur):q.cur)+(q.unit?' '+esc(q.unit):'')+'</b>').join(' · ')+'. The previous value stays on the record; date and time are taken from the server.');
  if(!o)return;const t=its.find(q=>q.label===o.fld)||z,v=o.val;
- if(t.time)return e2Post('entry',{op:'stepTime',index:i,key:t.time,value:v,reason:o.reason,secret:o.password});
+ if(t.time){const kind=(E2.md.steps[i]||{}).timing,tm=/^\s*(\d{1,2}):(\d\d)\s*$/.exec(v);
+  const iso=kind==='time'?(tm?tm[1].padStart(2,'0')+':'+tm[2]:null):kind==='date'?dtFromText(v,false):(/\d:\d\d\s*$/.test(v)?dtFromText(v,true):null);
+  if(!iso&&!(kind==='date'?/^\d{4}-\d\d-\d\d$/:kind==='time'?/^$/:/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d$/).test(v.trim()))return alert('Write it as '+(kind==='time'?'HH:MM':kind==='date'?'DD/MM/YYYY':'DD/MM/YYYY HH:MM')+' (24-hour).');
+  return e2Post('entry',{op:'stepTime',index:i,key:t.time,value:iso||v.trim(),reason:o.reason,secret:o.password})}
  if(t.row){const n=e2n(v);if(n===''||isNaN(+n))return alert('Enter a number.');return e2Patch(Object.assign(e2b().process===EST?{fields:{[t.k]:n}}:{inp:{[t.k]:n}},{reason:o.reason,secret:o.password}))}
  return e2Post('entry',{op:'stepVal',index:i,key:t.key,value:v,reason:o.reason,secret:o.password})}
 function f1Steps(html,P,md){const d=document.createElement('div');d.innerHTML=html;const kids=[...d.children],sx=(E2.d&&E2.d.extra.steps)||{};
@@ -65,9 +68,12 @@ async function f1SignAll(){const md=E2.md,sl=md.stepSigns,sx=E2.d.extra.steps||{
 async function f1Na(i){const o=await e2AskSign('Not applicable: step '+(i+1),['operator'],[]);if(!o)return;e2Post('sign',{target:'step:'+i+':'+E2.md.stepSigns[0].key,secret:o.password,na:true})}
 /* A quantity typed in a step that is linked to a BOM line also sets that line's used quantity on the batch (typed once, batch size follows). */
 const _e2Sv97=e2Sv;
-e2Sv=async function(i,key,v){await _e2Sv97(i,key,v);const b=e2b(),f=b&&E2.md.steps[i]&&(E2.md.steps[i].fields||[]).find(z=>z.key===key);
- if(!f||!f.link||f.type!=='number')return;const L=E2.md.bom.find(z=>z.key===f.link),LK=L?e2key(L,b.process):null;
- if(LK&&String(e2val(b,LK,b.process)??'')!==String(e2n(v)===''?0:e2n(v)))await e2Used(LK,v,L.key)};
+e2Sv=async function(i,key,v){const sg=await _e2Sv97(i,key,v);const b=e2b(),f=b&&E2.md.steps[i]&&(E2.md.steps[i].fields||[]).find(z=>z.key===key);
+ if(!f||!f.link||f.type!=='number')return;
+ /* if the step value was not saved (correction cancelled or refused), do not change the BOM quantity either */
+ const saved=((((E2.d.extra.steps||{})[i])||{}).vals||{})[key];if(String(e2n(saved??''))!==String(e2n(v)))return;
+ const L=E2.md.bom.find(z=>z.key===f.link),LK=L?e2key(L,b.process):null;
+ if(LK&&String(e2val(b,LK,b.process)??'')!==String(e2n(v)===''?0:e2n(v)))await e2Used(LK,v,L.key,sg)};
 
 /* ---- Dehydrogenation Samples tab: the same samples as the QC Samples page (nothing is entered twice) */
 const F1_SMP=[['IBO check','inprocess'],['GC after cooling','inprocess'],['Xylene check','inprocess'],['Filtrate / final','final']];

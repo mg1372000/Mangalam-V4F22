@@ -11,9 +11,11 @@ def http(m, path, body=None, tok=None):
     except urllib.error.HTTPError as e: return json.load(e)
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin123"})["token"]
 http("POST", "/api/change-password", {"old": "admin123", "new": "admin1239x"}, adm)
-http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "4827"}, adm)
+adm = http("POST", "/api/login", {"id": "admin", "password": "admin1239x"})["token"]   # the change ended the old session
+http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "482715"}, adm)
 op = http("POST", "/api/login", {"id": "operator", "password": "operator123"})["token"]
 http("POST", "/api/change-password", {"old": "operator123", "new": "operator1239x"}, op)
+op = http("POST", "/api/login", {"id": "operator", "password": "operator1239x"})["token"]   # the change ended the old session
 import datetime
 T0 = (datetime.datetime.now() - datetime.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
 b_ = {"reactor": "R-301F", "operator": "operator", "shift": "A", "startAt": T0, "checklistDone": True, "inp": {"alphaPinene": 11000, "slurryAP": 100, "tio2FreshCharge": 12, "tio2SpentCharge": 18, "feedPct": 95}}
@@ -37,11 +39,14 @@ with sync_playwright() as pw:
     ok("in-range quantity is not red", "redin" not in (p.locator(".smtext input.smin").first.get_attribute("class") or ""))
     p.locator("#ebView .ebtabs button").nth(4).click(); p.wait_for_timeout(900)
     sel = p.locator(".smtext select.smin")
-    ok("two dropdowns in the transfer step", sel.count() == 2, sel.count())
-    ok("dropdown options are the sparkler filters and tanks", sel.nth(0).inner_text().count("SF-30") == 2 and sel.nth(1).inner_text().count("T-31") == 2, [sel.nth(0).inner_text(), sel.nth(1).inner_text()])
-    sel.nth(1).select_option("T-310F"); p.wait_for_timeout(1500)
+    ok("sparkler filter dropdown in the transfer sentence", sel.count() == 1 and sel.nth(0).inner_text().count("SF-30") == 2, sel.count())
+    tank = p.locator(".e2transfer select")
+    ok("receiving tank is picked once, in the transfer box", tank.count() == 1 and tank.inner_text().count("T-31") >= 2, tank.count())
+    tank.select_option("T-310F"); p.wait_for_timeout(1500)
     d = http("GET", "/api/bmr/batch/" + no, None, op)
-    vals = d["extra"]["steps"]["10"]["vals"]; ok("choice saved with the batch", vals.get("c2") == "T-310F", vals)
+    bt = [x for x in http("GET", "/api/state", None, op)["batches"] if x["no"] == no][0]
+    ok("receiving tank saved with the batch", bt.get("tank") == "T-310F", bt.get("tank"))
+    ok("chosen tank is shown inside the sentence", "to tank T-310F" in " ".join(p.locator("#ebView .smtext").all_inner_texts()))
     ok("charged quantity saved once and fills BOM", d["extra"]["steps"]["2"]["vals"].get("q1") in (11000, "11000", 11000.0))
     ok("no duplicate entry box for marker fields", p.locator(".e2step:nth-of-type(3) .formgrid input").count() == 0)
     p.locator("#ebView button:has-text('Yield')").first.click(); p.wait_for_timeout(900)

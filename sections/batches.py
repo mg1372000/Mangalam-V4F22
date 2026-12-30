@@ -1,11 +1,12 @@
 # SECTION: Batches (BMR)
-# VERSION: 1.0
+# VERSION: 1.1
 # OWNS: Batch lifecycle: drafts, Start Batch, edit, readings, consumption, yield, hold/complete/verify/release, overlap rule, reactor status.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Batches (BMR)'
-VERSION = '1.0'
+VERSION = '1.1'
 
 import json
+import re
 from decimal import Decimal
 import pdefs
 from psycopg.errors import UniqueViolation
@@ -136,21 +137,30 @@ def fetch_batches(cur, only=None, nos=None, full_all=True):
         res.append(o)
     return res
 
+def transfer_taken_map(cur, batch_nos):
+    """Aggregate downstream consumption for a set of source batches in one query."""
+    if not batch_nos:
+        return {}
+    cur.execute("SELECT s.src_batch, COALESCE(sum(s.kg),0) AS kg FROM batch_sources s "
+                "JOIN batches d ON d.batch_no = s.batch_no "
+                "WHERE s.src_batch = ANY(%s) AND d.status <> 'Cancelled' GROUP BY s.src_batch", (list(batch_nos),))
+    return {r["src_batch"]: float(r["kg"]) for r in cur.fetchall()}
+
+
 def transfer_pool(cur):
     """Saponification (R-501) batches whose material has not been fully taken into R-601: 'awaiting transfer'."""
     cur.execute("SELECT b.batch_no, b.reactor, b.status, b.final_qty, b.quantity, b.components_last FROM ("
-                "SELECT bt.*, (SELECT components FROM samples sm WHERE sm.batch_no = bt.batch_no AND sm.status IN ('Pending Approval','Approved') "
+                "SELECT bt.*, (SELECT components FROM samples sm WHERE sm.batch_no = bt.batch_no AND sm.area='' AND sm.status IN ('Pending Approval','Approved') "
                 "ORDER BY COALESCE(sm.sent_at, sm.created_at) DESC, sm.id DESC LIMIT 1) AS components_last FROM batches bt "
                 "WHERE bt.process='Saponification' AND bt.status = ANY(%s)) b ORDER BY b.created_at", (list(POOL_STATUS),))
     rows = cur.fetchall()
+    taken_by_source = transfer_taken_map(cur, [r["batch_no"] for r in rows])
     out = []
     for r in rows:
         qty = r["final_qty"] if r["final_qty"] is not None else r["quantity"]
         if not qty:
             continue
-        cur.execute("SELECT COALESCE(sum(s.kg),0) AS kg FROM batch_sources s JOIN batches d ON d.batch_no = s.batch_no "
-                    "WHERE s.src_batch=%s AND d.status <> 'Cancelled'", (r["batch_no"],))
-        taken = float(cur.fetchone()["kg"])
+        taken = taken_by_source.get(r["batch_no"], 0.0)
         left = float(qty) - taken
         if left > 0.005:
             out.append({"no": r["batch_no"], "reactor": r["reactor"], "status": r["status"], "made": num(qty),
@@ -165,7 +175,7 @@ def batch_detail_api():
         cur = conn.cursor()
         bt0 = get_batch(cur, no, lock=False)
         check_proc(g.user, bt0["process"])
-        cur.execute("SELECT * FROM samples WHERE batch_no=%s ORDER BY id", (no,))
+        cur.execute("SELECT * FROM samples WHERE batch_no=%s AND area='' ORDER BY id", (no,))
         smp = [sample_out(r) for r in cur.fetchall()]
         return jsonify({"batch": fetch_batches(cur, no)[0], "samples": smp})
 
@@ -577,7 +587,7 @@ def add_reading(no):
         cfg = get_cfg(cur, bt["process"])
         if bt["status"] not in ("Running", "Hold"):
             raise ApiError("Readings can be added only while the batch is Running or on Hold.")
-        if req_seen(cur, b.get("rid"), no):
+        if req_seen(cur, b.get("rid"), no, "temperature-reading"):
             return jsonify({"ok": True, "outOfRange": False, "duplicate": True})     # already saved earlier; only the reply was lost
         use_p2 = bool(cfg["pLabel"])
         p2 = None
@@ -607,7 +617,7 @@ def add_reading(no):
     return jsonify({"ok": True, "outOfRange": bad})
 
 def last_sample(cur, no):
-    cur.execute("SELECT * FROM samples WHERE batch_no=%s ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (no,))
+    cur.execute("SELECT * FROM samples WHERE batch_no=%s AND area='' ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (no,))
     return cur.fetchone()
 
 def last_sample_ok(cur, no):
@@ -642,7 +652,7 @@ def _yield_iso(cur, bt, comps, D):
     E = % of T+C in the LAST sample, F = D*E/100, Yield = F/C*100."""
     inp = bt["inputs"] or {}
     A = _f(bt["batch_size"])
-    cur.execute("SELECT components FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+    cur.execute("SELECT components FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                 "ORDER BY COALESCE(sent_at, created_at) ASC, id ASC LIMIT 1", (bt["batch_no"],))
     first = cur.fetchone()
     B = sum(_f((first["components"] or {}).get(k)) for k in ISO_FEED_SUM) if first else 0.0
@@ -670,7 +680,7 @@ def _yield_deh(cur, bt, comps, D):
         return None, None, None, "Add the R-501 source batch(es)."
     tot, acc = 0.0, 0.0
     for sr in srcs:
-        cur.execute("SELECT components FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+        cur.execute("SELECT components FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                     "ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (sr["src_batch"],))
         f = cur.fetchone()
         if not f:
@@ -693,7 +703,8 @@ _YIELD_FN = {"Esterification": _yield_est, "Isomerisation": _yield_iso, "Saponif
 
 def _yield_cfg(cur, bt):
     """F11: the yield settings of the master this batch uses (method, formula parts, precision, automatic calculation)."""
-    cur.execute("SELECT m.data FROM bmr_masters m JOIN batch_bmr b ON b.master_id = m.id WHERE b.batch_no=%s", (bt["batch_no"],))
+    cur.execute("SELECT COALESCE(b.master_snapshot, m.data) AS data FROM bmr_masters m "
+                "JOIN batch_bmr b ON b.master_id = m.id WHERE b.batch_no=%s", (bt["batch_no"],))
     r = cur.fetchone()
     if not r:
         cur.execute("SELECT data FROM bmr_masters WHERE process=%s ORDER BY version DESC LIMIT 1", (bt["process"],))
@@ -704,7 +715,7 @@ def recalc_yield(cur, cfg, no, audit_it=False):
     """BMR yield (formula of the batch's process) from the LAST sample that has results.
     The yield is 'provisional' until that sample is approved."""
     bt = get_batch(cur, no, lock=False)
-    cur.execute("SELECT * FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+    cur.execute("SELECT * FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                 "ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (no,))
     fs = cur.fetchone()
     clear = "UPDATE batches SET yield_pct=NULL, yield_e=NULL, yield_g=NULL, yield_approved=NULL WHERE batch_no=%s"
@@ -720,7 +731,7 @@ def recalc_yield(cur, cfg, no, audit_it=False):
     if y is not None and yc.get("method") == "custom":
         A = _f(bt["batch_size"])
         bc = yc.get("bComps") or list(ISO_FEED_SUM)
-        cur.execute("SELECT components FROM samples WHERE batch_no=%s AND status IN ('Pending Approval','Approved') "
+        cur.execute("SELECT components FROM samples WHERE batch_no=%s AND area='' AND status IN ('Pending Approval','Approved') "
                     "ORDER BY COALESCE(sent_at, created_at) ASC, id ASC LIMIT 1", (no,))
         f0 = cur.fetchone()
         B = sum(_f((f0["components"] or {}).get(k)) for k in bc) if f0 else 0.0
@@ -922,3 +933,81 @@ def reactor_set_status(rc):
                     (rc, st, note, u["id"]))
         audit(cur, "REACTOR STATUS", "%s → %s%s" % (rc, st, (": " + note) if note else ""))
     return jsonify({"ok": True})
+
+# Approved Admin-controlled correction of an already-started batch number.
+def _batch_number_edit_enabled(cur):
+    cur.execute("SELECT value FROM app_settings WHERE key='batch_number.edit_enabled'")
+    row = cur.fetchone()
+    return bool(row and str(row["value"]).lower() in ("1", "true", "yes", "on"))
+
+
+@app.route("/api/batch-number-edit-setting", methods=["GET", "PUT"])
+def batch_number_edit_setting():
+    u = require()
+    with db() as conn:
+        cur = conn.cursor()
+        if request.method == "PUT":
+            if u["role"] != "admin":
+                raise ApiError("Only Admin can change the batch-number editing setting.", 403)
+            b = request.get_json() or {}
+            enabled = b.get("enabled")
+            if not isinstance(enabled, bool):
+                raise ApiError("Enabled must be true or false.")
+            reason = str(b.get("reason") or "").strip()
+            if not reason:
+                raise ApiError("Reason is required for the audit trail.")
+            cur.execute(
+                "INSERT INTO app_settings (key,value,updated_by) VALUES ('batch_number.edit_enabled',%s,%s) "
+                "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_by=EXCLUDED.updated_by,updated_at=now()",
+                ("true" if enabled else "false", u["id"]),
+            )
+            audit(cur, "BATCH NUMBER EDIT SETTING", "Batch-number editing %s. Reason: %s" %
+                  ("enabled" if enabled else "disabled", reason))
+        return jsonify({"enabled": _batch_number_edit_enabled(cur)})
+
+
+@app.route("/api/batches/<path:no>/number", methods=["POST"])
+def correct_batch_number(no):
+    u = require({"operator", "supervisor", "manager"})
+    b = request.get_json() or {}
+    new_no = str(b.get("newBatchNo") or "").strip()
+    reason = str(b.get("reason") or "").strip()
+    # The number is shown inside page buttons, so only safe characters are accepted.
+    if len(new_no) > 80 or not re.fullmatch(r"[A-Za-z0-9/_. -]+", new_no):
+        raise ApiError("Enter a valid new batch number (1–80 characters: letters, numbers, space and / _ . - only).")
+    if not reason or len(reason) > 300:
+        raise ApiError("Enter a reason (maximum 300 characters).")
+    if new_no == no:
+        raise ApiError("The new batch number is the same as the current number.")
+    with db() as conn:
+        cur = conn.cursor()
+        if not _batch_number_edit_enabled(cur):
+            raise ApiError("Batch-number editing is disabled by Admin.", 403)
+        cur.execute("SELECT * FROM batches WHERE batch_no=%s FOR UPDATE", (no,))
+        bt = cur.fetchone()
+        if not bt:
+            raise ApiError("Batch not found.", 404)
+        if u["role"] == "operator":
+            check_proc(u, bt["process"])
+        if bt["status"] in ("Released", "Cancelled"):
+            raise ApiError("The batch number is locked: this batch is %s." % bt["status"], 409)
+        # Serialize corrections targeting the same new number; the primary key remains the final guard.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("batch-number:" + new_no,))
+        cur.execute("SELECT 1 FROM batches WHERE batch_no=%s", (new_no,))
+        if cur.fetchone():
+            raise ApiError("Batch number %s already exists." % new_no, 409)
+        cur.execute("SELECT 1 FROM batch_bmr WHERE batch_no=%s", (new_no,))
+        if cur.fetchone():
+            raise ApiError("A BMR record already uses batch number %s." % new_no, 409)
+        # A six-digit MPIN is required; the acting/signer identity and reason are written to the append-only audit trail.
+        sg = sign(cur, u, {"password": b.get("secret"), "signerId": b.get("signerId")},
+                  {"operator", "supervisor", "manager"})
+        cur.execute("UPDATE batches SET batch_no=%s,updated_at=now(),version=version+1 WHERE batch_no=%s",
+                    (new_no, no))
+        # These tables intentionally have no FK to batches; update their live references in this transaction.
+        for table in ("samples", "batch_bmr", "request_ids", "material_transactions", "alerts"):
+            cur.execute("UPDATE " + table + " SET batch_no=%s WHERE batch_no=%s", (new_no, no))
+        audit(cur, "BATCH NUMBER CORRECTION",
+              "Batch number changed from %s to %s by %s (signed by %s, %s). Reason: %s" %
+              (no, new_no, u["id"], sg["id"], sg["role"], reason))
+    return jsonify({"ok": True, "oldBatchNo": no, "newBatchNo": new_no})

@@ -6,7 +6,10 @@ import app as A
 N = [0]; F = [0]
 def cl(uid, pw):
     c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: assert c.post("/api/change-password", json={"old": pw, "new": pw + "9x"}).status_code == 200
+    if r.json["user"]["mustChange"]:   # a password change ends every session: sign in again
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
+        r = c.post("/api/change-password", json={"old": pw, "new": new_pw}); assert r.status_code == 200, (uid, r.json)
+        r = c.post("/api/login", json={"id": uid, "password": new_pw}); assert r.status_code == 200, (uid, r.json)
     return c
 def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else {}); return r.status_code, r.json
 G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
@@ -15,12 +18,12 @@ def ok(t, c, info=""):
 ad = cl("admin", "admin123")
 def mkuser(i, role):
     s, j = P(ad, "/api/users", {"id": i, "password": "Passw0rd1", "role": role, "name": i.upper(), "empNo": i}); assert s == 200, j
-    c = cl(i, "Passw0rd1"); P(c, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "4827"}); return c
+    c = cl(i, "Passw0rd1"); P(c, "/api/mpin/set", {"password": "Passw0rd19x", "mpin": "482715"}); return c
 op1, op2, op3, op4 = (mkuser("opa", "operator"), mkuser("opb", "operator"), mkuser("opc", "operator"), mkuser("opd", "operator"))
 sv1, sv2, sv3 = mkuser("sva", "supervisor"), mkuser("svb", "supervisor"), mkuser("svc", "supervisor")
 qa1, qa2 = mkuser("qca", "qc"), mkuser("qcb", "qc"); qm = mkuser("qcm", "qc_supervisor"); mg = mkuser("mgr", "manager")
 PR = "Isomerisation"
-def accept(c, hid, secret="4827", d="Confirmed", reason=""): return P(c, "/api/handovers/%d/decision" % hid, {"decision": d, "password": secret, "reason": reason})
+def accept(c, hid, secret="482715", d="Confirmed", reason=""): return P(c, "/api/handovers/%d/decision" % hid, {"decision": d, "password": secret, "reason": reason})
 # ---------------- operator handover to up to 3
 s, j = P(op1, "/api/handovers", {"process": PR, "incomings": ["opa", "opb"]}); ok("cannot hand over to yourself", s == 400, j)
 s, j = P(op1, "/api/handovers", {"process": PR, "incomings": ["opb", "opc", "opd", "operator"]}); ok("more than 3 incoming refused", s == 400, j)
@@ -36,7 +39,7 @@ ho = [x for x in G(op1, "/api/state")[1]["handovers"] if x["id"] == h1][0]; ok("
 # not picked
 s, j = P(op1, "/api/handovers", {"process": PR, "incomings": ["opb", "opc"]}); h2 = j["id"]
 s, j = accept(op4, h2); ok("someone who was not picked cannot accept", s == 403, j)
-s, j = accept(op2, h2, secret="1111"); ok("wrong MPIN does not accept", s == 403, j)
+s, j = accept(op2, h2, secret="111333"); ok("wrong MPIN does not accept", s == 403, j)
 s, j = accept(op2, h2, d="Rejected"); ok("decline needs a reason", s == 400, j)
 s, j = accept(op2, h2, d="Rejected", reason="busy"); ok("one declines: still waiting for the other", s == 200 and j.get("stillPending"), j)
 ho = [x for x in G(op1, "/api/state")[1]["handovers"] if x["id"] == h2][0]; ok("declined person removed from list; still Pending", ho["incomings"] == ["opc"] and ho["status"] == "Pending", ho)
@@ -63,14 +66,14 @@ s, j = accept(sv3, hp); ok("supervisor svc accepts the plant handover", s == 200
 s, j = accept(sv2, hp); ok("svb is told it is already taken", s == 400, j)
 # ---------------- roster (operators on duty)
 s, j = G(op1, "/api/roster"); ok("roster is empty at first", s == 200 and j["prod"] == [] and j["qc"] == [], j)
-ok("signers list shows all operators while roster empty", {"opa", "opb", "opc", "opd"} <= {u["id"] for u in G(op1, "/api/signers")[1]["users"]})
+ok("signer list shows only people signed in on this browser", {u["id"] for u in G(op1, "/api/signers")[1]["users"]} == {op1.get("/api/me").json.get("id", "opa")}, G(op1, "/api/signers")[1]["users"])
 s, j = P(op1, "/api/roster/prod", {"users": ["opa"]}); ok("operator cannot set the roster", s == 403, j)
 s, j = P(sv1, "/api/roster/prod", {"users": ["opa", "sva"]}); ok("only operators can be ticked", s == 400, j)
 s, j = P(sv1, "/api/roster/prod", {"users": ["opa", "opb"]}); ok("supervisor ticks opa, opb", s == 200 and j["prod"] == ["opa", "opb"], j)
 gj = G(op1, "/api/signers")[1]; sg = {u["id"] for u in gj["users"]}
 ok("signers list carries each section's ticked operators", gj["bySection"]["Isomerisation"] == ["opa", "opb"] and gj["bySection"]["Column"] == ["opa", "opb"], gj["bySection"])
-ok("operators are all listed; the screen filters by section", {"opa", "opb", "opc", "opd"} <= sg, sg)
-ok("other roles unaffected (supervisors, QC, admin all still listed)", {"sva", "svb", "qca", "qcm", "admin"} <= sg)
+ok("ticking the roster does not add people to the signer list", not {"opb", "opc", "opd"} & sg, sg)
+ok("quick-switch list follows the roster (ticked operators, supervisors, admin)", {"opa", "opb", "sva", "svb", "admin"} <= {u["id"] for u in gj["quickSwitchUsers"]} and not {"opc", "opd"} & {u["id"] for u in gj["quickSwitchUsers"]}, gj["quickSwitchUsers"])
 # ---- per-section lists
 s, j = P(sv1, "/api/roster/prod", {"sections": {"Isomerisation": ["opa"], "Esterification": ["opb", "opc"], "DCS": ["opd"]}}); ok("per-section lists saved (incl. DCS)", s == 200 and j["bySection"]["Isomerisation"] == ["opa"] and j["bySection"]["Esterification"] == ["opb", "opc"] and j["bySection"]["DCS"] == ["opd"], j.get("bySection"))
 ok("sections not sent keep their list", j["bySection"]["Column"] == ["opa", "opb"] and j["bySection"]["Flaker"] == ["opa", "opb"], j["bySection"])
@@ -87,7 +90,7 @@ s, j = P(qa1, "/api/roster/qc", {"users": ["qca"]}); ok("QC analyst cannot set t
 s, j = P(sv1, "/api/roster/qc", {"users": ["qca"]}); ok("supervisor cannot set the QC list", s == 403, j)
 s, j = P(qm, "/api/roster/qc", {"users": ["qca", "opa"]}); ok("only QC analysts can be on the QC list", s == 400, j)
 s, j = P(qm, "/api/roster/qc", {"users": ["qca"]}); ok("QC manager sets the QC list", s == 200 and j["qc"] == ["qca"], j)
-sg = {u["id"] for u in G(op1, "/api/signers")[1]["users"]}; ok("QC dropdown shows only the QC list (qca yes, qcb no); QC manager still shown", "qca" in sg and "qcb" not in sg and "qcm" in sg, sg)
+sg = {u["id"] for u in G(op1, "/api/signers")[1]["quickSwitchUsers"]}; ok("quick-switch QC list shows only the ticked QC; QC manager still shown", "qca" in sg and "qcb" not in sg and "qcm" in sg, sg)
 s, j = P(ad, "/api/roster/qc", {"users": ["qca", "qcb"]}); ok("admin can set the QC list too", s == 200 and j["qc"] == ["qca", "qcb"], j)
 with A.db() as c_:
     cu = c_.cursor(); cu.execute("SELECT count(*) n FROM audit_log WHERE action IN ('ROSTER SET','QC LIST SET','HANDOVER CANCELLED','HANDOVER DECLINED')"); ok("roster, QC list, decline and cancel are audited", cu.fetchone()["n"] >= 6)

@@ -10,7 +10,7 @@ def cl(uid, pw):
     assert r.status_code == 200, r.json
 
     if r.json["user"]["mustChange"]:
-        new_pw = pw + "9x"
+        new_pw = pw + ("A9x" if len(pw) < 6 else "9x")
         changed = c.post(
             "/api/change-password",
             json={"old": pw, "new": new_pw},
@@ -27,6 +27,9 @@ G = lambda c, u: (lambda r: (r.status_code, r.json))(c.get(u))
 def ok(t, c, info=""):
     N[0] += 1; F[0] += (0 if c else 1); print(("PASS " if c else "FAIL ") + t + ((" | " + str(info)[:300]) if (info and not c) else ""))
 ad, op, sv, qc, qs = cl("admin", "admin123"), cl("operator", "operator123"), cl("supervisor", "super123"), cl("qc", "qc123"), cl("qcsupervisor", "qcsuper123")
+# Operator signatures in this suite require active-shift roster membership.
+s, roster = P(ad, "/api/roster/prod", {"users": ["operator"]})
+assert s == 200 and "operator" in roster.get("prod", []), ("production roster fixture", s, roster)
 OPW = "operator1239x"
 s, j = G(ad, "/api/state"); c = j["cfgs"]["Dehydrogenation"]
 ok("IBO limit NMT 5 %", float(c["specLimit"]) == 5.0, c)
@@ -62,3 +65,4 @@ s, j = P(sv, U + "sign", {"target": "rd:%s" % rid, "secret": "supervisor1239x"})
 s, j = P(op, U + "entry", {"op": "logAdd", "table": "t3", "values": ["13/12/2026 09:30", "Fresh", "CUO/1226/017", "20", "100"]}); ok("copper oxide row added", s == 200, j)
 s, j = P(op, U + "sign", {"target": "log:t3:0", "secret": OPW}); ok("operator signs the copper oxide row", s == 200, j)
 print("TOTAL", N[0], "FAIL", F[0])
+sys.exit(1 if F[0] else 0)

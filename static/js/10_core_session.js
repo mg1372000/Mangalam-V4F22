@@ -9,7 +9,7 @@ steps:'1. Clean reactor and update status label.\n2. Charge fresh acetic acid (1
 checklist:'Bottom isolation and transfer valve shut.\nReactor surrounding area clean.\nCW, CHW and steam available.\nCatalyst available.'};
 const GLOBAL_CFG=['arRegex','arPrefix','totalTol','reactorStatuses','releaseConditions','verifyNeedsFinalQc','sessionMin'];
 const ROLE_LABEL={admin:'Admin',operator:'Production Operator',supervisor:'Production Supervisor',qc:'QC Operator',qc_supervisor:'QC Supervisor',manager:'Manager',qa:'Quality Assurance'};
-const NEWP=['suggestions','overtime'];
+const NEWP=['suggestions','overtime','archive'];
 const PAGES={admin:['dashboard','batch','handover','qc','materials','reports','audit','settings',...NEWP,'users'],operator:['dashboard','batch','handover','materials','reports',...NEWP],supervisor:['dashboard','batch','handover','qc','materials','reports','audit',...NEWP],qc:['dashboard','qc','reports',...NEWP],qc_supervisor:['dashboard','qc','reports','audit',...NEWP],manager:['dashboard','batch','reports',...NEWP],qa:['dashboard','batch','reports','audit',...NEWP]};
 const PROD=['operator','supervisor','admin'],SUP=['supervisor','admin'],QCOP=['qc','qc_supervisor','admin'],QCSUP=['qc_supervisor','admin'];
 const ACTIVE=['Running','Hold','Completed'];
@@ -77,18 +77,18 @@ function closeModal(force){if($('modal').dataset.locked==='1'&&force!==true)retu
 /* ---- small question dialog: reason / password (electronic signature) ---- */
 let _askRes=null;
 function closeAsk(){$('askModal').classList.add('hidden');if(_askRes){const r=_askRes;_askRes=null;r(null)}}
-function ask(title,fields,okLabel,note){return new Promise(res=>{if(_askRes){_askRes(null)}_askRes=res;
- $('askBody').innerHTML=`<h3>${esc(title)}</h3>${note?`<div class="sub">${note}</div>`:''}`+fields.map(f=>`<div class="field" style="margin:10px 0"><label>${esc(f.label)}</label>${f.type==='textarea'?`<textarea id="ak_${f.id}" rows="3">${esc(f.value||'')}</textarea>`:f.type==='select'?`<select id="ak_${f.id}">${f.options.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:f.type==='datetime-local'?dtField('ak_'+f.id,f.value):f.type==='mpin'?`<div style="display:flex;gap:10px;flex-wrap:wrap"><div><label style="font-size:11px">Signing as</label><br>${signerSel(f.roles)}</div><div><label style="font-size:11px">${esc(f.label)}</label><br><input id="ak_${f.id}" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*" size="6" autocomplete="off"></div></div><div class="sub">Another person can sign here with their own user ID and MPIN.</div>`:`<input id="ak_${f.id}" type="${f.type||'text'}" value="${esc(f.value||'')}" autocomplete="off">`}</div>`).join('')+`<div id="akErr" style="color:#b42323;font-size:12px"></div><div class="actions"><button class="btn" id="akOk">${esc(okLabel||'OK')}</button><button class="btn secondary" id="akNo">Cancel</button></div>`;
+function ask(title,fields,okLabel,note){const show=()=>new Promise(res=>{if(_askRes){_askRes(null)}_askRes=res;
+ $('askBody').innerHTML=`<h3>${esc(title)}</h3>${note?`<div class="sub">${note}</div>`:''}`+fields.map(f=>`<div class="field" style="margin:10px 0"><label>${esc(f.label)}</label>${f.type==='textarea'?`<textarea id="ak_${f.id}" rows="3">${esc(f.value||'')}</textarea>`:f.type==='select'?`<select id="ak_${f.id}">${f.options.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:f.type==='datetime-local'?dtField('ak_'+f.id,f.value):f.type==='mpin'?`<div style="display:flex;gap:10px;flex-wrap:wrap"><div><label style="font-size:11px">Signing as</label><br>${signerSel(f.roles)}</div><div><label style="font-size:11px">${esc(f.label)}</label><br><input id="ak_${f.id}" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*" size="8" autocomplete="off"></div></div><div class="sub">Another person can sign here with their own user ID and MPIN.</div>`:`<input id="ak_${f.id}" type="${f.type||'text'}" value="${esc(f.value||'')}" autocomplete="off">`}</div>`).join('')+`<div id="akErr" style="color:#b42323;font-size:12px"></div><div class="actions"><button class="btn" id="akOk">${esc(okLabel||'OK')}</button><button class="btn secondary" id="akNo">Cancel</button></div>`;
  $('askModal').classList.remove('hidden');
- $('akOk').onclick=()=>{const o={};for(const f of fields){let v=$('ak_'+f.id).value;if(f.type==='datetime-local'){v=parseDT(v);if(v===null){$('akErr').textContent='Use DD/MM/YYYY HH:MM (24-hour).';return}}if(f.type==='mpin'){if(!/^\d{4}$/.test(v)){$('akErr').textContent='Enter the 4-digit MPIN.';return}o.signer=$('ak_signer').value.trim();_signerPending=(o.signer&&ME&&o.signer!==ME.id)?o.signer:''}if(f.required&&!String(v).trim()){$('akErr').textContent=f.label+' is required.';return}o[f.id]=v}_askRes=null;$('askModal').classList.add('hidden');res(o)};
+ $('akOk').onclick=()=>{const o={};for(const f of fields){let v=$('ak_'+f.id).value;if(f.type==='datetime-local'){v=parseDT(v);if(v===null){$('akErr').textContent='Use DD/MM/YYYY HH:MM (24-hour).';return}}if(f.type==='mpin'){if(!/^\d{6}$/.test(v)){$('akErr').textContent='Enter the 6-digit MPIN.';return}o.signer=$('ak_signer').value.trim();_signerPending=(o.signer&&ME&&o.signer!==ME.id)?o.signer:''}if(f.required&&!String(v).trim()){$('akErr').textContent=f.label+' is required.';return}o[f.id]=v}_askRes=null;$('askModal').classList.add('hidden');res(o)};
  $('akNo').onclick=()=>closeAsk();
- const first=$('askBody').querySelector('input,textarea,select');if(first)first.focus()})}
-let _signerPending='';let SIGNERS=[],SIGNROS={};
-async function loadSigners(){try{const r=await api('GET','/api/signers');SIGNERS=r.users;SIGNROS=r.bySection||{}}catch(e){}}
-function signersHere(){const sec=(typeof AREA!=='undefined'&&AREA)||(typeof PROC!=='undefined'&&PROC)||'',ro=SIGNROS[sec]||[];return SIGNERS.filter(u=>!(u.role==='operator'&&ro.length&&!ro.includes(u.id)&&!(ME&&u.id===ME.id)))}
-function signerSel(roles){const sec=(typeof AREA!=='undefined'&&AREA)||(typeof PROC!=='undefined'&&PROC)||'',ro=SIGNROS[sec]||[];const l=SIGNERS.filter(u=>(!roles||roles.includes(u.role)||u.role==='admin'||(ME&&u.id===ME.id))&&!(u.role==='operator'&&ro.length&&!ro.includes(u.id)&&!(ME&&u.id===ME.id)));if(!l.length)return `<input id="ak_signer" value="${esc(ME?ME.id:'')}" size="12" autocomplete="off">`;
+ const first=$('askBody').querySelector('input,textarea,select');if(first)first.focus()});return fields.some(f=>f.type==='mpin')?loadSigners().then(show):show()}
+let _signerPending='';let SIGNERS=[],QUICK_SWITCH_SIGNERS=[],SIGNROS={};
+async function loadSigners(){try{const r=await api('GET','/api/signers');SIGNERS=r.users;QUICK_SWITCH_SIGNERS=r.quickSwitchUsers||[];SIGNROS=r.bySection||{}}catch(e){SIGNERS=[];QUICK_SWITCH_SIGNERS=[];SIGNROS={}}}
+function signersHere(){const sec=(typeof AREA!=='undefined'&&AREA)||(typeof PROC!=='undefined'&&PROC)||'',ro=SIGNROS[sec]||[];return QUICK_SWITCH_SIGNERS.filter(u=>!(u.role==='operator'&&ro.length&&!ro.includes(u.id)&&!(ME&&u.id===ME.id)))}
+function signerSel(roles){const l=SIGNERS.filter(u=>(!roles||roles.includes(u.role)||u.role==='admin'||(ME&&u.id===ME.id)));if(!l.length)return `<input id="ak_signer" value="${esc(ME?ME.id:'')}" size="12" autocomplete="off">`;
  return `<select id="ak_signer">${l.map(u=>`<option value="${esc(u.id)}" ${ME&&u.id===ME.id?'selected':''}>${esc(u.name)} (${esc(u.id)} · ${esc(({qa:'QA',manager:'Production Manager',qc_supervisor:'QC Supervisor'})[u.role]||u.role)})</option>`).join('')}</select>`}
-const SIGN={id:'password',label:'Electronic signature – 4-digit MPIN',type:'mpin',required:true};
+const SIGN={id:'password',label:'Electronic signature – 6-digit MPIN',type:'mpin',required:true};
 /* ---- browser notification + sound for supervisors ---- */
 function beep(){try{const u=(typeof DB!=='undefined'&&DB.ui)||{};if(u.notifSound===false)return;const vol=(u.notifVol==null?60:u.notifVol)/100;if(vol<=0)return;const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.3*vol;o.start();setTimeout(()=>{o.stop();a.close()},350)}catch(e){}}
 function notifyNew(){if(!ME)return;const open=DB.alerts.filter(a=>a.status==='Open');if(seenAlerts===null){seenAlerts=new Set(open.map(a=>a.id));return}
@@ -116,7 +116,7 @@ function buildNav(){document.querySelectorAll('#nav button').forEach(b=>{b.style
 function showPage(p){if(!ME||!PAGES[ME.role].includes(p))return;currentPage=p;
  document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(p).classList.remove('hidden');if(p==='reports')repRows=null;if(p==='audit')auditRows=null;if(p==='qc')qcHist=null;
  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
- $('pageTitle').textContent={dashboard:'Production Dashboard',batch:'Batch & BMR',handover:'Shift Handover',qc:'QC Samples & Results',materials:'Raw Material Management',reports:'Reports',audit:'Audit Trail',settings:'Admin Settings',suggestions:'Suggestions',overtime:'Overtime',users:'User Management'}[p];
+ $('pageTitle').textContent={dashboard:'Production Dashboard',batch:'Batch & BMR',handover:'Shift Handover',qc:'QC Samples & Results',materials:'Raw Material Management',reports:'Reports',archive:'BMR Archive',audit:'Audit Trail',settings:'Admin Settings',suggestions:'Suggestions',overtime:'Overtime',users:'User Management'}[p];
  refreshAll();renderNewPage(p);}
 function refreshAll(){buildNav();renderProcTabs();fillSelects();renderDash();if(currentPage==='batch'){if(!window._bInit)newDraft();$('stepsView').textContent=cfg().steps;renderDrafts();renderOpen();renderReadings();$('stepsView').textContent=cfg().steps;applyBatchTab();derived()}if(currentPage==='handover')renderHandover();if(currentPage==='qc')renderQC();if(currentPage==='materials')renderMaterials();if(currentPage==='reports')renderReports();if(currentPage==='audit')renderAudit();if(currentPage==='settings'&&typeof mdHome==='function')mdHome()}
 /* ---------- helpers ---------- */
@@ -137,7 +137,7 @@ const nv=id=>Number($(id).value)||0;
 const fh=h=>h<1?Math.round(h*60)+' min':h.toFixed(1)+' h';
 const isActive=b=>ACTIVE.includes(b.status);
 const activeBatch=r=>DB.batches.find(b=>b.reactor===r&&isActive(b));
-const samplesFor=no=>DB.samples.filter(s=>s.no===no);
+const samplesFor=no=>DB.samples.filter(s=>s.no===no&&!s.area);   // batch samples only (not Tank/Other/Column/Flaker)
 const rstat=r=>DB.reactors.find(x=>x.reactor===r)||{};
 function stage(b){if(b.status==='Hold')return 'On Hold';if(b.status==='Completed')return 'Completed – awaiting verification';if(b.status!=='Running')return b.status;
  if(b.settleStart&&!b.settleEnd)return 'Settling';if(b.settleEnd)return 'Transfer';if(b.reactionStart&&!b.reactionEnd)return 'Reaction';if(b.reactionEnd)return 'Awaiting settling';return 'Charging'}

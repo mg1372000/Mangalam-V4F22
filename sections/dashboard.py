@@ -3,7 +3,7 @@
 # OWNS: Dashboard state, change polling (/api/ping), reactor stats, search, alert closing.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Dashboard'
-VERSION = '1.0'
+VERSION = '1.1'
 
 from datetime import datetime, timedelta, timezone
 import json
@@ -123,7 +123,14 @@ def state():
                     "FROM batches WHERE process = ANY(%s)) t WHERE rn <= %s", (mine, mine, RECENT_PER_PROCESS))
         nos = [r["batch_no"] for r in cur.fetchall()]
         batches = fetch_batches(cur, nos=nos, full_all=False)
-        cur.execute("SELECT * FROM samples WHERE area = '' AND batch_no = ANY(%s) ORDER BY id", (nos,))
+        visible_areas = allowed_areas(u)
+        if u["role"] in (PROD | {"qc", "qc_supervisor"}):
+            cur.execute("SELECT sm.* FROM samples sm LEFT JOIN batches bb ON bb.batch_no=sm.batch_no "
+                        "WHERE (sm.area='' AND sm.batch_no=ANY(%s)) OR sm.area=ANY(%s) OR sm.sample_source IN ('Tank','Other') ORDER BY sm.id",
+                        (nos, visible_areas))
+        else:
+            cur.execute("SELECT sm.* FROM samples sm LEFT JOIN batches bb ON bb.batch_no=sm.batch_no "
+                        "WHERE (sm.area='' AND sm.batch_no=ANY(%s)) OR sm.area=ANY(%s) OR sm.sample_source IN ('Tank','Other') ORDER BY sm.id", (nos, visible_areas))
         samples = [sample_out(r) for r in cur.fetchall()]
         cur.execute("SELECT * FROM (SELECT * FROM material_transactions ORDER BY at DESC, id DESC LIMIT 100) t ORDER BY at, id")
         mats = [{"name": r["name"], "type": r["type"], "qty": num(r["qty"]), "batch": r["batch_no"] or "",

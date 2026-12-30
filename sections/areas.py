@@ -3,7 +3,7 @@
 # OWNS: Shared Column/Flaker data: area data, settings, sample sending, snapshots, area report, overlap list, area alerts.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Column and Flaker (shared)'
-VERSION = '1.0'
+VERSION = '1.5'
 
 import json
 import re
@@ -40,7 +40,7 @@ NEEDS_FROM = {
     'e1': ['ui_settings'],
     'column': ['_active_col_batch', 'col_batch_out', 'col_out', 'col_params', 'col_reading_out'],
     'flaker': ['default_flaker_comps', 'flaker_totals', 'flk_batch_no', 'grade_out'],
-    'qc': ['sample_out'],
+    'qc': ['sample_out', 'snapshot_area_spec', 'hist'],
     'masterlists': ['names_ok'],
 }
 
@@ -87,14 +87,27 @@ def area_comps(cur, area, equip):
             raise ApiError("Column %s not found." % equip, 404)
         lst = r["comps"] or []
     else:
-        cur.execute("SELECT comps FROM flaker_grades WHERE name=%s", (equip,))
+        cur.execute("SELECT comps, camphor_purity_target FROM flaker_grades WHERE name=%s AND active", (equip,))
         r = cur.fetchone()
         if not r:
-            raise ApiError("Flaker grade %s not found." % equip, 404)
-        lst = r["comps"] or default_flaker_comps(cur)
+            raise ApiError("Active Flaker grade %s not found." % equip)
+        # Grade-specific limits override the common list. Older grades without
+        # their own list use the Admin default, then the shared QC master.
+        lst = list(r["comps"] or [])
+        if not lst:
+            lst = default_flaker_comps(cur)
+        if not lst:
+            cur.execute("SELECT name, lo, hi FROM master_items WHERE kind='qc' AND active ORDER BY lower(name)")
+            lst = [{"n": x["name"], "min": num(x["lo"]), "max": num(x["hi"])} for x in cur.fetchall()]
+        if r["camphor_purity_target"] is not None:
+            cam = next((x for x in lst if "camphor" in x["n"].lower()), None)
+            if not cam:
+                raise ApiError("Add a Camphor component to the Flaker grade or Admin default component list before setting a Flaker purity target.")
+            cam["min"] = float(r["camphor_purity_target"])
+            cam["required"] = True
     if not lst:
         raise ApiError("Admin has not defined the analysis components for %s %s yet." % (area, equip))
-    return [c["n"] for c in lst], {c["n"]: {"min": c.get("min"), "max": c.get("max")} for c in lst}
+    return [c["n"] for c in lst], {c["n"]: {"min": c.get("min"), "max": c.get("max"), "required": bool(c.get("required"))} for c in lst}
 
 def shift_start(now):
     now = now.astimezone(IST)
@@ -162,7 +175,8 @@ def area_data():
             gr = cur.fetchall()
             out["grades"] = [grade_out(r) for r in gr]
             out["monthCodes"] = month_codes(cur)
-            out["defComps"] = default_flaker_comps(cur)
+            cur.execute("SELECT name, lo, hi FROM master_items WHERE kind='qc' AND active ORDER BY lower(name)")
+            out["defComps"] = [{"n": r["name"], "min": num(r["lo"]), "max": num(r["hi"])} for r in cur.fetchall()]
             cur.execute("SELECT * FROM flaker_entries ORDER BY at DESC, id DESC OFFSET %s LIMIT %s", (off, lim + 1))
             more = cur.fetchall()
             ents = more[:lim]
@@ -229,6 +243,21 @@ def area_send_sample():
     _past(sent)
     rmk = str(b.get("remark") or "").strip()[:500]
     equip = str(b.get("equip") or "")
+    sample_type = str(b.get("sampleType") or "").strip()
+    if area == "Column":
+        if sample_type not in ("Top", "Feed", "Reflux", "Bottom"):
+            raise ApiError("Select a Column sample type: Top, Feed, Reflux or Bottom.")
+    else:
+        if not sample_type:
+            raise ApiError("Enter the Flaker sample type (for example, Feed).")
+        if len(sample_type) > 80:
+            raise ApiError("Sample type is too long.")
+    product = ""
+    process_name = str(b.get("process") or "").strip()
+    if area == "Column":
+        process_name = process_name or "Recovery"
+        if process_name != "Recovery":
+            raise ApiError("Select the supported Column process: Recovery.")
     with db() as conn:
         cur = conn.cursor()
         if area == "Column":
@@ -244,6 +273,7 @@ def area_send_sample():
             if sent < ab["start_at"]:
                 raise ApiError("Sample time is before the batch start.")
             bno = ab["batch_no"]
+            product = ab.get("product") or ""
         else:
             cur.execute("SELECT * FROM flaker_grades WHERE name=%s", (equip,))
             r = cur.fetchone()
@@ -252,9 +282,13 @@ def area_send_sample():
             if not r["active"]:
                 raise ApiError("Grade %s is disabled by Admin." % equip)
             bno = flk_batch_no(cur, r, sent)
-        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator) VALUES (%s,%s,%s,'Sent',%s,%s,%s,%s) RETURNING id",
-                    (bno, sent, u["id"], rmk, area, equip, op_name(cur, u["id"])))
+            product = equip
+        snap = snapshot_area_spec(cur, area, equip)
+        cur.execute("INSERT INTO samples (batch_no,sample_type,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot,sample_source,product_name,sample_process) "
+                    "VALUES (%s,%s,%s,%s,'Sent',%s,%s,%s,%s,%s::jsonb,%s,%s,%s) RETURNING id",
+                    (bno, sample_type, sent, u["id"], rmk, area, equip, op_name(cur, u["id"]), json.dumps(snap), area, product, process_name))
         sid = cur.fetchone()["id"]
+        hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "area": area, "equip": equip, "batch": bno}, rmk)
         auto_close(cur, "sample_due", bno, note="Sample sent by " + u["id"])
         audit(cur, "SAMPLE SENT", "%s %s %s: sample #%s sent to QC%s" % (area, equip, bno, sid, (" | remark: " + rmk) if rmk else ""))
     return jsonify({"ok": True, "id": sid, "batchNo": bno})

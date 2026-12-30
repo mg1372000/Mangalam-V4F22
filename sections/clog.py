@@ -4,7 +4,7 @@
 #       daily totals and sign order, and the in-process analysis (Table 01) that reads its results from QC.
 # To change this section: replace only this file (plus schema/140_clog.sql) and bump VERSION.
 SECTION = 'Column log sheet'
-VERSION = '1.0'
+VERSION = '1.2'
 
 import json
 import re
@@ -12,7 +12,11 @@ from datetime import date as _date, datetime, timedelta
 from flask import jsonify, request
 
 from core import app
-from core import (ApiError, IST, PROD, audit, db, now_ist, out_iso, parse_ts, require, sign)
+from core import (ApiError, IST, PROD, audit, check_area, db, now_ist, out_iso, parse_ts, require, sign)
+
+NEEDS_FROM = {
+    'qc': ['snapshot_clog_spec', 'hist'],
+}
 
 UNITS = ("Kg/Hr", "°C", "mmHg", "%", "Kg", "bar")
 ENTRY = {"operator", "supervisor", "admin"}
@@ -74,7 +78,7 @@ def clog_startup(cur):
 def col_out(r):
     return {"id": r["id"], "name": r["name"], "reviewer": r["reviewer"], "active": r["active"], "params": r["params"], "shifts": r["shifts"],
             "totals": r["totals"], "comps": r["comps"], "sums": r.get("sums") or [], "signoff": r["signoff"], "version": r["version"],
-            "updatedBy": r["updated_by"], "updatedAt": out_iso(r["updated_at"])}
+            "updatedBy": r["updated_by"], "updatedAt": out_iso(r["updated_at"]), "equipmentName": r.get("equipment_name")}
 
 def sum_eval(x, comps):
     """One highlighted sum of analysis components. ok: None = no specification, True = met, False = NOT met."""
@@ -167,8 +171,12 @@ def clean_column(c, existing_ids, editing):
             raise ApiError("%s: lower limit is above the upper limit." % sn)
         sums.append({"name": sn, "parts": parts, "op": op, "lo": lo if op in ("NLT", "RANGE") else None, "hi": hi if op in ("NMT", "RANGE") else None})
     so = c.get("signoff") or {}
+    equipment_name = str(c.get("equipmentName") or "").strip()
+    if len(equipment_name) > 30:
+        raise ApiError("Column Master name is too long.")
     return {"id": cid, "name": nm, "reviewer": rv, "active": bool(c.get("active", True)), "params": params, "shifts": shifts, "totals": totals,
-            "comps": comps, "sums": sums, "signoff": {"chk": so.get("chk") is not False, "qa": so.get("qa") is not False}}
+            "comps": comps, "sums": sums, "signoff": {"chk": so.get("chk") is not False, "qa": so.get("qa") is not False},
+            "equipmentName": equipment_name}
 
 @app.route("/api/clog/columns")
 def clog_columns():
@@ -177,9 +185,11 @@ def clog_columns():
         cur = conn.cursor()
         cur.execute("SELECT * FROM clog_columns ORDER BY sort, id")
         rows = [col_out(r) for r in cur.fetchall()]
+        cur.execute("SELECT name FROM col_equipment ORDER BY name")
+        equipment_options = [r["name"] for r in cur.fetchall()]
     if u["role"] != "admin":
         rows = [r for r in rows if r["active"]]
-    return jsonify({"columns": rows, "units": list(UNITS)})
+    return jsonify({"columns": rows, "units": list(UNITS), "equipmentOptions": equipment_options})
 
 @app.route("/api/clog/column", methods=["POST"])
 def clog_save_column():
@@ -195,6 +205,14 @@ def clog_save_column():
         ids = {r["id"] for r in cur.fetchall()}
         orig = str(b.get("originalId") or "")
         c = clean_column(b.get("column") or {}, ids - ({orig} if orig else set()), bool(orig))
+        if c["equipmentName"]:
+            # Lock the master row so concurrent admins cannot both pass the duplicate check.
+            cur.execute("SELECT name FROM col_equipment WHERE name=%s FOR UPDATE", (c["equipmentName"],))
+            if not cur.fetchone():
+                raise ApiError("Selected Column Master record was not found.")
+            cur.execute("SELECT id FROM clog_columns WHERE equipment_name=%s AND id<>%s", (c["equipmentName"], c["id"]))
+            if cur.fetchone():
+                raise ApiError("This Column Master record is already linked to another logsheet.")
         old = None
         if orig:
             cur.execute("SELECT * FROM clog_columns WHERE id=%s FOR UPDATE", (orig,))
@@ -204,23 +222,29 @@ def clog_save_column():
             if orig != c["id"]:
                 raise ApiError("A saved column keeps its ID. Use Duplicate to create a new one.")
         if old:
-            same = all(json.dumps(old[k], sort_keys=True) == json.dumps(c[k], sort_keys=True) for k in ("params", "shifts", "totals", "comps", "sums", "signoff")) \
+            same = (
+                all(json.dumps(old[k], sort_keys=True) == json.dumps(c[k], sort_keys=True) for k in ("params", "shifts", "totals", "comps", "sums", "signoff"))
                 and old["name"] == c["name"] and old["reviewer"] == c["reviewer"] and old["active"] == c["active"]
+                and (old.get("equipment_name") or "") == c["equipmentName"]
+            )
             if same:
                 raise ApiError("No changes.")
             ver = old["version"] + 1
+            old_equipment = old.get("equipment_name") or ""
             cur.execute("UPDATE clog_columns SET name=%s,reviewer=%s,active=%s,params=%s,shifts=%s,totals=%s,comps=%s,sums=%s,signoff=%s,version=%s,"
-                        "updated_by=%s,updated_at=now() WHERE id=%s",
+                        "updated_by=%s,updated_at=now(),equipment_name=%s WHERE id=%s",
                         (c["name"], c["reviewer"], c["active"], json.dumps(c["params"]), json.dumps(c["shifts"]), json.dumps(c["totals"]),
-                         json.dumps(c["comps"]), json.dumps(c["sums"]), json.dumps(c["signoff"]), ver, sg["id"], c["id"]))
+                         json.dumps(c["comps"]), json.dumps(c["sums"]), json.dumps(c["signoff"]), ver, sg["id"], c["equipmentName"] or None, c["id"]))
             summ = "Column %s edited (version %d)" % (c["id"], ver)
+            if old_equipment != c["equipmentName"]:
+                summ += " · Column Master link: %s → %s" % (old_equipment or "none", c["equipmentName"] or "none")
         else:
             ver = 1
             cur.execute("SELECT COALESCE(max(sort),0)+1 AS n FROM clog_columns")
-            cur.execute("INSERT INTO clog_columns (id,name,reviewer,active,params,shifts,totals,comps,sums,signoff,sort,updated_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,"
-                        "(SELECT COALESCE(max(sort),0)+1 FROM clog_columns),%s)",
+            cur.execute("INSERT INTO clog_columns (id,name,reviewer,active,params,shifts,totals,comps,sums,signoff,sort,updated_by,equipment_name) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,"
+                        "(SELECT COALESCE(max(sort),0)+1 FROM clog_columns),%s,%s)",
                         (c["id"], c["name"], c["reviewer"], c["active"], json.dumps(c["params"]), json.dumps(c["shifts"]), json.dumps(c["totals"]),
-                         json.dumps(c["comps"]), json.dumps(c["sums"]), json.dumps(c["signoff"]), sg["id"]))
+                         json.dumps(c["comps"]), json.dumps(c["sums"]), json.dumps(c["signoff"]), sg["id"], c["equipmentName"] or None))
             summ = "Column %s added" % c["id"]
         cur.execute("INSERT INTO clog_changes (column_id,version,summary,reason,by_user) VALUES (%s,%s,%s,%s,%s)", (c["id"], ver, summ, reason[:300], sg["id"]))
         audit(cur, "COLUMN LOG SETTINGS", "%s | %s" % (summ, reason[:200]))
@@ -412,19 +436,21 @@ def clog_sample():
     d = _day(b.get("date"))
     with db() as conn:
         cur = conn.cursor()
+        check_area(u, "Column")
         c = _col(cur, str(b.get("column") or ""))
         if not c["comps"]:
             raise ApiError("Admin has not defined the analysis components for %s yet." % c["id"])
-        # QC enters results through the Column area: make sure the column exists there with the same components
-        cur.execute("INSERT INTO col_equipment (name,active,comps) VALUES (%s,TRUE,%s) ON CONFLICT (name) DO UPDATE SET comps=EXCLUDED.comps",
-                    (c["id"], json.dumps([{"n": x, "min": None, "max": None} for x in c["comps"]])))
+        # Never write logsheet components back to Column Master: that would erase its QC limits.
+        snap = snapshot_clog_spec(cur, c)
         ref = "LOG/%s/%s" % (c["id"], d.isoformat())
         rmk = str(b.get("remark") or "").strip()[:300]
         cur.execute("SELECT emp_name FROM app_users WHERE id=%s", (u["id"],))
         r0 = cur.fetchone()
-        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator) VALUES (%s,now(),%s,'Sent',%s,'Column',%s,%s) RETURNING id",
-                    (ref, u["id"], rmk, c["id"], (r0 and r0["emp_name"]) or u["id"]))
+        cur.execute("INSERT INTO samples (batch_no,sent_at,sent_by,status,sent_remark,area,equip,operator,spec_snapshot,sample_source) "
+                    "VALUES (%s,now(),%s,'Sent',%s,'Column',%s,%s,%s::jsonb,'Column') RETURNING id",
+                    (ref, u["id"], rmk, c["id"], (r0 and r0["emp_name"]) or u["id"], json.dumps(snap)))
         sid = cur.fetchone()["id"]
+        hist(cur, sid, u["id"], "SENT", None, {"status": "Sent", "area": "Column", "equip": c["id"], "batch": ref}, rmk)
         audit(cur, "SAMPLE SENT", "Column %s log %s: sample #%s sent to QC" % (c["id"], d.isoformat(), sid))
     return jsonify({"ok": True, "id": sid})
 

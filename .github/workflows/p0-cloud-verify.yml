@@ -1,0 +1,274 @@
+name: P0 Cloud Verification
+
+on:
+  push:
+    branches:
+      - p0-sample-management
+      - 'perf/**'
+    paths:
+      - "app.py"
+      - "core.py"
+      - "sections/**"
+      - "schema/**"
+      - "requirements.txt"
+      - "test_session_revocation.py"
+      - "test_*.py"
+      - "loadtest.py"
+      - "ui_*.py"
+      - "mpin_patch.py"
+      - "pdefs.py"
+      - "static/**"
+      - "TESTING.md"
+      - ".github/workflows/p0-cloud-verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p0-cloud-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-and-session:
+    name: Source compile and session security unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout P0
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compile application and section modules
+        run: python -m compileall -q app.py core.py sections loadtest.py
+
+      - name: Run database-independent session security tests
+        env:
+          SECRET_KEY: ci-session-test-only
+        run: python -m unittest -v test_session_revocation
+
+      - name: Record tested revision
+        if: always()
+        run: |
+          echo "Tested P0 revision: $GITHUB_SHA"
+          python --version
+
+  postgres-regression:
+    name: PostgreSQL 16 API and regression suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout P0
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install application and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-client-16
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Configure disposable PostgreSQL 16
+        run: |
+          sudo sed -i "s/^#\\?port = .*/port = 5433/" /etc/postgresql/16/main/postgresql.conf
+          sudo sed -i "s/^#\\?unix_socket_directories = .*/unix_socket_directories = '\\/tmp'/" /etc/postgresql/16/main/postgresql.conf
+          echo "local all all trust" | sudo tee /etc/postgresql/16/main/pg_hba.conf
+          sudo pg_ctlcluster 16 main restart
+          sudo -u postgres psql -h /tmp -p 5433 -c "CREATE ROLE pgtest WITH LOGIN SUPERUSER;"
+          pg_isready -h /tmp -p 5433 -U pgtest
+
+      - name: Run isolated PostgreSQL API suites
+        env:
+          PGHOST: /tmp
+          PGPORT: "5433"
+          PGUSER: pgtest
+          PGPASSWORD: ""
+          SECRET_KEY: ci-only-not-for-production
+        shell: bash
+        run: |
+          set -euo pipefail
+          FAILURES=0
+          run_suite() {
+            suite="$1"
+            db="$2"
+            echo "::group::${suite} on fresh database ${db}"
+            dropdb --if-exists --host=/tmp --port=5433 --username=pgtest "$db"
+            createdb --host=/tmp --port=5433 --username=pgtest "$db"
+            archive_db="${db}_archive"
+            dropdb --if-exists --host=/tmp --port=5433 --username=pgtest "$archive_db"
+            createdb --host=/tmp --port=5433 --username=pgtest "$archive_db"
+            psql --set ON_ERROR_STOP=1 --host=/tmp --port=5433 --username=pgtest --dbname="$archive_db" --file=archive_schema.sql
+            set +e
+            TDB="$db" ARCHIVE_DATABASE_URL="postgresql://pgtest@/${archive_db}?host=/tmp&port=5433" python "$suite" 2>&1 | tee "/tmp/${suite}.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|^[0-9]+ checks, [1-9][0-9]* failed$' "/tmp/${suite}.log"; then
+              echo "::error::${suite} failed; continuing with remaining suites"
+              FAILURES=1
+            fi
+            echo "::endgroup::"
+          }
+          run_suite test_fix4.py p0_fix4
+          run_suite test_b.py p0_test_b
+          run_suite test_f22.py p0_test_f22
+          run_suite test_f9.py p0_test_f9
+          run_suite test_f11.py p0_test_f11
+          run_suite test_f20.py p0_test_f20
+          run_suite test_c.py p0_test_c
+          run_suite test_sm.py p0_test_sm
+          run_suite test_unified_samples.py p0_unified_samples
+          run_suite test_batch_number_edit.py p0_batch_number_edit
+          run_suite test_corr_batches.py p0_corr_batches
+          run_suite test_urgent.py p0_urgent
+          run_suite test_c2.py p0_test_c2
+          run_suite test_cf.py p0_test_cf
+          run_suite test_d1.py p0_test_d1
+          run_suite test_d2.py p0_test_d2
+          run_suite test_e1.py p0_test_e1
+          run_suite test_f2.py p0_test_f2
+          run_suite test_f3.py p0_test_f3
+          run_suite test_p2.py p0_test_p2
+          run_suite test_p3.py p0_test_p3
+          run_suite test_s3.py p0_test_s3
+          run_suite test_clog.py p0_test_clog
+          run_suite test_bmr_full.py p0_bmr_full
+          run_suite test_merge_fixes.py p0_merge_fixes
+          exit "$FAILURES"
+
+      - name: PostgreSQL diagnostics
+        if: failure()
+        run: |
+          sudo journalctl -u postgresql --no-pager -n 200
+          sudo -u postgres psql -h /tmp -p 5433 -c "\\l" || true
+
+  browser-regression:
+    name: Chromium browser regression suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout P0
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install PostgreSQL, PDF and application dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-client-16 poppler-utils
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+
+      - name: Configure disposable PostgreSQL 16
+        run: |
+          sudo sed -i "s/^#\\?port = .*/port = 5433/" /etc/postgresql/16/main/postgresql.conf
+          sudo sed -i "s/^#\\?unix_socket_directories = .*/unix_socket_directories = '\\/tmp'/" /etc/postgresql/16/main/postgresql.conf
+          echo "local all all trust" | sudo tee /etc/postgresql/16/main/pg_hba.conf
+          sudo pg_ctlcluster 16 main restart
+          sudo -u postgres psql -h /tmp -p 5433 -c "CREATE ROLE pgtest WITH LOGIN SUPERUSER;"
+          pg_isready -h /tmp -p 5433 -U pgtest
+
+      - name: Run browser regression suites against fresh databases
+        env:
+          PGHOST: /tmp
+          PGPORT: "5433"
+          PGUSER: pgtest
+          PGDB: cfui
+          DB_HOST: /tmp
+          DB_PORT: "5433"
+          DB_USER: pgtest
+          DB_NAME: cfui
+          SECRET_KEY: ci-only-not-for-production
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROME="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          run_browser_suite() {
+            suite="$1"
+            echo "::group::${suite} on fresh browser database"
+            if [ -f /tmp/mangalam-server.pid ]; then
+              kill "$(cat /tmp/mangalam-server.pid)" 2>/dev/null || true
+              rm -f /tmp/mangalam-server.pid
+            fi
+            dropdb --if-exists --host=/tmp --port=5433 --username=pgtest cfui
+            createdb --host=/tmp --port=5433 --username=pgtest cfui
+            DB_HOST=/tmp DB_PORT=5433 DB_USER=pgtest DB_NAME=cfui SECRET_KEY=ci-only-not-for-production \
+              nohup python -c "import app; from waitress import serve; serve(app.app, host='127.0.0.1', port=5055)" > "/tmp/mangalam-server.log" 2>&1 &
+            echo $! > /tmp/mangalam-server.pid
+            ready=0
+            for i in $(seq 1 40); do
+              if curl --fail --silent http://127.0.0.1:5055/ >/dev/null; then ready=1; break; fi
+              sleep 1
+            done
+            if [ "$ready" -ne 1 ]; then
+              cat /tmp/mangalam-server.log
+              echo "::error::Mangalam app did not start for ${suite}"
+              exit 1
+            fi
+            set +e
+            PGHOST=/tmp PGDB=cfui CHROME="$CHROME" python "$suite" 2>&1 | tee "/tmp/${suite}.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            kill "$(cat /tmp/mangalam-server.pid)" 2>/dev/null || true
+            rm -f /tmp/mangalam-server.pid
+            if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|^[0-9]+ checks, [1-9][0-9]* failed$' "/tmp/${suite}.log"; then
+              echo "::error::${suite} failed; see captured output"
+              exit 1
+            fi
+            echo "::endgroup::"
+          }
+          run_browser_suite ui_b.py
+          run_browser_suite ui_dev123.py
+          run_browser_suite ui_fix4.py
+          run_browser_suite ui_unified_samples.py
+          run_browser_suite ui_c.py
+          run_browser_suite ui_c2.py
+          run_browser_suite ui_c3.py
+          run_browser_suite ui_clog.py
+          run_browser_suite ui_d1.py
+          run_browser_suite ui_d2.py
+          run_browser_suite ui_e1.py
+          run_browser_suite ui_f1.py
+          run_browser_suite ui_f20.py
+          run_browser_suite ui_f3.py
+          run_browser_suite ui_f7.py
+          run_browser_suite ui_p3.py
+          run_browser_suite ui_sm.py
+          run_browser_suite ui_corr_batches.py
+          run_browser_suite ui_times4.py
+
+      - name: Browser and server diagnostics
+        if: failure()
+        run: |
+          cat /tmp/mangalam-server.log || true
+          sudo journalctl -u postgresql --no-pager -n 200

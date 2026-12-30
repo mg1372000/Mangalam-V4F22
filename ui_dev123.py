@@ -31,6 +31,19 @@ def proc(p, name):
 
 
 def new_form(p):
+    modal_state = "() => [...document.querySelectorAll('.modalbg')].map(m => ({id:m.id,cls:m.className,display:getComputedStyle(m).display,visible:!!m.getClientRects().length,text:(m.innerText||'').slice(0,160)}))"
+    print("MODALS BEFORE NEW BATCH", p.evaluate(modal_state), flush=True)
+    try:
+        p.wait_for_function("() => [...document.querySelectorAll('.modalbg')].every(m => !m.getClientRects().length)", timeout=15000)
+    except Exception:
+        print("MODAL WAIT DIAGNOSTIC", {
+            "modals": p.evaluate(modal_state),
+            "user": p.evaluate("() => typeof ME==='undefined'||!ME ? null : {id:ME.id,role:ME.role,mustChange:ME.mustChange,mpinSet:ME.mpinSet}"),
+            "loginGate": p.evaluate("() => ({display:getComputedStyle(document.querySelector('#loginGate')).display,error:document.querySelector('#loginError')?.textContent})"),
+            "modalBody": p.locator("#modalBody").inner_text() if p.locator("#modalBody").count() else "",
+            "askBody": p.locator("#askBody").inner_text() if p.locator("#askBody").count() else "",
+        }, flush=True)
+        raise
     p.click("#ebList button:has-text('New Batch')"); wait(p, 1000)
 
 
@@ -56,9 +69,17 @@ with sync_playwright() as pw:
     p.on("pageerror", lambda e: errs.append(str(e)))
     p.on("dialog", lambda d: (DLG.append(d.message), d.accept()))
     p.goto(URL); p.fill("#loginUser", "admin"); p.fill("#loginPass", "admin123"); p.click("#loginGate button.btn"); wait(p)
-    p.fill("#cpOld", "admin123"); p.fill("#cpNew", "admin1239x"); p.fill("#cpNew2", "admin1239x"); p.click("#modalBody button.btn"); wait(p, 1500)
+    p.fill("#cpOld", "admin123"); p.fill("#cpNew", "admin1239x"); p.fill("#cpNew2", "admin1239x"); p.click("#modalBody button.btn")
+    p.wait_for_function("() => document.querySelector('#loginGate').style.display !== 'none' && document.querySelector('#loginError').textContent.includes('Please sign in again')")
+    p.fill("#loginUser", "admin"); p.fill("#loginPass", "admin1239x"); p.click("#loginGate button.btn")
+    p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
+    ok("M1: password change revokes old session and re-login establishes a non-mandatory session", p.evaluate("ME.mustChange") is False)
+    p.wait_for_selector("#mpOld", state="visible", timeout=5000)
     if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
-        p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "4827"); p.fill("#mpNew2", "4827"); p.click("#modalBody button.btn"); wait(p)
+        p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "628419"); p.fill("#mpNew2", "628419"); p.click("#modalBody button.btn")
+        p.wait_for_function("() => !document.querySelector('#mpOld') || !document.querySelector('#mpOld').getClientRects().length", timeout=10000)
+        p.wait_for_function("() => [...document.querySelectorAll('.modalbg')].every(m => !m.getClientRects().length)", timeout=15000)
+        wait(p, 800)
 
     print("--- Task 1: create / edit / view / resume")
     batches = {}
@@ -119,7 +140,7 @@ with sync_playwright() as pw:
     def save_version(note):
         d = api(p, "GET", "/api/bmr/masters")["masters"]["Isomerisation"]["data"]
         d["header"]["notes"] = note
-        return api(p, "POST", "/api/bmr/master", {"process": "Isomerisation", "data": d, "reason": note, "secret": "4827"})["version"]
+        return api(p, "POST", "/api/bmr/master", {"process": "Isomerisation", "data": d, "reason": note, "secret": "628419"})["version"]
 
     v1 = save_version("Approved instruction A")
     new_form(p)
@@ -161,7 +182,7 @@ with sync_playwright() as pw:
     ok("the Now button saves the time", sx["steps"]["0"].get("to"), (sx, DLG))
 
     op_key = p.evaluate("E2.md.stepSigns[0].key")
-    api(p, "POST", "/api/bmr/batch/" + nb + "/sign", {"target": "step:0:" + op_key, "secret": "4827"})
+    api(p, "POST", "/api/bmr/batch/" + nb + "/sign", {"target": "step:0:" + op_key, "secret": "628419"})
     sig = bmr(p, nb)["extra"]["steps"]["0"][op_key]
     p.evaluate("n=>e2Open(n,'3')", nb); wait(p, 1500)
     p.fill("#rdT2", "141")

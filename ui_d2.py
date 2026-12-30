@@ -11,7 +11,8 @@ def http(m, path, body=None, tok=None):
     except urllib.error.HTTPError as e: return json.load(e)
 adm = http("POST", "/api/login", {"id": "admin", "password": "admin123"})["token"]
 http("POST", "/api/change-password", {"old": "admin123", "new": "admin1239x"}, adm)
-http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "4827"}, adm)
+adm = http("POST", "/api/login", {"id": "admin", "password": "admin1239x"})["token"]   # the change ended the old session
+http("POST", "/api/mpin/set", {"password": "admin1239x", "mpin": "482715"}, adm)
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-proxy-server"])
     ctx = b.new_context(viewport={"width": 1400, "height": 1200}); p = ctx.new_page()
@@ -20,7 +21,7 @@ with sync_playwright() as pw:
     ok("menu has Master Data and no BMR Master / Admin Settings", p.locator("#nav button:has-text('Master Data')").count() == 1 and p.locator("#nav button:has-text('BMR Master')").count() == 0 and p.locator("#nav button:has-text('Admin Settings')").count() == 0)
     p.click("#nav button[data-page=settings]"); p.wait_for_timeout(900)
     tiles = p.locator("#mdHome button.panel").all_inner_texts()
-    ok("big tiles incl. Logsheet", len(tiles) == 8 and all(any(w in t for t in tiles) for w in ["Display", "Master Lists", "BMR Documents", "Column", "Users", "Backup", "QC Analysts"]), tiles)
+    ok("big tiles incl. Logsheet", len(tiles) == 10 and all(any(w in t for t in tiles) for w in ["Display", "Master Lists", "BMR Documents", "Column", "Users", "Backup", "QC Analysts"]), tiles)
     p.click("#mdHome button:has-text('Master Lists')"); p.wait_for_timeout(1200)
     ok("master lists show QC components with Camphene", "Camphene" in p.locator("#mdLists").inner_text())
     ok("back button visible, tiles hidden", p.locator("#mdBar").is_visible() and not p.locator("#mdHome").is_visible())

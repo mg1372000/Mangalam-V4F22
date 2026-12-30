@@ -34,9 +34,17 @@ with sync_playwright() as pw:
     p.on("pageerror", lambda e: errs.append(str(e)))
     p.on("dialog", lambda d: (DLG.append(d.message), d.accept()))
     p.goto(URL); p.fill("#loginUser", "admin"); p.fill("#loginPass", "admin123"); p.click("#loginGate button.btn"); wait(p)
-    p.fill("#cpOld", "admin123"); p.fill("#cpNew", "admin1239x"); p.fill("#cpNew2", "admin1239x"); p.click("#modalBody button.btn"); wait(p, 1500)
-    if p.locator("#mpOld").count() and p.locator("#mpOld").is_visible():
-        p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "4827"); p.fill("#mpNew2", "4827"); p.click("#modalBody button.btn"); wait(p)
+    p.fill("#cpOld", "admin123"); p.fill("#cpNew", "admin1239x"); p.fill("#cpNew2", "admin1239x"); p.click("#modalBody button.btn")
+    p.wait_for_function("() => document.querySelector('#loginGate').style.display !== 'none' && document.querySelector('#loginError').textContent.includes('Please sign in again')")
+    p.fill("#loginUser", "admin"); p.fill("#loginPass", "admin1239x"); p.click("#loginGate button.btn")
+    p.wait_for_function("() => typeof ME !== 'undefined' && ME && ME.mustChange === false && document.querySelector('#loginGate').style.display === 'none'")
+    ok("M1: password change revokes old session and re-login establishes a non-mandatory session", p.evaluate("ME.mustChange") is False)
+    p.wait_for_selector("#mpOld", state="visible", timeout=5000)
+    p.fill("#mpOld", "admin1239x"); p.fill("#mpNew", "628419"); p.fill("#mpNew2", "628419")
+    p.click("#modalBody button.btn")
+    p.wait_for_function("() => !document.querySelector('#mpOld') || !document.querySelector('#mpOld').getClientRects().length", timeout=10000)
+    p.wait_for_function("() => ME && ME.mpinSet === true", timeout=5000)
+    ok("M1: MPIN setup completed before correction tests", p.evaluate("ME.mpinSet") is True)
 
     def start(reactor):
         body = {"reactor": reactor, "operator": "admin", "shift": "A", "startAt": "2026-12-17T06:00", "checklistDone": True,
@@ -58,9 +66,29 @@ with sync_playwright() as pw:
         return p.locator("#askModal").is_visible()
 
     def sign_modal(reason):
-        p.fill("#ak_reason", reason); p.fill("#ak_password", "4827"); p.click("#akOk"); wait(p, 2000)
+        p.fill("#ak_reason", reason); p.fill("#ak_password", "628419"); p.click("#akOk"); wait(p, 2000)
 
     no = start("R-301F")
+    sent = api(p, "POST", "/api/batches/" + no + "/samples", {"sentAt": p.evaluate("nowLocal()"), "remark": "sample detail card test"})
+    assert "ERROR" not in sent, sent
+    p.evaluate("loadState()"); wait(p, 1000)
+    p.click("#nav button[data-page=samples]"); wait(p, 1200)
+    sample_link = p.locator("#smList button[data-sample-id='%d']" % sent["id"])
+    sample_no = sql("SELECT sample_no FROM samples WHERE id=%d" % sent["id"])
+    p.fill("#smFQ", str(sample_no)); wait(p, 400)
+    ok("Samples search finds a sample by its Sample No.", sample_link.count() == 1 and p.locator("#smList button[data-sample-id]").count() == 1, sample_no)
+    p.fill("#smFQ", ""); wait(p, 400)
+    ok("sample number is a clickable link from the main Samples list", sample_link.count() == 1)
+    if sample_link.count():
+        sample_link.click(); wait(p, 400)
+        card = p.locator("#modal").inner_text()
+        ok("sample detail card shows identity, sender, status and workflow steps",
+           p.locator("#modal").is_visible() and "Sent by" in card and "Received by" in card and
+           "Result entered" in card and "QC approval" in card and "Sent" in card, card[:700])
+        p.click("#modal button:has-text('Changes / history')"); wait(p, 500)
+        ok("sample card opens the existing sample history", p.locator("#modal").is_visible() and "Changes to sample" in p.inner_text("#modal"))
+        p.click("#modal button:has-text('Close')"); wait(p, 300)
+    p.click("#nav button[data-page=batch]"); wait(p, 1000)
     step = lambda: (api(p, "GET", "/api/bmr/batch/" + no)["extra"].get("steps") or {}).get("0") or {}
     corr = lambda: api(p, "GET", "/api/bmr/batch/" + no)["extra"].get("corrections", [])
     rec = lambda k: sql("SELECT to_char(%s,'YYYY-MM-DD\"T\"HH24:MI') FROM batches WHERE batch_no='%s'" % (k, no))
@@ -70,7 +98,7 @@ with sync_playwright() as pw:
     now("e2f0")
     f1 = step().get("from")
     ok("A1 Now on an EMPTY time saves with one click, no prompt", bool(f1) and not modal(), (f1, modal()))
-    r_ = api(p, "POST", "/api/bmr/batch/" + no + "/entry", {"op": "stepTime", "index": 0, "key": "from", "value": "2026-12-05T08:00", "reason": "test setup", "secret": "4827"})
+    r_ = api(p, "POST", "/api/bmr/batch/" + no + "/entry", {"op": "stepTime", "index": 0, "key": "from", "value": "2026-12-05T08:00", "reason": "test setup", "secret": "628419"})
     f1 = step().get("from"); opn(no, "2")
     now("e2f0")
     ok("A2 Now on a RECORDED time asks for a reason + MPIN first", modal())

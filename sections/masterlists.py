@@ -3,7 +3,7 @@
 # OWNS: Shared lists of QC components, equipment and materials; picking rules; rename that shows the new name everywhere.
 # To change this section: replace only this file (plus schema/120_master_lists.sql and static/js/90_master_data.js) and bump VERSION.
 SECTION = 'Master lists'
-VERSION = '1.0'
+VERSION = '1.4'
 
 import json
 import pdefs
@@ -14,6 +14,30 @@ NEEDS_FROM = {}
 
 COL_DEFAULTS = ["Acetic Acid", "Xylene", "Tricyclene", "Camphene", "Low boilers", "IFA", "IBA", "HB"]   # = DEFAULT list of a new Column
 KINDS = {"qc": "QC component", "equip": "Equipment", "material": "Material", "test": "Extra test"}
+
+# Approved canonical QC component master (aliases remain untouched in historical/configured data).
+QC_CANONICAL_COMPONENTS = (
+    "Acetic Acid (Acid)",
+    "Alpha Pinene fixed",
+    "Beta Pinene",
+    "Borneol (BO)",
+    "Camphene (Camphene fixed)",
+    "Camphor (Camphor fixed)",
+    "Carene",
+    "Dipentene",
+    "High Boilers (HB)",
+    "Isoborneol (IBO)",
+    "Isobornyl Acetate (IBA)",
+    "Isobornyl Formate (IFA)",
+    "Isofenchol (IFA-OL, IF-ol)",
+    "Isofenchone (IF-One)",
+    "Low Boilers",
+    "Others",
+    "Terpinene",
+    "Terpinolene",
+    "Tricyclene (Tricyclene fixed)",
+    "Xylene fixed",
+)
 CSV_KEYS = {"qc": ["qcComps"], "equip": ["reactors", "mReactor", "tanks"], "material": ["catalysts"], "test": []}
 SINGLE_KEYS = {"qc": ["specComp"], "equip": [], "material": [], "test": []}
 
@@ -109,6 +133,10 @@ def migrate_names(cur, by="system"):
     """Puts every name already in use into the lists (nothing is lost). Returns (added, near-duplicate groups)."""
     found, lock = _scan(cur), None
     lock = _locked_names(cur)
+    # The approved 20-name canonical list is available globally. Existing aliases and
+    # historical result keys are deliberately retained; no sample JSON is rewritten.
+    for n in QC_CANONICAL_COMPONENTS:
+        found["qc"].setdefault(n, set())
     for n in COL_DEFAULTS:                          # the standard Column components are always available in the list
         found["qc"].setdefault(n, set())
     added = 0
@@ -143,7 +171,13 @@ def _dupes(found):
 def _row(r, uses):
     return {"name": r["name"], "unit": r["unit"], "lo": None if r["lo"] is None else float(r["lo"]),
             "hi": None if r["hi"] is None else float(r["hi"]), "tag": r["tag"], "area": r["area"], "active": r["active"],
-            "locked": r["locked"], "uses": sorted(uses.get(r["name"], []))}
+            "locked": r["locked"], "uses": sorted(uses.get(r["name"], [])),
+            "density": None if r.get("density") is None else float(r["density"]),
+            "equipment_id": r.get("equipment_id") or "", "equipment_type": r.get("equipment_type") or "",
+            "moc": r.get("moc") or "", "material_name": r.get("material_name") or "",
+            "capacity_l": None if r.get("capacity_l") is None else float(r["capacity_l"]),
+            "last_calibration_date": str(r.get("last_calibration_date") or "")[:10],
+            "next_calibration_due": str(r.get("next_calibration_due") or "")[:10] }
 
 
 def lists_out(cur):
@@ -152,6 +186,9 @@ def lists_out(cur):
     for kind in KINDS:
         cur.execute("SELECT * FROM master_items WHERE kind=%s ORDER BY lower(name)", (kind,))
         out[kind] = [_row(r, found[kind]) for r in cur.fetchall()]
+    material_density = {r["name"]: r["density"] for r in out["material"]}
+    for equipment in out["equip"]:
+        equipment["density"] = material_density.get(equipment.get("material_name"))
     names = {k: {r["name"] for r in v} for k, v in out.items()}
     # names in use that are not in the list (should not happen after the first fill)
     out["unlisted"] = [{"kind": k, "name": n} for k in KINDS for n in sorted(found[k]) if n not in names[k]]
@@ -190,15 +227,67 @@ def _clean(kind, b):
     except (TypeError, ValueError):
         raise ApiError("Limits must be numbers.")
     if kind in ("qc", "test"):
-        for x in (lo, hi) if kind == "qc" else ():
-            if x is not None and not 0 <= x <= 100:
-                raise ApiError("QC limits are percentages between 0 and 100.")
+        if kind == "qc":
+            for x in (lo, hi):
+                if x is not None and not 0 <= x <= 100:
+                    raise ApiError("QC limits are percentages between 0 and 100.")
         if lo is not None and hi is not None and lo > hi:
             raise ApiError("Minimum is above maximum.")
-    if kind not in ("qc", "test"):
+    else:
         lo = hi = None
+    density = capacity = None
+    if kind == "material":
+        try:
+            density = None if b.get("density") in (None, "") else float(b.get("density"))
+        except (TypeError, ValueError):
+            raise ApiError("Material density must be a number in kg/L.")
+        if density is not None and density <= 0:
+            raise ApiError("Material density must be greater than zero.")
+    equipment_id = str(b.get("equipment_id") or "").strip()[:60]
+    equipment_type = str(b.get("equipment_type") or "").strip()[:40]
+    material_name = str(b.get("material_name") or "").strip()[:100]
+    if kind == "equip":
+        if not equipment_id:
+            raise ApiError("Equipment ID is required.")
+        if equipment_type not in ("Reactor", "Tank", "Filter", "Vessel", "Pump", "Condenser", "Heat Exchanger", "Dryer", "Flaker", "Other"):
+            raise ApiError("Select a valid Equipment Type.")
+        if equipment_type == "Tank" and not material_name:
+            raise ApiError("Select the Material assigned to this Tank.")
+        try:
+            capacity = None if b.get("capacity_l") in (None, "") else float(b.get("capacity_l"))
+        except (TypeError, ValueError):
+            raise ApiError("Equipment capacity must be a number in litres.")
+        if capacity is not None and capacity <= 0:
+            raise ApiError("Equipment capacity must be greater than zero.")
+    last_cal = b.get("last_calibration_date") or None
+    next_cal = b.get("next_calibration_due") or None
+    for value in (last_cal, next_cal):
+        if value:
+            try:
+                from datetime import date
+                date.fromisoformat(str(value))
+            except (TypeError, ValueError):
+                raise ApiError("Calibration dates must be valid YYYY-MM-DD dates.")
+    if last_cal and next_cal and str(next_cal) < str(last_cal):
+        raise ApiError("Next calibration due date cannot be before the last calibration date.")
     return {"name": name, "unit": str(b.get("unit") or "").strip()[:20], "lo": lo, "hi": hi,
-            "tag": str(b.get("tag") or "").strip()[:30], "area": str(b.get("area") or "").strip()[:40]}
+            "tag": str(b.get("tag") or "").strip()[:30], "area": str(b.get("area") or "").strip()[:40],
+            "density": density, "equipment_id": equipment_id, "equipment_type": equipment_type,
+            "moc": str(b.get("moc") or "").strip()[:80], "material_name": material_name, "capacity_l": capacity,
+            "last_calibration_date": last_cal, "next_calibration_due": next_cal}
+
+
+def _validate_master_links(cur, kind, d, current_name=None):
+    if kind != "equip":
+        return
+    if d["material_name"]:
+        cur.execute("SELECT 1 FROM master_items WHERE kind='material' AND name=%s AND active", (d["material_name"],))
+        if not cur.fetchone():
+            raise ApiError("Select an active Material from Master Lists.")
+    if d["equipment_id"]:
+        cur.execute("SELECT 1 FROM master_items WHERE kind='equip' AND equipment_id=%s AND name<>COALESCE(%s,'')", (d["equipment_id"], current_name or ""))
+        if cur.fetchone():
+            raise ApiError("Equipment ID already exists. Enter a unique Equipment ID.", 409)
 
 
 @app.route("/api/masterlists/<kind>", methods=["POST"])
@@ -207,11 +296,12 @@ def ml_add(kind):
     d = _clean(kind, request.get_json(silent=True) or {})
     with db() as conn:
         cur = conn.cursor()
+        _validate_master_links(cur, kind, d)
         cur.execute("SELECT name FROM master_items WHERE kind=%s AND lower(name)=lower(%s)", (kind, d["name"]))
         if cur.fetchone():
             raise ApiError("%s '%s' is already in the list." % (KINDS[kind], d["name"]), 409)
-        cur.execute("INSERT INTO master_items (kind,name,unit,lo,hi,tag,area,created_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (kind, d["name"], d["unit"], d["lo"], d["hi"], d["tag"], d["area"], u["id"]))
+        cur.execute("INSERT INTO master_items (kind,name,unit,lo,hi,tag,area,created_by,density,equipment_id,equipment_type,moc,material_name,capacity_l,last_calibration_date,next_calibration_due) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (kind, d["name"], d["unit"], d["lo"], d["hi"], d["tag"], d["area"], u["id"], d["density"], d["equipment_id"] or None, d["equipment_type"] or None, d["moc"] or None, d["material_name"] or None, d["capacity_l"], d["last_calibration_date"], d["next_calibration_due"]))
         audit(cur, "MASTER LIST ADD", "%s: %s" % (KINDS[kind], d["name"]))
     return jsonify({"ok": True})
 
@@ -231,8 +321,24 @@ def names_ok_new(cur, kind, names, current, what):
     names_ok(cur, kind, [n for n in names if n not in keep], what)
 
 
+def _sample_jsonb_rename_conflicts(cur, kind, old, new):
+    """Count sample rows where both keys exist; a rename must never overwrite either value."""
+    if kind == "qc":
+        cur.execute("SELECT COUNT(*) AS n FROM samples WHERE components ? %s AND components ? %s", (old, new))
+    elif kind == "test":
+        cur.execute("SELECT COUNT(*) AS n FROM samples WHERE extra ? %s AND extra ? %s", (old, new))
+    else:
+        return 0
+    return cur.fetchone()["n"]
+
+
 def _cascade(cur, kind, old, new):
-    """Replaces the name everywhere it is stored as a setting or a record. The audit trail and sample history keep the old name."""
+    """Replaces names everywhere without overwriting an existing sample result key."""
+    conflicts = _sample_jsonb_rename_conflicts(cur, kind, old, new)
+    if conflicts:
+        field = "components" if kind == "qc" else "extra"
+        raise ApiError("Cannot rename '%s' to '%s': %d sample(s) already contain both keys in %s. Resolve those records first; no values were changed." %
+                       (old, new, conflicts, field), 409)
     n = 0
 
     def csv_swap(s):
@@ -317,6 +423,8 @@ def _cascade(cur, kind, old, new):
     else:
         cur.execute("UPDATE material_transactions SET name=%s WHERE name=%s", (new, old))
         n += cur.rowcount
+        cur.execute("UPDATE master_items SET material_name=%s WHERE kind='equip' AND material_name=%s", (new, old))
+        n += cur.rowcount
     cache_clear()
     return n
 
@@ -333,6 +441,7 @@ def ml_edit(kind, name):
         r = cur.fetchone()
         if not r:
             raise ApiError("Not found.", 404)
+        _validate_master_links(cur, kind, d, name)   # runs its own queries, so only after the row is read
         renamed = d["name"] != name
         moved = 0
         if renamed:
@@ -345,12 +454,14 @@ def ml_edit(kind, name):
                 raise ApiError("'%s' already exists in this list." % d["name"], 409)
             cur.execute("UPDATE master_items SET name=%s WHERE kind=%s AND name=%s", (d["name"], kind, name))
             moved = _cascade(cur, kind, name, d["name"])
-        cur.execute("UPDATE master_items SET unit=%s, lo=%s, hi=%s, tag=%s, area=%s WHERE kind=%s AND name=%s",
-                    (d["unit"], d["lo"], d["hi"], d["tag"], d["area"], kind, d["name"]))
+        cur.execute("UPDATE master_items SET unit=%s, lo=%s, hi=%s, tag=%s, area=%s, density=%s, equipment_id=%s, equipment_type=%s, moc=%s, material_name=%s, capacity_l=%s, last_calibration_date=%s, next_calibration_due=%s WHERE kind=%s AND name=%s",
+                    (d["unit"], d["lo"], d["hi"], d["tag"], d["area"], d["density"], d["equipment_id"] or None, d["equipment_type"] or None, d["moc"] or None, d["material_name"] or None, d["capacity_l"], d["last_calibration_date"], d["next_calibration_due"], kind, d["name"]))
         bits = []
         if renamed:
             bits.append("renamed '%s' → '%s' (%d place(s) updated) | Reason: %s" % (name, d["name"], moved, reason))
         f = lambda x: None if x is None else float(x)
+        if (kind == "material" and r.get("density") != d["density"]) or (kind == "equip" and (r.get("equipment_id") or "", r.get("equipment_type") or "", r.get("moc") or "", r.get("material_name") or "", r.get("capacity_l"), str(r.get("last_calibration_date") or "")[:10], str(r.get("next_calibration_due") or "")[:10]) != (d["equipment_id"], d["equipment_type"], d["moc"], d["material_name"], d["capacity_l"], d["last_calibration_date"] or "", d["next_calibration_due"] or "")):
+            bits.append("equipment/material details updated")
         if (r["unit"], f(r["lo"]), f(r["hi"]), r["tag"], r["area"]) != (d["unit"], d["lo"], d["hi"], d["tag"], d["area"]):
             bits.append("details: unit=%s limits=%s–%s tag=%s area=%s" % (d["unit"], d["lo"], d["hi"], d["tag"], d["area"]))
         if not bits:
@@ -376,23 +487,12 @@ def ml_active(kind, name):
     return jsonify({"ok": True})
 
 
-DOC_RENAMES = [("qc", "T+C", "Tricyclene / Camphene"), ("qc", "IF-OL", "IFA-OL"), ("qc", "IF-ONE", "IF-ol / IF-One")]
+# Automatic document-name rewrites are disabled. The old rules collapsed distinct
+# components (T+C and IF-ol/IF-One) and could rewrite historical QC result keys.
+# Canonical names are seeded by migrate_names(); legacy aliases remain readable.
+DOC_RENAMES = []
 
 
 def doc_renames(cur):
-    """Stage D1: QC component names that differ from the BMR documents are renamed once (everywhere, old samples included).
-    Names used by a formula (IBA, IBO, Camphor, Xylene …) are left as they are."""
-    found = _scan(cur)
-    n = 0
-    for kind, old, new in DOC_RENAMES:
-        if old in found[kind]:
-            cur.execute("SELECT 1 FROM master_items WHERE kind=%s AND name=%s", (kind, new))
-            if cur.fetchone():
-                cur.execute("DELETE FROM master_items WHERE kind=%s AND name=%s", (kind, old))
-            else:
-                cur.execute("UPDATE master_items SET name=%s WHERE kind=%s AND name=%s", (new, kind, old))
-            moved = _cascade(cur, kind, old, new)
-            audit(cur, "MASTER LIST EDIT", "%s: renamed '%s' → '%s' (%d place(s) updated) | Reason: name aligned to the BMR document (Stage D1)" % (KINDS[kind], old, new, moved),
-                  user="system", role="system")
-            n += 1
-    return n
+    """No-op compatibility hook retained for startup.py; never rewrites QC history."""
+    return 0

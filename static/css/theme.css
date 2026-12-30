@@ -180,3 +180,100 @@ th{text-transform:none!important}
 .btn.sgn::before{content:"✍ ";}
 .btn.sgn:hover{background:var(--petrol2)!important}
 details.panel>summary{cursor:pointer;list-style:none}
+
+/* UI-001: responsive layout refinements; presentation only */
+@media (max-width: 900px) {
+  .topbar { padding-left: 18px; padding-right: 18px; }
+  .content { padding: 18px; }
+  .formgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .heading { align-items: flex-start; }
+}
+
+@media (max-width: 700px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex: 0 0 62px;
+  }
+  .nav button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .topbar {
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .topbar h1 { max-width: 100%; }
+  .topmeta {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+  }
+  .topmeta > div:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  #gSearch { width: 100%; }
+  .content { padding: 14px 10px; }
+  .heading {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .heading > .btn { align-self: flex-start; }
+  .formgrid { grid-template-columns: minmax(0, 1fr) !important; }
+  .kv { grid-template-columns: minmax(0, 1fr); }
+  .panel { padding: 15px 12px; }
+  .panelhead {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .procbar, .tabs:not(.ebtabs) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+  .procbar > *, .tabs:not(.ebtabs) > * { flex: 0 0 auto; }
+  .modalbg { padding: 8px; }
+  .modalbox {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 16px);
+    padding: 16px 12px;
+  }
+  .actions { gap: 8px; }
+  .actions .btn { min-height: 40px; }
+  .tw {
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tw table { min-width: max-content; }
+  .f1t, .cltab, .cltab2 { max-width: 100%; }
+}
+
+@media (max-width: 420px) {
+  .topbar { padding: 9px 10px; }
+  .topbar h1 { font-size: 16px; }
+  .topmeta { font-size: 11px; }
+  .content { padding: 12px 8px; }
+  .heading h2 { font-size: 23px; }
+  .panel { padding: 13px 10px; }
+  .btn { max-width: 100%; }
+  .gres { max-width: calc(100vw - 90px); }
+}
+
+@media (min-width: 701px) and (max-width: 900px) {
+  .sidebar { width: 190px; flex: 0 0 190px; }
+  .nav button { padding-left: 9px; padding-right: 9px; }
+  .topmeta { gap: 9px; }
+}

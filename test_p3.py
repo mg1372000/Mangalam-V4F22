@@ -7,7 +7,10 @@ import app as A
 N = [0]; F = [0]
 def cl(uid, pw):
     c = A.app.test_client(); r = c.post("/api/login", json={"id": uid, "password": pw}); assert r.status_code == 200, r.json
-    if r.json["user"]["mustChange"]: rr = c.post("/api/change-password", json={"old": pw, "new": (pw + "9x") if len(pw) >= 6 else pw + "9xyzw"}); assert rr.status_code == 200, (uid, rr.json)
+    if r.json["user"]["mustChange"]:   # a password change ends every session: sign in again
+        new_pw = (pw + "9x") if len(pw) >= 6 else pw + "9xyzw"
+        r = c.post("/api/change-password", json={"old": pw, "new": new_pw}); assert r.status_code == 200, (uid, r.json)
+        r = c.post("/api/login", json={"id": uid, "password": new_pw}); assert r.status_code == 200, (uid, r.json)
     return c
 def P(c, u, j=None, m="post"): r = getattr(c, m)(u, json=j if j is not None else {}); return r.status_code, (r.json if r.is_json else r.data)
 G = lambda c, u: (lambda r: (r.status_code, r.json if r.is_json else r.data))(c.get(u))
@@ -96,7 +99,7 @@ al = [x for x in G(sv, "/api/state")[1]["alerts"] if x["kind"] == "param" and x[
 ok("supervisor alert names the parameter, not the unlimited one", len(al) == 1 and "Column Top Temp" in al[0]["message"] and "Feed" not in al[0]["message"], al)
 rd = G(sv, "/api/area/data?area=Column")[1]["readings"]
 ok("reading shows operator name and shift", rd and rd[0]["by"] == "Ramesh Patil" and rd[0]["shift"] in "ABC", rd[:1])
-s, j = P(op, "/api/area/samples", {"area": "Column", "equip": "503C1", "remark": "top tray"}); sid = j.get("id"); ok("sample goes against the running batch number", s == 200 and j["batchNo"] == b1["no"], j)
+s, j = P(op, "/api/area/samples", {"area": "Column", "equip": "503C1", "sampleType": "Top", "remark": "top tray"}); sid = j.get("id"); ok("sample goes against the running batch number", s == 200 and j["batchNo"] == b1["no"], j)
 # QC flow
 s, j = P(qc, "/api/samples/%d/receive" % sid, {"ar": "INP/1226/501"}); ok("QC receives column sample", s == 200, j)
 s, j = P(qc, "/api/samples/%d/result" % sid, {"comps": {"IBA": 98.5, "Camphene": 1.5}, "remark": "fine"}); ok("QC enters table 01 results", s == 200, j)
@@ -135,7 +138,7 @@ ok("totals are kept per grade (FG-1 15 bags 375 kg; FG-2 5 bags 100 kg)", j3["to
 fd = G(sv, "/api/area/data?area=Flaker&limit=20")[1]; bn = j1["batchNo"]
 ok("area data totals keyed by batch and grade", fd["totals"].get(bn + "|FG-1", {}).get("kg") == 375 and fd["totals"].get(bn + "|FG-2", {}).get("kg") == 100, fd["totals"])
 ok("entries show operator name", fd["entries"][0]["by"] == "Ramesh Patil")
-s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "FG-2", "sentAt": FD + "T11:30"}); ok("sample per grade uses the shared batch number", s == 200 and j["batchNo"] == bn, j)
+s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "FG-2", "sampleType": "Feed", "sentAt": FD + "T11:30"}); ok("sample per grade uses the shared batch number", s == 200 and j["batchNo"] == bn, j)
 # next production day after 07:00 -> new day number; before 07:00 -> previous day
 s, j = fe("FG-1", FD + "T06:30", 21, 22); ok("before 07:00 belongs to the previous production day", s == 200 and j["batchNo"] != bn, j)
 # ---------- Handover

@@ -1,22 +1,25 @@
 # SECTION: Core
-# VERSION: 1.0
+# VERSION: 1.2
 # OWNS: Flask app object, .env/config, db(), time and number helpers, audit(), config cache, permission/session helpers, alerts helpers. Every other section imports from here.
 # To change this section: replace only this file (plus its page/schema file listed in SECTIONS.md) and bump VERSION.
 SECTION = 'Core'
-VERSION = '1.0'
+VERSION = '1.2'
 
 import base64
+import hashlib
 import io
 import json
 import os
 import re
 import secrets
 import time
+import threading
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 import pdefs
 import psycopg
+from psycopg_pool import ConnectionPool
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from dotenv import load_dotenv
@@ -231,13 +234,46 @@ def _unhandled(e):
     app.logger.exception("Unhandled error")
     return jsonify({"error": "Server error. See server log."}), 500
 
-def db():
+_DB_POOL = None
+_DB_POOL_LOCK = threading.Lock()
+
+def db_direct():
+    """A new connection outside the pool: for a second transaction opened while the caller already holds one."""
     return psycopg.connect(
         host=os.getenv("DB_HOST", "localhost"), port=os.getenv("DB_PORT", "5432"),
         dbname=os.getenv("DB_NAME", "mangalam_production"), user=os.getenv("DB_USER", "postgres"),
         password=os.getenv("DB_PASSWORD"), row_factory=dict_row,
         options="-c timezone=Asia/Kolkata",
     )
+
+def db():
+    """Return a pooled connection context in normal operation; preserve direct connections when pooling is disabled."""
+    global _DB_POOL
+    if os.getenv("DB_POOL_ENABLED", "1").strip().lower() in ("0", "false", "no", "off"):
+        return db_direct()
+    if _DB_POOL is None:
+        with _DB_POOL_LOCK:
+            if _DB_POOL is None:
+                min_size = max(1, int(os.getenv("DB_POOL_MIN_SIZE", "1")))
+                max_size = max(min_size, int(os.getenv("DB_POOL_MAX_SIZE", "10")))
+                _DB_POOL = ConnectionPool(
+                    conninfo="",
+                    min_size=min_size,
+                    max_size=max_size,
+                    timeout=float(os.getenv("DB_POOL_TIMEOUT", "10")),
+                    kwargs={
+                        "host": os.getenv("DB_HOST", "localhost"),
+                        "port": os.getenv("DB_PORT", "5432"),
+                        "dbname": os.getenv("DB_NAME", "mangalam_production"),
+                        "user": os.getenv("DB_USER", "postgres"),
+                        "password": os.getenv("DB_PASSWORD"),
+                        "row_factory": dict_row,
+                        "options": "-c timezone=Asia/Kolkata",
+                    },
+                    check=ConnectionPool.check_connection,   # replace connections lost after a database restart
+                    open=True,
+                )
+    return _DB_POOL.connection()
 
 def num(v):
     return float(v) if isinstance(v, Decimal) else v
@@ -379,7 +415,7 @@ MPIN_MAX_FAILS = 5
 MPIN_LOCK_MINUTES = (5, 30, 1440)
 
 def mpin_signer_allowed(cur, signer):
-    """Only on-duty production/QC users or designated supervisors may act as signers."""
+    """Legacy roster policy retained for MPIN quick-switch eligibility."""
     role = signer["role"]
     if role in {"admin", "supervisor", "qc_supervisor"}:
         return True
@@ -388,6 +424,127 @@ def mpin_signer_allowed(cur, signer):
     if role == "qc":
         return signer["id"] in roster_ids(cur, "qc")
     return False
+
+
+def mpin_device_token_for_login():
+    """Return the persistent, HttpOnly browser token and its server-side hash."""
+    token = request.cookies.get("mpm_device", "")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+        token = secrets.token_urlsafe(32)
+    return token, hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def current_mpin_device_hash():
+    """Identify this browser without exposing its random cookie value in the database."""
+    token = request.cookies.get("mpm_device", "")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+        return None
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def mpin_grace_minutes(cur):
+    cur.execute("SELECT value FROM app_settings WHERE key='mpin.grace_minutes'")
+    row = cur.fetchone()
+    try:
+        return max(0, min(60, int(row["value"]))) if row else 10
+    except (TypeError, ValueError, KeyError):
+        return 10
+
+
+def activate_mpin_device_grant(cur, uid, device_hash):
+    if not device_hash:
+        return
+    cur.execute(
+        "INSERT INTO mpin_device_grants (device_hash,user_id,activated_at,expires_at) "
+        "VALUES (%s,%s,now(),NULL) ON CONFLICT (device_hash,user_id) "
+        "DO UPDATE SET activated_at=now(), expires_at=NULL",
+        (device_hash, uid),
+    )
+
+
+def _finalize_stale_mpin_grants(cur, device_hash):
+    """Convert abandoned active grants into the configured post-session grace window."""
+    if not device_hash:
+        return
+    session_min = max(1.0, float(get_cfg(cur)["sessionMin"]))
+    grace = mpin_grace_minutes(cur)
+    now = datetime.now(timezone.utc)
+    cur.execute(
+        "SELECT user_id, activated_at FROM mpin_device_grants "
+        "WHERE device_hash=%s AND expires_at IS NULL",
+        (device_hash,),
+    )
+    grants = cur.fetchall()
+    for grant in grants:
+        cur.execute(
+            "SELECT max(last_seen) AS seen FROM app_sessions WHERE uid=%s AND device_hash=%s",
+            (grant["user_id"], device_hash),
+        )
+        seen = cur.fetchone()["seen"]
+        if seen and seen > now - timedelta(minutes=session_min):
+            continue
+        anchor = seen or grant["activated_at"]
+        expires = anchor + timedelta(minutes=session_min + grace)
+        if expires > now:
+            cur.execute(
+                "UPDATE mpin_device_grants SET expires_at=%s WHERE device_hash=%s AND user_id=%s AND expires_at IS NULL",
+                (expires, device_hash, grant["user_id"]),
+            )
+        else:
+            cur.execute(
+                "DELETE FROM mpin_device_grants WHERE device_hash=%s AND user_id=%s AND expires_at IS NULL",
+                (device_hash, grant["user_id"]),
+            )
+
+
+def _close_mpin_device_grant(cur, uid, device_hash, token, expired=False, last_seen=None):
+    if not device_hash:
+        return
+    session_min = max(1.0, float(get_cfg(cur)["sessionMin"]))
+    cur.execute(
+        "SELECT 1 FROM app_sessions WHERE uid=%s AND device_hash=%s AND token<>%s "
+        "AND last_seen > now() - (%s * interval '1 minute') LIMIT 1",
+        (uid, device_hash, token, session_min),
+    )
+    if cur.fetchone():
+        return
+    grace = mpin_grace_minutes(cur)
+    now = datetime.now(timezone.utc)
+    if expired:
+        anchor = last_seen or now
+        expires = anchor + timedelta(minutes=session_min + grace)
+    else:
+        expires = now + timedelta(minutes=grace)
+    if grace > 0 and expires > now:
+        cur.execute(
+            "UPDATE mpin_device_grants SET expires_at=%s WHERE device_hash=%s AND user_id=%s",
+            (expires, device_hash, uid),
+        )
+    else:
+        cur.execute(
+            "DELETE FROM mpin_device_grants WHERE device_hash=%s AND user_id=%s",
+            (device_hash, uid),
+        )
+
+
+def mpin_signer_ids_for_device(cur, current_uid):
+    """Current account plus users recently authenticated on this same browser."""
+    device_hash = current_mpin_device_hash()
+    allowed = {str(current_uid)}
+    if not device_hash:
+        return allowed
+    _finalize_stale_mpin_grants(cur, device_hash)
+    cur.execute(
+        "DELETE FROM mpin_device_grants WHERE device_hash=%s AND expires_at IS NOT NULL AND expires_at <= now()",
+        (device_hash,),
+    )
+    cur.execute(
+        "SELECT user_id FROM mpin_device_grants WHERE device_hash=%s "
+        "AND (expires_at IS NULL OR expires_at > now())",
+        (device_hash,),
+    )
+    allowed.update(str(row["user_id"]) for row in cur.fetchall())
+    return allowed
 
 def verify_mpin(cur, uid, secret, attempted_by=None, allow_legacy_upgrade=False):
     """Verify the signer's MPIN; failed attempts and lockouts belong to the authenticated actor."""
@@ -408,7 +565,7 @@ def verify_mpin(cur, uid, secret, attempted_by=None, allow_legacy_upgrade=False)
         raise ApiError("Enter the %s-digit MPIN." % (4 if legacy_upgrade else 6), 403)
 
     wrong = False
-    with db() as c2:
+    with db_direct() as c2:   # never wait on the pool while holding a pooled connection
         k = c2.cursor()
         k.execute("SELECT mpin_fails, mpin_lock_level, mpin_lock_until, role FROM app_users WHERE id=%s AND active FOR UPDATE", (actor_id,))
         actor = k.fetchone()
@@ -443,8 +600,8 @@ def sign(cur, u, b, roles=None):
     sid = str(b.get("signerId") or "").strip() or u["id"]
     cur.execute("SELECT id, role FROM app_users WHERE id=%s AND active", (sid,))
     candidate = cur.fetchone()
-    if not candidate or not mpin_signer_allowed(cur, candidate):
-        raise ApiError("This person is not on the current shift signing roster.", 403)
+    if not candidate or sid not in mpin_signer_ids_for_device(cur, u["id"]):
+        raise ApiError("This person has not authenticated on this browser, or their MPIN signing window has expired.", 403)
     r = verify_mpin(cur, sid, b.get("password"), attempted_by=u["id"])
     if roles and r["role"] not in roles and r["role"] != "admin":
         raise ApiError("%s (%s) is not allowed to sign this action." % (sid, r["role"]), 403)
@@ -453,20 +610,38 @@ def sign(cur, u, b, roles=None):
         audit(cur, "SIGNED ON BEHALF", "%s signed with their own MPIN; entered by %s" % (sid, u["id"]))
     return out
 
-def req_seen(cur, rid, no):
-    """True when this request ID was already stored for this batch (the entry was saved earlier, only the reply was lost).
-    The ID is written in the same transaction as the entry, so it exists only if the entry was really saved."""
+def req_seen(cur, rid, no, operation):
+    """Recognise retries only within the same user, batch and entry operation.
+
+    Drafts expire after 7 days, so IDs are retained for 30 days (including a
+    generous retry grace period). Cleanup runs transactionally with the next
+    add-entry request; the indexed delete is bounded to expired rows.
+    """
     rid = str(rid or "").strip()[:80]
     if not rid:
         return False
     u = g.get("user") or {}
-    cur.execute("INSERT INTO request_ids (req_id, batch_no, user_id) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (rid, no, u.get("id")))
+    uid = str(u.get("id") or "")
+    op = str(operation or "").strip()[:40]
+    if not op:
+        raise ApiError("Invalid request operation.", 400)
+    cur.execute("DELETE FROM request_ids WHERE created_at < now() - interval '30 days'")
+    cur.execute(
+        "INSERT INTO request_ids (req_id, batch_no, user_id, operation) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+        (rid, no, uid, op),
+    )
     if cur.rowcount:
         return False
-    cur.execute("SELECT batch_no FROM request_ids WHERE req_id=%s", (rid,))
+    cur.execute("SELECT batch_no, user_id, operation FROM request_ids WHERE req_id=%s", (rid,))
     r = cur.fetchone()
-    if r and r["batch_no"] != no:
+    if not r:
+        raise ApiError("Request ID could not be verified; retry with a new request ID.", 409)
+    if r["batch_no"] != no:
         raise ApiError("Request ID already used for another batch.", 409)
+    if (r.get("user_id") or "") != uid:
+        raise ApiError("Request ID already used by another user.", 409)
+    if (r.get("operation") or "legacy") != op:
+        raise ApiError("Request ID already used for another entry operation.", 409)
     return True
 
 def shift_of(d):
@@ -501,13 +676,25 @@ def refresh_alerts(cur, cfg=None):
     now = now_ist()
     cfgs = get_all_cfg(cur)
     cur.execute("SELECT batch_no, reactor, process, start_at, reaction_start FROM batches WHERE status='Running'")
-    for b in cur.fetchall():
+    batches = cur.fetchall()
+    sample_nos = [b["batch_no"] for b in batches if b["reaction_start"]]
+    reading_nos = [b["batch_no"] for b in batches
+                   if float(cfgs[b["process"]]["readingInterval"] or 0) > 0]
+    latest_samples, latest_readings = {}, {}
+    if sample_nos:
+        cur.execute("SELECT DISTINCT ON (batch_no) batch_no, sent_at, status, meets FROM samples "
+                    "WHERE batch_no = ANY(%s) ORDER BY batch_no, COALESCE(sent_at, created_at) DESC, id DESC",
+                    (sample_nos,))
+        latest_samples = {r["batch_no"]: r for r in cur.fetchall()}
+    if reading_nos:
+        cur.execute("SELECT batch_no, max(at) AS m FROM temperature_readings "
+                    "WHERE batch_no = ANY(%s) GROUP BY batch_no", (reading_nos,))
+        latest_readings = {r["batch_no"]: r["m"] for r in cur.fetchall()}
+    for b in batches:
         cfg = cfgs[b["process"]]
         base = b["reaction_start"]
+        last = latest_samples.get(b["batch_no"])
         if base:
-            cur.execute("SELECT sent_at, status, meets FROM samples WHERE batch_no=%s "
-                        "ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT 1", (b["batch_no"],))
-            last = cur.fetchone()
             if last and last["status"] == "Approved" and last["meets"]:
                 due_at = None  # last sample approved and within limits: no further sample needed
             elif last and last["sent_at"]:
@@ -520,8 +707,7 @@ def refresh_alerts(cur, cfg=None):
                             "operator,supervisor", b["batch_no"], b["reactor"])
         iv = float(cfg["readingInterval"] or 0)
         if iv > 0:
-            cur.execute("SELECT max(at) AS m FROM temperature_readings WHERE batch_no=%s", (b["batch_no"],))
-            m = cur.fetchone()["m"] or b["start_at"]
+            m = latest_readings.get(b["batch_no"]) or b["start_at"]
             if m and now >= m + timedelta(minutes=iv):
                 raise_alert(cur, "reading_overdue", "%s (%s): reading overdue (every %g min)." %
                             (b["batch_no"], b["reactor"], iv), "operator,supervisor", b["batch_no"], b["reactor"])
@@ -542,17 +728,30 @@ def alert_out(r):
 # so two users can be signed in at the same time in two tabs of one browser. Tokens live in app_sessions.
 _SESS = {}   # token -> [uid, last_seen (epoch), last_db_write (epoch)]
 
-def _drop_token(token):
+def _drop_token(token, preserve_mpin_grace=False, expired=False):
     _SESS.pop(token, None)
     try:
         with db() as conn:
-            conn.execute("DELETE FROM app_sessions WHERE token=%s", (token,))
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT uid, device_hash, last_seen FROM app_sessions WHERE token=%s FOR UPDATE",
+                (token,),
+            )
+            row = cur.fetchone()
+            if row:
+                if preserve_mpin_grace:
+                    _close_mpin_device_grant(
+                        cur, row["uid"], row["device_hash"], token,
+                        expired=expired, last_seen=row["last_seen"],
+                    )
+                cur.execute("DELETE FROM app_sessions WHERE token=%s", (token,))
     except Exception:
         app.logger.exception("could not delete session")
 
 def revoke_user_sessions(cur, uid):
-    """Sign a user out everywhere (disabled, deleted, role / permission / password changed by Admin)."""
+    """Sign a user out everywhere and revoke their browser-scoped MPIN grants."""
     cur.execute("DELETE FROM app_sessions WHERE uid=%s", (uid,))
+    cur.execute("DELETE FROM mpin_device_grants WHERE user_id=%s", (uid,))
     for t in [t for t, v in _SESS.items() if v[0] == uid]:
         _SESS.pop(t, None)
     _USERS.pop(uid, None)
@@ -574,8 +773,12 @@ def _session_uid(token, tmo):
     s_ = _SESS.get(token)
     if not s_ or s_[0] != r["uid"]:
         s_ = _SESS[token] = [r["uid"], float(r["seen"]), float(r["seen"])]
+    else:
+        # Another worker may have refreshed last_seen while this worker was idle.
+        # Honour the newer database timestamp before applying the idle timeout.
+        s_[1] = max(s_[1], float(r["seen"]))
     if now - s_[1] > tmo * 60:
-        _drop_token(token)
+        _drop_token(token, preserve_mpin_grace=True, expired=True)
         return None
     s_[1] = now
     if now - s_[2] > 60:

@@ -1,0 +1,30 @@
+name: Archive tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - p0-sample-management
+      - 'perf/**'
+  pull_request:
+    branches:
+      - p0-sample-management
+
+jobs:
+  archive-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Check archive UI JavaScript syntax
+        run: node --check static/js/105_archive.js
+      - name: Run application unit tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
