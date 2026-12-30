@@ -114,8 +114,12 @@ jobs:
             echo "::group::${suite} on fresh database ${db}"
             dropdb --if-exists --host=/tmp --port=5433 --username=pgtest "$db"
             createdb --host=/tmp --port=5433 --username=pgtest "$db"
+            archive_db="${db}_archive"
+            dropdb --if-exists --host=/tmp --port=5433 --username=pgtest "$archive_db"
+            createdb --host=/tmp --port=5433 --username=pgtest "$archive_db"
+            psql --set ON_ERROR_STOP=1 --host=/tmp --port=5433 --username=pgtest --dbname="$archive_db" --file=archive_schema.sql
             set +e
-            TDB="$db" python "$suite" 2>&1 | tee "/tmp/${suite}.log"
+            TDB="$db" ARCHIVE_DATABASE_URL="postgresql://pgtest@/${archive_db}?host=/tmp&port=5433" python "$suite" 2>&1 | tee "/tmp/${suite}.log"
             status=${PIPESTATUS[0]}
             set -e
             if [ "$status" -ne 0 ] || grep -Eq '^FAIL |FAILED [1-9]|^[0-9]+ checks, [1-9][0-9]* failed$' "/tmp/${suite}.log"; then
