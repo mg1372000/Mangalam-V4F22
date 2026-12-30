@@ -9,7 +9,7 @@ PAGES.qc_supervisor.push('settings');
 const _showPage90=showPage;showPage=function(p){_showPage90(p);if(p==='settings'){$('pageTitle').textContent='Master Data';mdHome()}};
 /* ---- tiles ---- */
 function mdTiles(){const a=ME.role==='admin',t=[];
- if(a)t.push(['lists','▤','Master Lists','QC components, equipment and materials – made once, used everywhere'],['bmr','❖','BMR Documents','Edit the BMR of each process (versions, steps, limits)'],['colflk','▥','Column & Flaker Setup','Columns, flaker grades, month codes'],['users','☺','Users & MPIN','Users, roles, plants, departments'],['mpin','⌁','MPIN Signing Window','Configure same-browser signing grace after logout'],['backup','⬇','Backup','Download a data export']);
+ if(a)t.push(['lists','▤','Master Lists','QC components, equipment and materials – made once, used everywhere'],['bmr','❖','BMR Documents','Edit the BMR of each process (versions, steps, limits)'],['colflk','▥','Column & Flaker Setup','Columns, flaker grades, month codes'],['users','☺','Users & MPIN','Users, roles, plants, departments'],['mpin','⌁','MPIN Signing Window','Configure same-browser signing grace after logout'],['batchno','№','Batch Number Control','Allow authorized production roles to correct started batch numbers'],['backup','⬇','Backup','Download a data export']);
  t.push(['qcusers','◈','QC Analysts List','Who appears in the QC dropdowns (set once)']);return t}
 function mdHome(){document.querySelectorAll('#settings .mdv').forEach(x=>x.classList.add('hidden'));$('mdBar').classList.add('hidden');$('mdHome').classList.remove('hidden');
  $('mdHome').innerHTML=`<div class="heading"><div><div class="eyebrow">ADMIN CONTROL</div><h2>Master Data</h2><div class="sub">Everything that is set once and used everywhere. Pick a tile.</div></div></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px">${mdTiles().map(([k,i,t,d])=>`<button class="panel" style="text-align:left;cursor:pointer;padding:20px" onclick="mdOpen('${k}')"><div style="font-size:30px">${i}</div><div style="font-weight:700;font-size:17px;margin-top:6px">${t}</div><div class="sub">${d}</div></button>`).join('')}</div>`}
@@ -19,7 +19,19 @@ async function mdOpen(v){if(v==='bmr'){showPage('bmrmaster');return}if(v==='user
  if(v==='lists'){await loadML();drawML()}
  if(v==='colflk'){await loadML();renderAreaAdmin()}
  if(v==='qcusers'){await loadRoster();$('mdQc').innerHTML=qcListPanel()||'<div class="panel sub">Only the QC Supervisor or Admin can set this list.</div>'}
- if(v==='mpin'){await loadMpinGrace()}}
+ if(v==='mpin'){await loadMpinGrace()}if(v==='batchno'){await loadBatchNumberSetting()}}
+async function loadBatchNumberSetting(){
+ try{
+  const r=await api('GET','/api/batch-number-edit-setting');
+  $('batchNoEditPanel').innerHTML=`<div class="heading"><div><div class="eyebrow">BATCH TRACEABILITY</div><h2>Batch Number Control</h2><div class="sub">When enabled, Operators, Supervisors and Managers can correct the number of an already-started batch. Every linked live record stays attached to the batch. The correction requires a reason and MPIN and is written to the append-only audit trail.</div></div></div><div class="panel"><label style="display:flex;gap:10px;align-items:center"><input id="batchNoEditEnabled" type="checkbox" ${r.enabled?'checked':''}> Allow batch-number corrections</label><div class="sub">Default: Off. Admin can enable or disable this control at any time.</div><div class="field"><label>Reason for changing this setting (required for audit)</label><input id="batchNoEditReason" maxlength="300" placeholder="Enter reason"></div><div class="actions"><button class="btn" onclick="saveBatchNumberSetting()">Save setting</button></div></div>`;
+ }catch(e){$('batchNoEditPanel').innerHTML='<div class="notice bad">Could not load batch-number setting: '+esc(e.message)+'</div>'}
+}
+async function saveBatchNumberSetting(){
+ const enabled=$('batchNoEditEnabled').checked,reason=$('batchNoEditReason').value.trim();
+ if(!reason)return alert('Enter a reason for the audit trail.');
+ try{await api('PUT','/api/batch-number-edit-setting',{enabled,reason});alert('Batch-number setting saved.');await loadBatchNumberSetting()}
+ catch(e){alert(e.message)}
+}
 async function loadMpinGrace(){
  try{
   const r=await api('GET','/api/mpin-signing-settings');
