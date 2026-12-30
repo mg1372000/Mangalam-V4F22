@@ -23,6 +23,7 @@ from core import (
     allowed_procs,
     audit,
     auto_close,
+    check_area,
     check_proc,
     csv_list,
     db,
