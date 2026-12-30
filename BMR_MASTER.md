@@ -22,6 +22,8 @@ Admin controls this under Master Data → Batch Number Control (default Off). Wh
 Operator, Supervisor or Manager can correct an existing batch number from the open e-BMR. The
 correction requires a reason and the acting user's six-digit MPIN. Duplicate numbers are rejected.
 The new number may use only letters, digits, space and `/ _ . -` (up to 80 characters).
+A Released or Cancelled batch keeps its number. In a signed step, one reason and MPIN covers both the
+step value and the BOM Used Qty. it fills.
 Linked operational records are retained under the new number; the original signature data and
 historical audit/sample-history snapshots are not rewritten. The append-only audit trail records
 the old number, new number, actor, signer and reason.

@@ -989,6 +989,8 @@ def correct_batch_number(no):
             raise ApiError("Batch not found.", 404)
         if u["role"] == "operator":
             check_proc(u, bt["process"])
+        if bt["status"] in ("Released", "Cancelled"):
+            raise ApiError("The batch number is locked: this batch is %s." % bt["status"], 409)
         # Serialize corrections targeting the same new number; the primary key remains the final guard.
         cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("batch-number:" + new_no,))
         cur.execute("SELECT 1 FROM batches WHERE batch_no=%s", (new_no,))

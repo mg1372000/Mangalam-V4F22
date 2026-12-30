@@ -102,8 +102,8 @@ legacy QC and archive outbox links cascade; samples, per-batch BMR data, request
 transactions and alerts are updated in the same transaction. BMR signature JSON and historical
 sample-history/audit snapshots remain unchanged. Regression coverage: `test_batch_number_edit.py`.
 A new number may contain only letters, digits, space and `/ _ . -`, because numbers are placed inside
-page buttons. **Open question for the owner:** the correction is still allowed on Released and
-Cancelled batches.
+page buttons. The number of a Released or Cancelled batch is locked
+(owner decision, 30 Dec 2026).
 
 ### Batch samples and other samples
 Only samples with an empty `samples.area` belong to a reactor batch (release check, yield, BMR values,
@@ -132,7 +132,5 @@ batch number stays separate.
 - P0 CI runs the in-repository API and Chromium suites. It does not run for `version_p-0`.
 
 ### Still to check
-- A step quantity that also fills the BOM asks for reason and MPIN twice (step value, then BOM line).
-  Confirm with the owner whether one signature should cover both.
 - The 30 Dec bug and security review did not cover `sections/bmr.py`, archive, e1, user/MPIN routes,
   column, handover, reports or suggestions, and was not a full SQL-injection/XSS sweep.

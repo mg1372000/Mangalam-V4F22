@@ -101,6 +101,11 @@ for bad in ("x');alert(1);//", "<b>1</b>", 'a"b', "a\\b"):
     ok("unsafe batch number refused: %r" % bad, s == 400 and "valid new batch number" in j.get("error", ""), (s, j))
 s, j = call(op, "/api/batches/" + no + "/number", {"newBatchNo": no + "-A", "reason": "test", "secret": "operator1239x"})
 ok("normal corrected batch number accepted", s == 200, (s, j))
+for closed in ("Released", "Cancelled"):
+    with A.db() as conn:
+        conn.execute("UPDATE batches SET status=%s WHERE batch_no=%s", (closed, no + "-A"))
+    s, j = call(op, "/api/batches/" + no + "-A/number", {"newBatchNo": no + "-B", "reason": "test", "secret": "operator1239x"})
+    ok("%s batch number is locked" % closed, s == 409 and "locked" in j.get("error", ""), (s, j))
 
 print("TOTAL", N[0], "FAIL", N[1])
 raise SystemExit(1 if N[1] else 0)

@@ -82,8 +82,10 @@ with sync_playwright() as pw:
     # changing a signed value requires reason+MPIN
     f.fill("11500"); f.blur(); op.wait_for_selector("#ak_reason"); op.wait_for_timeout(700)  # one change event: a second one reopens the dialog and clears the reason
     op.fill("#ak_reason", "typing error"); sign(op)
-    # this quantity also fills the BOM, so the signed BOM line asks for its own reason and MPIN
-    op.wait_for_selector("#askModal:not(.hidden) #ak_reason"); op.fill("#ak_reason", "typing error"); sign(op)
+    # the same signature covers the BOM quantity this value fills: no second dialog
+    op.wait_for_timeout(1500)
+    _st = api(op, "GET", "/api/state"); _bt = [x for x in _st["batches"] if x["no"] == no][0]
+    ok("one signature also updates the BOM quantity", not op.locator("#askModal").is_visible() and "11500" in str(_bt.get("inp") or _bt), str(_bt.get("inp"))[:200])
     op.wait_for_timeout(2000); _h = api(op, "GET", "/api/bmr/batch/" + no)["extra"]["steps"]["2"].get("hist") or []
     _x = api(op, "GET", "/api/bmr/batch/" + no)["extra"]; ok("signed value change creates numbered correction", len(_x.get("corrections") or []) >= 1, str(_x.get("corrections")))
     # send sample from step 2
