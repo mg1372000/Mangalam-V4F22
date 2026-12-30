@@ -63,7 +63,7 @@ if status == 200 and draft.get("id"):
                 row = None
                 with A.db() as conn:
                     row = conn.execute("SELECT sample_type, sample_source, spec_snapshot FROM samples WHERE id=%s", (sent["id"],)).fetchone()
-                 ok("reactor sample type and source are stored", row and row["sample_type"] == choice["label"] and row["sample_source"] == "Reactor" and row["spec_snapshot"].get("sampleStep") == choice["step"], row)
+                ok("reactor sample type and source are stored", row and row["sample_type"] == choice["label"] and row["sample_source"] == "Reactor" and row["spec_snapshot"].get("sampleStep") == choice["step"], row)
                 reactor_sample_id = sent["id"]
 
 # Area-page Send Sample must require the source-specific sample type as well.
