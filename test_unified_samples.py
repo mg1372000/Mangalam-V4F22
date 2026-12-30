@@ -23,7 +23,7 @@ def login(uid, pw):
     assert r.status_code == 200, r.json
     current = pw
     if r.json["user"]["mustChange"]:
-        current = pw + "9x"
+        current = pw + ("A9x" if len(pw) < 6 else "9x")
         changed = c.post("/api/change-password", json={"old": pw, "new": current})
         assert changed.status_code == 200, changed.json
         r = c.post("/api/login", json={"id": uid, "password": current})
