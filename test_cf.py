@@ -109,8 +109,8 @@ ok("data lists entries, totals and next FROM suggestion", len(ad_data["entries"]
 s, j = G(qc, "/api/area/data?area=Flaker"); ok("QC can view Flaker data", s == 200)
 # ---------- area samples with remarks, A.R., result, approve
 sdate = D + "T11:00"
-s, j = P(op, "/api/area/samples", {"area": "Column", "equip": "C-1", "sentAt": sdate, "remark": "from top tray"}); cs1 = j["id"]; ok("column sample sent with remark, batch yymmdd", s == 200 and j["batchNo"] == YYMMDD, j)
-s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "Grade A", "sentAt": sdate}); fs1 = j["id"]; ok("flaker sample sent (remark optional)", s == 200 and j["batchNo"] == exp, j)
+s, j = P(op, "/api/area/samples", {"area": "Column", "equip": "C-1", "sampleType": "Top", "sentAt": sdate, "remark": "from top tray"}); cs1 = j["id"]; ok("column sample sent with remark, batch yymmdd", s == 200 and j["batchNo"] == YYMMDD, j)
+s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "Grade A", "sampleType": "Feed", "sentAt": sdate}); fs1 = j["id"]; ok("flaker sample sent (remark optional)", s == 200 and j["batchNo"] == exp, j)
 s, j = P(op, "/api/area/samples", {"area": "Flaker", "equip": "Grade A", "sentAt": (now + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")}); ok("future sample refused", s == 400)
 s, j = P(qc, "/api/area/samples", {"area": "Column", "equip": "C-1"}); ok("QC cannot send samples", s == 403)
 r1 = P(qc, "/api/samples/%d/receive" % cs1, {"ar": "INP/%s/%s" % (now.strftime("%m%y"), "901")}); ok("QC receives column sample", r1[0] == 200, r1)
