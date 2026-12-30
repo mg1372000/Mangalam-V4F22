@@ -180,7 +180,7 @@ with sync_playwright() as pw:
     ok("printed BMR has BMR number/revision, equipment, BOM A.R., added step, TiO2 row, deviation, sign-off", all(s in txt for s in ["BMR/CAM/20-02", "SF-301F", "INP/2612/009", "Admin added operation", "Catalyst Loading Matrix", "DEV-7", "Sign-off", "Reviewed By"]), txt[:600])
     ad.evaluate("document.body.classList.remove('pr')"); ad.evaluate("e2Back()")
     # new process through the UI
-    api(ad, "POST", "/api/masterlists/equip", {"name": "R-951A"}); nav(ad, "settings"); ad.click("#mdHome button:has-text('BMR Documents')"); ad.wait_for_timeout(1500); ad.get_by_role("button", name="Add new process").click(); ad.wait_for_selector("#askModal:not(.hidden)")
+    api(ad, "POST", "/api/masterlists/equip", {"name": "R-951A", "equipment_id": "R-951A", "equipment_type": "Reactor", "moc": "SS316"}); nav(ad, "settings"); ad.click("#mdHome button:has-text('BMR Documents')"); ad.wait_for_timeout(1500); ad.get_by_role("button", name="Add new process").click(); ad.wait_for_selector("#askModal:not(.hidden)")
     ad.fill("#ak_name", "UI Camphor"); ad.fill("#ak_code", "UIC"); ad.select_option("#ak_copyOf", "Saponification"); ad.fill("#ak_prefix", "UIC/II"); ad.fill("#ak_reactors", "R-951A"); ad.fill("#ak_bmrNo", "BMR/CAM/77-00"); ad.fill("#ak_reason", "ui test"); sign(ad, "admin1239x")
     ad.wait_for_timeout(900)
     ok("new process created and selectable in editor", "UI Camphor" in ad.inner_html("#bmrmaster select >> nth=0") and any("Process created" in d for d in DLG), DLG)
