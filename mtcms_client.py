@@ -88,7 +88,8 @@ def check_training_authorization(employee_id: str, operation: str, resource: dic
         return _unavailable("mtcms_invalid_response", request_id)
     decision, reason_code = data.get("decision"), data.get("reason_code")
     checked_at, status_version = data.get("checked_at"), data.get("status_version")
-    if (decision not in {"allow", "deny"} or not isinstance(reason_code, str) or not reason_code.strip()
+    if (not isinstance(decision, str) or decision not in {"allow", "deny"}
+        or not isinstance(reason_code, str) or not reason_code.strip()
         or not isinstance(checked_at, str) or not checked_at.strip()
         or not isinstance(status_version, str) or not status_version.strip()):
         return _unavailable("mtcms_invalid_response", request_id)
