@@ -9,7 +9,7 @@ V4F22 stores the versioned Admin policy and emits transactional employee-created
 - `PUT /api/mtcms/policies/{id}`: edit draft only. Active/superseded policies are immutable.
 - `POST /api/mtcms/policies/{id}/activate`: activate a draft; the previous active version becomes superseded.
 
-Applicability keys: `company`, `department`, `sub_department`, `designation`, `shift`. Each value is a list of names; omitted/empty scopes mean unrestricted for that dimension. The current V4F22 employee master exposes plant, department and designation. Company maps to plant for this integration; sub-department and shift need CMS source fields before they can be populated.
+Applicability keys in the policy model: `company`, `department`, `sub_department`, `designation`, `shift`. Each value is a list of names; omitted/empty scopes mean unrestricted for that dimension. The current V4F22 employee record exposes plant, department and designation; company maps to plant. Non-empty `sub_department` and `shift` scopes are rejected by the API and disabled in the UI until the employee source supplies those fields.
 
 Settings: `new_joiners`, `pass_mark`, `max_attempts`, `department_approval`, `qa_approval`, `validity_days`, `reminders_days`, `restrict_until_cleared`.
 
