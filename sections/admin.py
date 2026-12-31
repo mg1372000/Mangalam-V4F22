@@ -244,6 +244,8 @@ def _clean_policy(applicability, settings, rules):
     for key, values in applicability.items():
         if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() or len(v) > 100 for v in values):
             raise ApiError("%s must be a list of non-empty names." % key)
+        if key in {"sub_department", "shift"} and values:
+            raise ApiError("%s targeting is unavailable until the employee source provides this field." % key.replace("_", " ").title())
         clean_targets[key] = list(dict.fromkeys(v.strip() for v in values))
     settings = _policy_json_object(settings, "Settings")
     allowed_settings = {"new_joiners", "pass_mark", "max_attempts", "department_approval",
