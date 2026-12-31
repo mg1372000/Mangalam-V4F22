@@ -85,6 +85,7 @@ PostgreSQL 16, Chrome. CI run 51898349682 passed on `71a9d44`.
 | `test_bmr_full.py` | Current branch: BMR sample-step to QC linkage and all four process flows | yes |
 | `test_session_revocation.py` | 8 tests passed (2026-12-26) | yes |
 | `test_merge_fixes.py` | Regressions for the 2026-12-30 bug and security fixes | yes |
+| `test_archive_print.py` | Archived BMR print data equals the live batch (needs `ARCHIVE_DATABASE_URL`) | yes |
 | `upgrade_p3.py` | Requires an older build outside this repository | no |
 
 ### Browser

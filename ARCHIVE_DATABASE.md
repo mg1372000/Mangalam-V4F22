@@ -51,12 +51,13 @@ All endpoints require an authenticated session. Operator access is limited by th
 - `GET /api/archive/<batch_no>` — retrieve the latest archived batch and linked records.
 - `GET /api/archive/<batch_no>/revisions` — list immutable revisions.
 - `GET /api/archive/<batch_no>/revisions/<revision>` — retrieve one historical revision.
+- `GET /api/archive/<batch_no>/print` — the latest snapshot in the same shape as the live screens. The BMR Archive button **Print / save as PDF** uses it to print with the normal BMR layout (choose “Save as PDF” in the print window). Source-batch panels, sample history, audit matches and material transactions are not on this printout.
 - `GET /api/archive/<batch_no>/pdf` — generate and download a PDF from the selected latest snapshot on request; no PDF is generated during transfer.
 - `GET /api/archive/jobs` — Admin/Supervisor view of pending, failed, processing and completed transfer jobs.
 - `POST /api/archive/<batch_no>/transfer` — Admin/Supervisor retry for one eligible batch.
 - `POST /api/archive/retry` — Admin/Supervisor retry for pending, failed or stale processing jobs (up to 100 per request).
 
-A PDF is generated in memory only when requested. It includes the batch summary, BMR master/execution data, QC sample/history data, readings, consumption, source links and related records. PDF generation does not modify the archive snapshot. The generated PDF is not automatically stored; the user downloads it. If permanent retention of generated PDFs is required, configure a separately approved document-retention store and policy.
+The `/pdf` endpoint is a raw data dump of the snapshot and is no longer linked from the page. A PDF is generated in memory only when requested. It includes the batch summary, BMR master/execution data, QC sample/history data, readings, consumption, source links and related records. PDF generation does not modify the archive snapshot. The generated PDF is not automatically stored; the user downloads it. If permanent retention of generated PDFs is required, configure a separately approved document-retention store and policy.
 
 ## Automated tests
 

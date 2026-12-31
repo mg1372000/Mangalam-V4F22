@@ -6,6 +6,7 @@ deleted or redirected by this module.
 """
 import hashlib
 import html
+from collections import defaultdict
 from contextlib import contextmanager
 import io
 import json
@@ -27,7 +28,10 @@ from reportlab.platypus import (
 )
 
 from archive_store import archive_db
-from core import app, ApiError, allowed_procs, db, require
+from core import app, ApiError, BATCH_MAP, allowed_procs, db, num, out_iso, out_local, require
+
+# Names from other sections; app.py links them after all sections are loaded.
+NEEDS_FROM = {"batches": ["batch_out"], "qc": ["sample_out"], "bmr": ["master_out"]}
 
 SECTION = "Completed BMR archive"
 VERSION = "1.0"
@@ -515,6 +519,64 @@ def _build_archive_pdf(row):
                            "The archive record remains unchanged by PDF generation.", styles["ArchiveSmall"]))
     doc.build(story)
     return buf.getvalue()
+
+
+def _revive(row, times=(), numbers=()):
+    """An archived row (dates and decimals stored as text) back in the shape of a database row."""
+    out = defaultdict(lambda: None, row)
+    for k in times:
+        if isinstance(out[k], str):
+            out[k] = datetime.fromisoformat(out[k])
+    for k in numbers:
+        if isinstance(out[k], str):
+            out[k] = float(out[k])
+    return out
+
+
+def _print_data(payload):
+    """The snapshot in the same shape the live screens use, so it prints with the normal BMR layout."""
+    batch = payload.get("batch") or {}
+    tables = payload.get("tables") or {}
+    no = batch.get("batch_no")
+    b = _revive(batch,
+                [c for _, c, k in BATCH_MAP if k == "ts"] +
+                ["end_at", "completed_at", "vacant_from", "approved_at", "release_at", "created_at"],
+                [c for _, c, k in BATCH_MAP if k in ("num", "numnull")] +
+                ["quantity", "yield_pct", "yield_e", "yield_g"])
+    readings = []
+    for r in sorted(tables.get("temperature_readings") or [], key=lambda x: (x.get("at") or "", x.get("id") or 0)):
+        r = _revive(r, ["at"], ["temp", "param2"])
+        readings.append({"id": r["id"], "at": out_local(r["at"]), "temp": num(r["temp"]), "p2": num(r["param2"]),
+                         "note": r["note"] or "", "by": r["by_user"]})
+    consumption = []
+    for r in tables.get("batch_consumption") or []:
+        r = _revive(r, ["confirmed_at"], ["plan_min", "plan_max", "actual"])
+        consumption.append({"item": r["item"], "min": r["plan_min"], "max": r["plan_max"], "actual": r["actual"],
+                            "flagged": r["flagged"], "by": r["confirmed_by"], "at": out_iso(r["confirmed_at"])})
+    out = batch_out(b, readings, consumption)
+    out["sources"] = [{"src": x.get("src_batch"), "kg": float(x["kg"]) if x.get("kg") is not None else None}
+                      for x in tables.get("batch_sources") or [] if x.get("batch_no") == no]
+    samples = [sample_out(_revive(s, ["sent_at", "received_at", "entered_at", "decided_at"], ["total", "ratio"]))
+               for s in tables.get("samples") or [] if not s.get("area")]
+    bmr = None
+    record = next(iter(tables.get("batch_bmr") or []), None)
+    if record:
+        master = next((m for m in tables.get("bmr_masters") or [] if m.get("id") == record.get("master_id")), None)
+        if master:
+            master = _revive(master, ["created_at"])
+            if record.get("master_snapshot") is not None:
+                master["data"] = record["master_snapshot"]   # the master frozen for this batch
+            bmr = {"batch": no, "process": batch.get("process"), "workflow": batch.get("workflow"),
+                   "master": master_out(master), "extra": record.get("data") or {}}
+    return {"batch": out, "samples": samples, "bmr": bmr}
+
+
+@app.route("/api/archive/<path:no>/print")
+def archive_print(no):
+    user = require()
+    row = _read_archive(no)
+    _archive_access(row["payload"], user)
+    return jsonify(dict(_print_data(row["payload"]), revision=row["current_revision"], checksum=row["checksum"]))
 
 
 @app.route("/api/archive/<path:no>/pdf")

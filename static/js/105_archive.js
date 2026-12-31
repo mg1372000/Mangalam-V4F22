@@ -55,7 +55,7 @@ async function archiveOpen(no){
   const tables=['temperature_readings','batch_consumption','batch_sources','material_transactions','sample_history','related_batches'];
   const counts=tables.map(k=>'<tr><td>'+esc(k.replaceAll('_',' '))+'</td><td>'+((t[k]||[]).length)+'</td></tr>').join('');
   openModal('<h3>Archived BMR · '+esc(no)+'</h3><div class="sub">Read-only historical snapshot. Revision '+esc(r.revision)+' · SHA-256 '+esc(r.checksum)+'</div>'+
-   '<div class="actions"><button class="btn" onclick="archiveDownloadPdf(\''+esc(no)+'\')">Generate / download PDF</button><button class="btn secondary" onclick="closeModal()">Close</button></div>'+
+   '<div class="actions"><button class="btn" onclick="archiveDownloadPdf(\''+esc(no)+'\')">Print / save as PDF</button><button class="btn secondary" onclick="closeModal()">Close</button></div>'+
    '<h4>Batch record</h4><div class="tw"><table><tbody>'+rows+'</tbody></table></div>'+
    '<h4>QC samples</h4><div class="tw"><table><thead><tr><th>Sample</th><th>A.R.</th><th>Purpose</th><th>Status</th><th>Entered by</th><th>Decision by</th></tr></thead><tbody>'+qc+'</tbody></table></div>'+
    '<h4>Archived linked record counts</h4><div class="tw"><table><tbody>'+counts+'</tbody></table></div>'+
@@ -64,21 +64,7 @@ async function archiveOpen(no){
  }catch(e){alert(e.message)}
 }
 async function archiveDownloadPdf(no){
- try{
-  const token=(()=>{try{return sessionStorage.getItem('mpm_tok')||''}catch(e){return ''}})();
-  const res=await fetch('/api/archive/'+encodeURIComponent(no)+'/pdf',{headers:{'X-Session':token},credentials:'same-origin'});
-  if(!res.ok){let msg='PDF generation failed.';try{msg=(await res.json()).error||msg}catch(e){}throw new Error(msg)}
-  const blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='BMR_'+String(no).replace(/[^A-Za-z0-9_.-]+/g,'_')+'.pdf';
-  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
- }catch(e){alert(e.message)}
-}
-async function archiveRetry(){
- if(!confirm('Retry pending and failed completed-BMR archive transfers?'))return;
- try{const r=await api('POST','/api/archive/retry',{});alert('Archive retry finished. Processed: '+r.processed);await archiveLoad(AR.page)}
+ /* same layout as the normal BMR print; "Save as PDF" in the print window downloads it */
+ try{await printBMR(no,await api('GET','/api/archive/'+encodeURIComponent(no)+'/print'))}
  catch(e){alert(e.message)}
 }
-(function(){
- const old=refreshAll;
- refreshAll=function(){const r=old.apply(this,arguments);if(currentPage==='archive')archiveLoad(AR.page);return r};
-})();

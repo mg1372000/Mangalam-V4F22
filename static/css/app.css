@@ -49,7 +49,7 @@ tr.oos td{background:#fff3f3}td.red,.red{color:#b42323;font-weight:700}input.red
 .parm{display:grid;grid-template-columns:2fr 1.2fr .8fr .8fr .8fr 60px auto;gap:6px;margin:5px 0;align-items:center}.parm input{min-width:0}
 @media(max-width:700px){.parm{grid-template-columns:1fr 1fr}.tw{overflow-x:auto}.formgrid{grid-template-columns:1fr!important}.psz{margin-left:0}.subtabs button,.tabs button{padding:7px 10px}}
 #printArea{display:none}
-.pr-doc{font:12px/1.35 Arial,Helvetica,sans-serif;color:#000}.pr-doc h1{font-size:15px;text-align:center;margin:6px 0;border:1px solid #000;padding:5px}.pr-doc h2{font-size:12px;margin:12px 0 4px}
+.pr-doc{font:12px/1.35 Arial,Helvetica,sans-serif;color:#000;padding-right:1px}.pr-doc h1{font-size:15px;text-align:center;margin:6px 0;border:1px solid #000;padding:5px}.pr-doc h2{font-size:12px;margin:12px 0 4px}
 .pr-doc table{border-collapse:collapse;width:100%;margin:4px 0}.pr-doc th,.pr-doc td{border:1px solid #000;padding:3px 5px;text-align:center;font-size:11px;vertical-align:middle}.pr-doc td.l,.pr-doc th.l{text-align:left}
 .pr-doc .hd{display:flex;align-items:center;gap:14px;margin-bottom:4px}.pr-doc .hd img{height:42px;width:auto}
 .pr-doc .box{border:1px solid #000;padding:4px 6px;font-weight:700;margin:-1px 0 0}

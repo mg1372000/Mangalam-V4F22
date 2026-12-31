@@ -155,6 +155,7 @@ jobs:
           run_suite test_clog.py p0_test_clog
           run_suite test_bmr_full.py p0_bmr_full
           run_suite test_merge_fixes.py p0_merge_fixes
+          run_suite test_archive_print.py p0_archive_print
           exit "$FAILURES"
 
       - name: PostgreSQL diagnostics
