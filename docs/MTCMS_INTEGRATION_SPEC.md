@@ -272,3 +272,18 @@ The following decisions are approved and are specified in full in [MTCMS Phase 0
 - **Practical competency approval:** `department_qa` — Department Head and QA approvals are separate required workflow stages for practical competency/qualification. Self-approval is prohibited; any programme-specific exception requires documented QA/site approval.
 
 Phase 0 architecture, logical data model, API contract, role matrix, storage controls, phase plan and implementation checklist are documented in `docs/MTCMS_PHASE_0_ARCHITECTURE.md`. This is a design baseline only; it does not claim the MTCMS service or runtime workflows are implemented. Release status remains **NOT READY**.
+
+
+## 17. Phase 2 resource library and adapter hardening (2026-12-31)
+
+The Phase 2 storage/media contract, target lifecycle, acceptance tests, bug register and remaining blockers are documented in [MTCMS Phase 2 Resource Library](MTCMS_PHASE_2_RESOURCE_LIBRARY.md).
+
+**Confirmed V4F22 adapter defects corrected:**
+- Malformed JSON responses with a non-string `decision` (for example an array/object) previously could raise an unhandled `TypeError`. The client now validates the type before membership checks and returns a fail-closed `mtcms_invalid_response` result.
+- Loopback HTTP was previously accepted without checking whether the application was in development mode. It now requires an explicit development environment and `MTCMS_ALLOW_HTTP_LOOPBACK_DEV=1`; remote HTTP remains rejected.
+
+Regression tests were added in `test_mtcms_client.py`; `TESTING.md` records the commands and branch-specific verification workflow. These tests have not been represented as passing without a workflow result.
+
+**Phase 2 resource service status:** Not implemented in this V4F22 repository. There is no accessible MTCMS service/repository, resource schema, upload endpoint, quarantine/scanning worker, local/cloud storage adapter, approved external-link validator or resource audit workflow here. These are implementation gaps, not confirmed runtime defects in existing resource code. Do not duplicate the MTCMS resource master inside V4F22. Runtime Phase 2 work remains blocked until the correct MTCMS repository is available.
+
+**Release status remains NOT READY.** No production files/database or manufacturing routes were changed.
