@@ -282,7 +282,7 @@ The Phase 2 storage/media contract, target lifecycle, acceptance tests, bug regi
 - Malformed JSON responses with a non-string `decision` (for example an array/object) previously could raise an unhandled `TypeError`. The client now validates the type before membership checks and returns a fail-closed `mtcms_invalid_response` result.
 - Loopback HTTP was previously accepted without checking whether the application was in development mode. It now requires an explicit development environment and `MTCMS_ALLOW_HTTP_LOOPBACK_DEV=1`; remote HTTP remains rejected.
 
-Regression tests were added in `test_mtcms_client.py`; `TESTING.md` records the commands and branch-specific verification workflow. These tests have not been represented as passing without a workflow result.
+Regression tests were added in `test_mtcms_client.py`; `TESTING.md` records the commands and branch-specific verification workflow. GitHub Actions run [#1](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/53004121892) completed successfully on tested commit `0068515158553f4c01a4c8e90696d15c1ea1baa3`; subsequent commits to the final branch HEAD changed documentation only, not the tested code or tests.
 
 **Phase 2 resource service status:** Not implemented in this V4F22 repository. There is no accessible MTCMS service/repository, resource schema, upload endpoint, quarantine/scanning worker, local/cloud storage adapter, approved external-link validator or resource audit workflow here. These are implementation gaps, not confirmed runtime defects in existing resource code. Do not duplicate the MTCMS resource master inside V4F22. Runtime Phase 2 work remains blocked until the correct MTCMS repository is available.
 
