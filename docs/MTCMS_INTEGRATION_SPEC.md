@@ -261,3 +261,14 @@ Existing BMR, QC, MPIN, electronic signatures, sample/batch history, audit trail
 **Tests:** Test files are present. No test command or runtime test result is claimed by this change; run the repository's documented disposable PostgreSQL and browser suites before release review.
 
 **Release status:** NOT READY. V4F22's policy administration and outbox are an integration foundation, not a complete MTCMS implementation or proof of employee training clearance.
+
+
+## 16. Phase 0 decisions finalized (2026-12-31)
+
+The following decisions are approved and are specified in full in [MTCMS Phase 0 Architecture](MTCMS_PHASE_0_ARCHITECTURE.md):
+
+- **File storage:** Hybrid — company-controlled local storage plus approved cloud storage for replication/backup and permitted delivery. Provider, region, key ownership, retention, RPO/RTO and recovery procedures remain subject to IT/QA approval.
+- **Video sources:** Both managed MP4 uploads and approved external HTTPS video links. Both require revisioning, access control and resource validation. Video viewing alone is not proof of competence.
+- **Practical competency approval:** `department_qa` — Department Head and QA approvals are separate required workflow stages for practical competency/qualification. Self-approval is prohibited; any programme-specific exception requires documented QA/site approval.
+
+Phase 0 architecture, logical data model, API contract, role matrix, storage controls, phase plan and implementation checklist are documented in `docs/MTCMS_PHASE_0_ARCHITECTURE.md`. This is a design baseline only; it does not claim the MTCMS service or runtime workflows are implemented. Release status remains **NOT READY**.
