@@ -20,7 +20,7 @@ From this version the program is split by section. **To change one section later
 | Overtime | `overtime.py` | `080_overtime.sql` | `50_…js`, `60_…js` |
 | MPIN e-signature, quick switch, Admin reset | `mpin.py` (+ `verify_mpin`/`sign` in `core.py`) | `100_mpin.sql` | `80_mpin.js` |
 | BMR master (versions, Admin editor, new process by copy, per-batch eBMR) | `bmr.py` | `090_bmr.sql` | `70_bmr_master.js` |
-| Admin settings | `admin.py` | – | `30_qc_reports_admin.js` |
+| Admin settings and MTCMS policy administration | `admin.py` | `160_mtcms_policy.sql` | `30_qc_reports_admin.js`, `90_master_data.js`, `106_mtcms.js` |
 | Reports / traceability | `reports.py` | – | `30_qc_reports_admin.js` |
 | Audit trail view | `audit_view.py` | – | `30_qc_reports_admin.js` |
 | Health, backup | `health_backup.py` | – | `10_core_session.js` |
