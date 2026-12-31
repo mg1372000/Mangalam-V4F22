@@ -170,6 +170,6 @@ These are V4F22 adapter hardening fixes, not the MTCMS resource library itself.
 
 ## 12. Verification status
 
-The changes have been committed and should be fetched for review. The GitHub connector did not provide a runtime test runner, and no CI workflow run was available for the new commit at the time of this report. Therefore the regression tests are **added but not claimed as executed or passing**.
+The regression workflow completed successfully. GitHub Actions run #1 (`53004121892`) on tested commit `0068515158553f4c01a4c8e90696d15c1ea1baa3` completed with conclusion `success`; dependency installation, compile check and `python -m unittest -v test_mtcms_client test_mtcms_policy` all completed successfully. The final branch HEAD is `f9b8256bcf07fb521548c0373abbdfdcde90f45f`. A comparison from the tested commit to the final HEAD shows that only `TESTING.md` and `docs/MTCMS_INTEGRATION_SPEC.md` changed afterward; no code or test files changed after the passing run.
 
 **Phase 2 status: NOT READY FOR RELEASE.** The V4F22-side defect fixes are committed. The core Phase 2 resource library remains blocked pending the correct MTCMS repository/service and IT/QA storage-provider decisions. No production files or databases were accessed or changed.
