@@ -37,7 +37,7 @@ A successful response must be JSON with all four fields:
 
 ## Security and operational requirements
 
-- Use TLS for remote services; plain HTTP is permitted only for loopback development.
+- Use TLS for remote services. Loopback HTTP is rejected by default and is permitted only when both `APP_ENV=development` (or `FLASK_ENV=development`) and `MTCMS_ALLOW_HTTP_LOOPBACK_DEV=1` are explicitly configured. Never set this opt-in in production.
 - Never place service credentials in source code, logs, browser code, or API responses.
 - Do not cache authorization decisions in V4F22. The MTCMS response must be checked for each protected server-side operation.
 - Use bounded timeouts and fail closed for operations whose approved policy requires training authorization.
