@@ -38,9 +38,17 @@ def _configured_endpoint() -> tuple[str, str] | None:
         hostname = parsed.hostname
     except ValueError:
         return None
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
-        if not (parsed.scheme == "http" and hostname in {"127.0.0.1", "localhost", "::1"} and parsed.netloc and not parsed.username and not parsed.password):
-            return None
+    local_http_dev = (
+        parsed.scheme == "http"
+        and hostname in {"127.0.0.1", "localhost", "::1"}
+        and bool(parsed.netloc)
+        and not parsed.username
+        and not parsed.password
+        and os.getenv("MTCMS_ALLOW_HTTP_LOOPBACK_DEV", "").strip() == "1"
+        and (os.getenv("APP_ENV") or os.getenv("FLASK_ENV") or "").strip().lower() == "development"
+    )
+    if (parsed.scheme != "https" and not local_http_dev) or not parsed.netloc or parsed.username or parsed.password:
+        return None
     if parsed.query or parsed.fragment:
         return None
     return endpoint, token
