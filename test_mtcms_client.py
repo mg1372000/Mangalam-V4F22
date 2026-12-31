@@ -88,6 +88,34 @@ class MTCMSClientTests(unittest.TestCase):
         self.assertFalse(result.allowed)
         self.assertEqual(result.reason_code,"mtcms_not_configured")
 
+    def test_loopback_http_requires_explicit_development_opt_in(self):
+        with patch.dict(os.environ, {
+            "MTCMS_AUTHORIZATION_URL": "http://127.0.0.1:8080/api/authorization/check",
+            "APP_ENV": "production",
+            "MTCMS_ALLOW_HTTP_LOOPBACK_DEV": "",
+        }):
+            result = check_training_authorization("EMP-1", "reactor.batch.start")
+        self.assertFalse(result.allowed)
+        self.assertFalse(result.available)
+        self.assertEqual(result.reason_code, "mtcms_not_configured")
+
+    def test_loopback_http_is_available_only_with_development_opt_in(self):
+        with patch.dict(os.environ, {
+            "MTCMS_AUTHORIZATION_URL": "http://127.0.0.1:8080/api/authorization/check",
+            "APP_ENV": "development",
+            "MTCMS_ALLOW_HTTP_LOOPBACK_DEV": "1",
+        }):
+            result = check_training_authorization(
+                "EMP-1", "reactor.batch.start",
+                opener=lambda *a, **k: FakeResponse({
+                    "decision": "allow",
+                    "reason_code": "qualified",
+                    "checked_at": "2026-12-31T10:00:00Z",
+                    "status_version": "v10",
+                }))
+        self.assertTrue(result.allowed)
+        self.assertTrue(result.available)
+
     def test_non_json_context_fails_closed_before_network(self):
         def forbidden(*args,**kwargs): self.fail("network must not be called")
         result = check_training_authorization("EMP-1","reactor.batch.start",context={"bad":object()},opener=forbidden)
