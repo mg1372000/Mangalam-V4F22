@@ -274,3 +274,28 @@ Correction: pencil icon instead of Correct button; correction cards collapsed be
 
 ## Start/Edit page, version history, saving, calendar icon
 `ui_dev123.py` (Playwright, 58 checks). Needs the app running on 127.0.0.1:5055 with a fresh database; set `CHROME` to use a specific Chromium build. Run: `python3 ui_dev123.py`
+
+## MTCMS V4F22 policy administration (new; verification pending)
+
+### Database-independent validation
+Run from the repository root:
+```bash
+python -m unittest -v test_mtcms_policy test_mtcms_client
+```
+These tests validate policy input rules and the fail-closed HTTP adapter. They do not validate a live MTCMS service.
+
+### Disposable PostgreSQL / API checks
+Use a new, synthetic database and run the normal application startup so `schema/160_mtcms_policy.sql` is applied. Verify:
+1. Admin can list policies; non-Admin receives HTTP 403.
+2. Admin can create a draft with company/plant, department and designation scopes.
+3. Non-empty sub-department or individual-shift scopes are rejected until the employee source provides those fields.
+4. Admin can edit a draft with a reason; active and superseded versions cannot be edited.
+5. Activation requires a reason; the former active policy remains visible as superseded.
+6. Every create/edit/activation action appears in the audit trail.
+7. The Master Data `Training Policy (MTCMS)` tile and its create/edit/view/activate actions work in Chromium.
+8. Direct API calls remain Admin-protected; hiding the tile is not the authorization control.
+
+### Integration boundary
+Do not mark MTCMS complete based on these checks. A separate MTCMS service/worker is still required for programme catalogues, employee assignments, attendance, assessments, approvals, validity/expiry, reminders and qualification decisions. V4F22 manufacturing authorization remains unenforced until the approved operation matrix and live service contract are verified.
+
+**Current test status for this branch:** Not run in this change. The repository's existing cloud verification workflow checks out `p0-sample-management`, not `feature/mtcms-integration`; it is not evidence for this branch.
