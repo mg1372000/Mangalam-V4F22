@@ -44,4 +44,8 @@ class MTCMSPolicyValidationTests(unittest.TestCase):
         _, _, cleaned = _clean_policy({}, {}, rules)
         self.assertEqual([r["resource_type"] for r in cleaned], resources)
 
+    def test_rejects_employee_scopes_not_present_in_v4f22_source(self):
+        with self.assertRaises(ApiError): _clean_policy({"sub_department":["Operations"]}, {}, [])
+        with self.assertRaises(ApiError): _clean_policy({"shift":["A"]}, {}, [])
+
 if __name__ == "__main__": unittest.main()
