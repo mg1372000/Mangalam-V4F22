@@ -1,0 +1,57 @@
+name: MTCMS Adapter Verification
+
+on:
+  push:
+    branches:
+      - feature/mtcms-integration
+    paths:
+      - "mtcms_client.py"
+      - "test_mtcms_client.py"
+      - "sections/admin.py"
+      - "test_mtcms_policy.py"
+      - "requirements.txt"
+      - ".github/workflows/mtcms-adapter-verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mtcms-adapter-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  adapter-and-policy-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out MTCMS integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/mtcms-integration
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install project test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compile MTCMS adapter and policy module
+        run: python -m compileall -q mtcms_client.py sections/admin.py
+
+      - name: Run database-independent MTCMS adapter and policy tests
+        env:
+          SECRET_KEY: ci-mtcms-test-only
+        run: python -m unittest -v test_mtcms_client test_mtcms_policy
+
+      - name: Record tested revision
+        if: always()
+        run: |
+          echo "Tested MTCMS integration revision: $GITHUB_SHA"
+          python --version
