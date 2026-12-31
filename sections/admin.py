@@ -309,7 +309,7 @@ def mtcms_policies_get():
     require({"admin"})
     with db() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT id FROM mtcms_training_policies WHERE status IN ('active','draft') ORDER BY id DESC")
+        cur.execute("SELECT id FROM mtcms_training_policies ORDER BY id DESC")
         return jsonify({"policies": [_policy_out(cur, r["id"]) for r in cur.fetchall()]})
 
 @app.route("/api/mtcms/policies", methods=["POST"])
