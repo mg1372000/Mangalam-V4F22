@@ -242,7 +242,22 @@ Existing BMR, QC, MPIN, electronic signatures, sample/batch history, audit trail
 
 ## 15. Implementation status
 
-**Completed in this commit:** requirements and integration baseline only.  
-**Not implemented:** database schema, APIs, UI, reminder jobs, dashboards, access gates, V4F22 enforcement, migrations, or tests.  
-**Tests:** Not run; this commit contains documentation only.  
-**Release status:** Not ready; technical audit and implementation remain pending.
+**Implemented in the V4F22 integration branch:**
+- Requirements and integration baseline.
+- Versioned Admin policy schema and Admin-only policy CRUD/activation APIs.
+- Admin Master Data UI for creating/editing drafts, configuring applicability/settings, mapping operation/resource pairs to external MTCMS programme IDs, and activating with a reason.
+- Policy version history listing, including superseded versions.
+- Transactional new-joiner outbox schema/trigger and authenticated claim/ack API.
+- Fail-closed HTTP authorization client adapter and focused unit-test files.
+
+**Not implemented / still blocked:**
+- The external MTCMS application/service and its authoritative data store.
+- Training programme catalogue and revision management inside MTCMS.
+- Employee training assignments, attendance, assessments/examinations, department and QA approval, effectiveness evaluation, refresher/expiry processing, reminders, certificates, and management dashboards/reports inside MTCMS.
+- Verified CMS employee event delivery and end-to-end synchronization. The V4F22 outbox exists, but no live MTCMS worker/service has been connected.
+- V4F22 server-side manufacturing authorization enforcement. The adapter is not wired into manufacturing routes; no operation-to-training matrix has been approved and verified.
+- End-to-end integration validation and production deployment.
+
+**Tests:** Test files are present. No test command or runtime test result is claimed by this change; run the repository's documented disposable PostgreSQL and browser suites before release review.
+
+**Release status:** NOT READY. V4F22's policy administration and outbox are an integration foundation, not a complete MTCMS implementation or proof of employee training clearance.
