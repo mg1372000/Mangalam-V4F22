@@ -132,6 +132,7 @@ function mtcmsEditorDialog(data) {
   const s = data.settings || {};
   const a = data.applicability || {};
   const field = (label,id,value,placeholder) => '<div class="field"><label>' + label + '</label><input id="' + id + '" value="' + esc(value || '') + '" placeholder="' + esc(placeholder || '') + '"></div>';
+  const lockedField = (label,id,value) => '<div class="field"><label>' + label + '</label><input id="' + id + '" value="' + esc(value || '') + '" disabled><small class="sub">Unavailable until the employee source provides this field.</small></div>';
   const tick = (label,id,value) => '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="' + id + '"' + (value ? ' checked' : '') + '> ' + label + '</label>';
   openModal('<h3>' + (data.id ? 'Edit training policy draft' : 'New training policy draft') + '</h3>' +
     '<input type="hidden" id="mtcmsPolicyId" value="' + (data.id || '') + '">' +
