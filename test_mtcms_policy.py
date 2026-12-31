@@ -19,4 +19,29 @@ class MTCMSPolicyValidationTests(unittest.TestCase):
     def test_rejects_unknown_applicability_scope(self):
         with self.assertRaises(ApiError): _clean_policy({"employee":["E1"]}, {}, [])
 
+
+    def test_normalizes_reminder_days(self):
+        _, settings, _ = _clean_policy({}, {"reminders_days":[7,30,7,0]}, [])
+        self.assertEqual(settings["reminders_days"], [30,7,0])
+
+    def test_rejects_invalid_max_attempts_and_validity(self):
+        with self.assertRaises(ApiError): _clean_policy({}, {"max_attempts":0}, [])
+        with self.assertRaises(ApiError): _clean_policy({}, {"validity_days":3651}, [])
+
+    def test_rejects_non_boolean_approval_flags(self):
+        with self.assertRaises(ApiError): _clean_policy({}, {"qa_approval":"yes"}, [])
+
+    def test_rejects_unknown_resource_or_invalid_operation_code(self):
+        with self.assertRaises(ApiError):
+            _clean_policy({}, {}, [{"operation":"Reactor Start","resource_type":"reactor","training_programme_id":"TRN-1"}])
+        with self.assertRaises(ApiError):
+            _clean_policy({}, {}, [{"operation":"reactor.batch.start","resource_type":"tank","training_programme_id":"TRN-1"}])
+
+    def test_accepts_all_supported_resource_types(self):
+        resources = ["reactor","column","flaker","batch","sample","qc","bmr"]
+        rules = [{"operation":"task.run."+resource,"resource_type":resource,
+                  "training_programme_id":"TRN-"+resource.upper()} for resource in resources]
+        _, _, cleaned = _clean_policy({}, {}, rules)
+        self.assertEqual([r["resource_type"] for r in cleaned], resources)
+
 if __name__ == "__main__": unittest.main()
