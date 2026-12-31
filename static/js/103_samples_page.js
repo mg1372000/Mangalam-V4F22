@@ -155,7 +155,7 @@ function openSampleCard(id){
 function renderSamples(){const host=$('smList');if(!host)return;
  const procs=[...new Set(DB.procs.concat(DB.allAreas||[],['Tank','Other']))],sts=['Sent','Received','Pending Approval','Approved','Rejected'];
  const pp=$('samplePanel');pp.style.display=isR(PROD)?'':'none';
- if(isR(PROD)&&!$('smProc')){const f=document.createElement('div');f.id='smProcField';f.className='field';f.innerHTML='<label>Process</label><select id="smProc"></select>';pp.querySelector('.formgrid').insertBefore(f,pp.querySelector('.formgrid').firstChild);$('smProc').onchange=()=>{PROC=$('smProc').value;fillSelects();renderSampleSendForm(true)}}
+ if(isR(PROD)&&!$('smProc')){const f=document.createElement('div');f.id='smProcField';f.className='field';f.innerHTML='<label>Process</label><select id="smProc"></select>';const sourceField=$('smSource').parentElement;sourceField.parentNode.insertBefore(f,sourceField.nextSibling);$('smProc').onchange=()=>{PROC=$('smProc').value;fillSelects();renderSampleSendForm(true)}}
  if($('smProc')){$('smProc').innerHTML=DB.procs.map(p=>'<option '+(p===PROC?'selected':'')+'>'+esc(p)+'</option>').join('')}
  if($('smSource')&&!$('smSource').dataset.w){$('smSource').dataset.w='1';$('smSource').onchange=()=>renderSampleSendForm(true);$('smBatch').onchange=()=>renderSampleSendForm(true)}
  if($('smSource'))['Column','Flaker'].forEach(a=>{const o=$('smSource').querySelector('option[value="'+a+'"]');if(o)o.disabled=!smAreaAllowed(a)})
