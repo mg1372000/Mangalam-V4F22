@@ -298,4 +298,21 @@ Use a new, synthetic database and run the normal application startup so `schema/
 ### Integration boundary
 Do not mark MTCMS complete based on these checks. A separate MTCMS service/worker is still required for programme catalogues, employee assignments, attendance, assessments, approvals, validity/expiry, reminders and qualification decisions. V4F22 manufacturing authorization remains unenforced until the approved operation matrix and live service contract are verified.
 
-**Current test status for this branch:** Not run in this change. The repository's existing cloud verification workflow checks out `p0-sample-management`, not `feature/mtcms-integration`; it is not evidence for this branch.
+**Current test status for the earlier policy change:** Not run at the time of that change. The legacy P0 workflow checks out `p0-sample-management`, not this branch.
+
+## MTCMS Phase 2 adapter hardening (2026-12-31)
+
+The following V4F22 adapter regression cases were added:
+- JSON `decision` values that are arrays/objects return `mtcms_invalid_response` and never raise an unhandled exception.
+- Loopback HTTP is rejected by default and in production; it is allowed only with `APP_ENV=development` (or `FLASK_ENV=development`) and `MTCMS_ALLOW_HTTP_LOOPBACK_DEV=1`.
+- Remote plain HTTP remains rejected.
+
+Run from the repository root:
+```bash
+python -m compileall -q mtcms_client.py sections/admin.py
+python -m unittest -v test_mtcms_client test_mtcms_policy
+```
+
+A branch-specific workflow, `.github/workflows/mtcms-adapter-verify.yml`, checks out `feature/mtcms-integration`, compiles the adapter/policy modules and runs these database-independent tests. It does not run the separate MTCMS resource-service, media-storage, malware-scan, browser or disaster-recovery tests; those remain blocked until the MTCMS service is available.
+
+**Execution status for these newly added regression tests:** Added, but not yet verified as passing in a workflow run at the time this note was written.
