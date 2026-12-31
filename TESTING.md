@@ -315,4 +315,4 @@ python -m unittest -v test_mtcms_client test_mtcms_policy
 
 A branch-specific workflow, `.github/workflows/mtcms-adapter-verify.yml`, checks out `feature/mtcms-integration`, compiles the adapter/policy modules and runs these database-independent tests. It does not run the separate MTCMS resource-service, media-storage, malware-scan, browser or disaster-recovery tests; those remain blocked until the MTCMS service is available.
 
-**Execution status for these newly added regression tests:** Added, but not yet verified as passing in a workflow run at the time this note was written.
+**Execution status:** Passed in [GitHub Actions run #1](https://github.com/mg1372000/Mangalam-V4F22/actions/runs/53004121892) on tested commit `0068515158553f4c01a4c8e90696d15c1ea1baa3`. Dependency installation, compile check and `python -m unittest -v test_mtcms_client test_mtcms_policy` all completed successfully. The final branch HEAD later advanced to `f9b8256bcf07fb521548c0373abbdfdcde90f45f`; comparison confirmed only documentation files changed after the tested commit, with the code and test files unchanged.
