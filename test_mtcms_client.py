@@ -61,6 +61,21 @@ class MTCMSClientTests(unittest.TestCase):
         self.assertFalse(result.available)
         self.assertEqual(result.reason_code,"mtcms_invalid_response")
 
+    def test_malformed_non_string_decision_fails_closed_without_exception(self):
+        for malformed in ([], {}, ["allow"], {"value":"allow"}):
+            with self.subTest(decision=malformed):
+                result = check_training_authorization(
+                    "EMP-1", "reactor.batch.start",
+                    opener=lambda *a, decision=malformed, **k: FakeResponse({
+                        "decision": decision,
+                        "reason_code": "qualified",
+                        "checked_at": "2026-12-31T10:00:00Z",
+                        "status_version": "v9",
+                    }))
+                self.assertFalse(result.allowed)
+                self.assertFalse(result.available)
+                self.assertEqual(result.reason_code, "mtcms_invalid_response")
+
     def test_invalid_request_fails_closed_without_network_call(self):
         def forbidden(*args,**kwargs): self.fail("network must not be called")
         result = check_training_authorization("","reactor.batch.start",opener=forbidden)
