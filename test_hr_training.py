@@ -7,6 +7,7 @@ Run with:
 This test module must never be pointed at production.
 """
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import os
 import sys
 import unittest
@@ -143,9 +144,39 @@ class HRTrainingIntegrationTests(unittest.TestCase):
             code="IND-001", title="Common New-Joinee Induction",
             category="Induction", competency=True, assessment=True
         )
-        self._add_text_material(course_id)
+        material_id = self._add_text_material(course_id)
         self._add_question(course_id)
         self._publish(course_id)
+
+        invalid_schedule = self.admin.post(
+            "/api/hr/training/induction-programs",
+            json={
+                "companyId": self.company_id,
+                "courseId": course_id,
+                "title": "Invalid Common Induction",
+                "durationDays": 1,
+                "daySchedule": [
+                    {"day": 1, "title": "Invalid material reference", "materialIds": [99999999]}
+                ],
+                "assessmentSettings": {"requiresAssessment": True, "passMark": 70},
+                "active": False,
+            },
+        )
+        self.assertEqual(invalid_schedule.status_code, 400, invalid_schedule.json)
+
+        invalid_assessment = self.admin.post(
+            "/api/hr/training/induction-programs",
+            json={
+                "companyId": self.company_id,
+                "courseId": course_id,
+                "title": "Invalid Assessment Settings",
+                "durationDays": 1,
+                "daySchedule": [{"day": 1, "title": "Assessment"}],
+                "assessmentSettings": {"requiresAssessment": "false", "passMark": 70},
+                "active": False,
+            },
+        )
+        self.assertEqual(invalid_assessment.status_code, 400, invalid_assessment.json)
 
         program = self.admin.post(
             "/api/hr/training/induction-programs",
@@ -155,8 +186,14 @@ class HRTrainingIntegrationTests(unittest.TestCase):
                 "title": "Common Induction - 2027",
                 "durationDays": 3,
                 "daySchedule": [
-                    {"day": 1, "title": "Company and safety induction"},
-                    {"day": 2, "title": "Policies and quality basics"},
+                    {
+                        "day": 1,
+                        "title": "Company and safety induction",
+                        "description": "Introduce the company, site rules and essential safety requirements.",
+                        "topics": ["Company overview", "Emergency procedures"],
+                        "materialIds": [material_id],
+                    },
+                    {"day": 2, "title": "Policies and quality basics", "topics": ["Quality basics"]},
                     {"day": 3, "title": "Assessment and review"},
                 ],
                 "assessmentSettings": {"requiresAssessment": True, "passMark": 70},
@@ -177,6 +214,18 @@ class HRTrainingIntegrationTests(unittest.TestCase):
         self.assertEqual(assignment["targetScope"], "NEW_JOINER")
         self.assertEqual(assignment["contextType"], "INDUCTION")
         self.assertEqual(assignment["courseId"], course_id)
+        self.assertIsNotNone(assignment["inductionProgram"])
+        induction = assignment["inductionProgram"]
+        self.assertEqual(induction["title"], "Common Induction - 2027")
+        self.assertEqual(induction["durationDays"], 3)
+        self.assertEqual(induction["daySchedule"][0]["day"], 1)
+        self.assertEqual(induction["daySchedule"][0]["description"],
+                         "Introduce the company, site rules and essential safety requirements.")
+        self.assertEqual(induction["daySchedule"][0]["topics"],
+                         ["Company overview", "Emergency procedures"])
+        self.assertEqual(induction["daySchedule"][0]["materialIds"], [material_id])
+        self.assertTrue(induction["assessmentSettings"]["requiresAssessment"])
+        self.assertEqual(induction["assessmentSettings"]["passMark"], 70.0)
         assignment_id = assignment["id"]
 
         materials = learner.get(
@@ -284,6 +333,38 @@ class HRTrainingIntegrationTests(unittest.TestCase):
         download = learner.get("/api/hr/training/materials/%s/download" % material_id)
         self.assertEqual(download.status_code, 200)
         self.assertTrue(download.data.startswith(b"%PDF-"))
+
+    def test_parallel_assessment_starts_respect_max_attempts(self):
+        course_id = self._create_course(
+            code="CONCUR-001", title="Concurrent Assessment Starts",
+            category="Departmental", competency=False, assessment=True
+        )
+        self._add_text_material(course_id)
+        self._add_question(course_id)
+        self._publish(course_id)
+        assigned = self.admin.post(
+            "/api/hr/training/assignments",
+            json={
+                "courseId": course_id,
+                "target": {"scope": "INDIVIDUAL", "employeeIds": ["learner1"]},
+                "mandatory": True,
+            },
+        )
+        self.assertEqual(assigned.status_code, 201, assigned.json)
+        assignment_id = assigned.json["created"][0]
+
+        def start_attempt(_):
+            learner = login("learner1", "Welcome123A9x")
+            return learner.post(
+                "/api/hr/training/assignments/%s/assessment/start" % assignment_id,
+                json={},
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            statuses = list(pool.map(start_attempt, range(3)))
+
+        self.assertEqual(statuses.count(201), 2, statuses)
+        self.assertEqual(statuses.count(409), 1, statuses)
 
     def test_any_employee_can_prepare_a_draft_but_cannot_publish_it(self):
         learner = self.learner1
