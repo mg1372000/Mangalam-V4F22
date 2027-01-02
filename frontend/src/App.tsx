@@ -28,6 +28,7 @@ import {
   workspaces
 } from "./modules/registry";
 import type { WorkspaceDefinition, WorkspaceId } from "./modules/registry";
+import { TrainingWorkspace } from "./modules/hr/TrainingWorkspace";
 
 const workspaceIcons: Record<WorkspaceId, LucideIcon> = {
   production: Factory,
@@ -295,6 +296,8 @@ function WorkspaceShell({
 
         {isOverview ? (
           <WorkspaceOverview workspace={workspace} />
+        ) : workspace.id === "hr" && activePath === "training" ? (
+          <TrainingWorkspace />
         ) : (
           <ModulePagePreview workspace={workspace} pageTitle={activeItem.label} />
         )}
