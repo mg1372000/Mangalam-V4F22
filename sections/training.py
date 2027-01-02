@@ -311,17 +311,22 @@ def _assert_assignment_authority(cur, user, company_id, employee_ids, context_ty
     raise ApiError("You may create a training draft, but you are not authorised to assign it.", 403)
 
 
-def _assignment_row(cur, assignment_id):
-    cur.execute(
+def _assignment_row(cur, assignment_id, for_update=False):
+    query = (
         "SELECT a.*,c.code AS course_code,c.title AS course_title,c.category,c.pass_mark,"
         "c.requires_assessment,c.max_attempts,c.validity_days,c.requires_competency,"
-        "e.employee_no,e.full_name,e.department "
+        "e.employee_no,e.full_name,e.department,"
+        "p.title AS induction_program_title,p.duration_days AS induction_duration_days,"
+        "p.day_schedule AS induction_day_schedule,p.assessment_settings AS induction_assessment_settings "
         "FROM hr_training_assignments a "
         "JOIN hr_training_courses c ON c.id=a.course_id "
         "JOIN hr_employees e ON e.user_id=a.employee_user_id "
-        "WHERE a.id=%s",
-        (assignment_id,)
+        "LEFT JOIN hr_training_induction_programs p ON p.id=a.induction_program_id "
+        "WHERE a.id=%s"
     )
+    if for_update:
+        query += " FOR UPDATE OF a"
+    cur.execute(query, (assignment_id,))
     row = cur.fetchone()
     if not row:
         raise ApiError("Training assignment not found.", 404)
@@ -360,7 +365,14 @@ def _assignment_output(row):
         "completedAt": row["completed_at"].isoformat() if row["completed_at"] else None,
         "expiresAt": row["expires_at"].isoformat() if row["expires_at"] else None,
         "requiresAssessment": row["requires_assessment"],
-        "requiresCompetency": row["requires_competency"]
+        "requiresCompetency": row["requires_competency"],
+        "inductionProgram": ({
+            "id": row["induction_program_id"],
+            "title": row["induction_program_title"],
+            "durationDays": row["induction_duration_days"],
+            "daySchedule": row["induction_day_schedule"],
+            "assessmentSettings": row["induction_assessment_settings"]
+        } if row["induction_program_id"] else None)
     }
 
 
@@ -942,7 +954,9 @@ def hr_training_assessment_start(assignment_id):
     user = require()
     with db() as conn:
         cur = conn.cursor()
-        assignment = _assignment_row(cur, assignment_id)
+        # Serialize concurrent starts for the same assignment. This guarantees
+        # unique attempt numbers and enforces max_attempts under parallel requests.
+        assignment = _assignment_row(cur, assignment_id, for_update=True)
         if assignment["employee_user_id"] != user["id"]:
             raise ApiError("Only the assigned employee can take this assessment.", 403)
         if not assignment["requires_assessment"]:
@@ -1314,7 +1328,9 @@ def hr_training_induction_create():
     schedule = _json_list(body.get("daySchedule"), "Day-wise schedule")
     if not schedule or len(schedule) > duration:
         raise ApiError("Provide a day-wise schedule within the configured programme duration.")
+    normalized_schedule = []
     seen_days = set()
+    scheduled_material_ids = set()
     for item in schedule:
         item = _json_dict(item, "Schedule day")
         try:
@@ -1324,26 +1340,79 @@ def hr_training_induction_create():
         if not 1 <= day_no <= duration or day_no in seen_days:
             raise ApiError("Schedule day numbers must be unique and within the programme duration.")
         seen_days.add(day_no)
-        _text(item.get("title"), "Schedule title", 180)
+        day_title = _text(item.get("title"), "Schedule title", 180)
+        description = _text(item.get("description"), "Day description", 2000, required=False)
+        topics = _json_list(item.get("topics"), "Day topics", default=[])
+        if len(topics) > 30:
+            raise ApiError("Each induction day may contain no more than 30 topics.")
+        clean_topics = [_text(topic, "Topic", 200) for topic in topics]
+        raw_material_ids = _json_list(item.get("materialIds"), "Day material IDs", default=[])
+        if len(raw_material_ids) > 50:
+            raise ApiError("Each induction day may reference no more than 50 materials.")
+        day_material_ids = []
+        for raw_id in raw_material_ids:
+            try:
+                material_id = int(raw_id)
+            except (TypeError, ValueError):
+                raise ApiError("Day material IDs must be valid positive integers.")
+            if material_id <= 0 or material_id in day_material_ids:
+                raise ApiError("Day material IDs must be positive and unique within each day.")
+            day_material_ids.append(material_id)
+            scheduled_material_ids.add(material_id)
+        normalized_schedule.append({
+            "day": day_no,
+            "title": day_title,
+            "description": description,
+            "topics": clean_topics,
+            "materialIds": day_material_ids
+        })
+    normalized_schedule.sort(key=lambda item: item["day"])
     assessment_settings = _json_dict(body.get("assessmentSettings"), "Assessment settings")
+    unknown_settings = set(assessment_settings) - {"requiresAssessment", "passMark"}
+    if unknown_settings:
+        raise ApiError("Unsupported induction assessment setting: %s." % sorted(unknown_settings)[0])
     with db() as conn:
         cur = conn.cursor()
         company = _company_for_user(cur, user, body.get("companyId"))
         course = _course(cur, body.get("courseId"), company["id"])
         if course["category"] != "Induction" or course["status"] != "PUBLISHED":
             raise ApiError("Select a published Induction category course.")
-        if bool(assessment_settings.get("requiresAssessment", course["requires_assessment"])) != course["requires_assessment"]:
+        configured_assessment = assessment_settings.get("requiresAssessment", course["requires_assessment"])
+        if not isinstance(configured_assessment, bool):
+            raise ApiError("Assessment setting 'requiresAssessment' must be true or false.")
+        if configured_assessment != course["requires_assessment"]:
             raise ApiError("Programme assessment settings must match the published course assessment policy.")
-        if "passMark" in assessment_settings and float(assessment_settings["passMark"]) != float(course["pass_mark"]):
+        try:
+            configured_pass_mark = float(assessment_settings.get("passMark", course["pass_mark"]))
+        except (TypeError, ValueError):
+            raise ApiError("Programme pass mark must be a number between 0 and 100.")
+        if not 0 <= configured_pass_mark <= 100:
+            raise ApiError("Programme pass mark must be between 0 and 100.")
+        if configured_pass_mark != float(course["pass_mark"]):
             raise ApiError("Programme pass mark must match the published course assessment policy.")
-        active = bool(body.get("active", False))
+        if scheduled_material_ids:
+            valid_materials = cur.execute(
+                "SELECT id FROM hr_training_materials WHERE course_id=%s AND course_version=%s "
+                "AND active=TRUE AND id = ANY(%s)",
+                (course["id"], course["version_no"], list(scheduled_material_ids))
+            ).fetchall()
+            if {row["id"] for row in valid_materials} != scheduled_material_ids:
+                raise ApiError("Every day-wise material must be active and belong to the selected published course version.")
+        active_value = body.get("active", False)
+        if not isinstance(active_value, bool):
+            raise ApiError("Induction programme active setting must be true or false.")
+        active = active_value
+        normalized_assessment_settings = {
+            "requiresAssessment": configured_assessment,
+            "passMark": configured_pass_mark
+        }
         if active:
             cur.execute("UPDATE hr_training_induction_programs SET active=FALSE WHERE company_id=%s", (company["id"],))
         cur.execute(
             "INSERT INTO hr_training_induction_programs(company_id,course_id,course_version,title,duration_days,"
             "day_schedule,assessment_settings,active,created_by) VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s) RETURNING id",
-            (company["id"], course["id"], course["version_no"], title, duration, json.dumps(schedule),
-             json.dumps(assessment_settings), active, user["id"])
+            (company["id"], course["id"], course["version_no"], title, duration, json.dumps(normalized_schedule),
+             json.dumps(normalized_assessment_settings), active, user["id"])
         )
         program_id = cur.fetchone()["id"]
         audit(cur, "HR COMMON INDUCTION PROGRAM CREATED", "%s / programme %s / %s days" %
