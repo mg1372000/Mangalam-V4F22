@@ -1,6 +1,6 @@
 # HR Training backend
 
-Status: first backend implementation on `frontend/modular-workspace`  
+Status: Flask backend and React Training workspace integrated on `frontend/modular-workspace`  
 Backend: Flask section `sections/training.py`  
 HR dependency: `sections/hr.py`  
 Database: `schema/130_hr_foundation.sql`, `schema/135_hr_training.sql`, `schema/140_hr_org_shifts.sql`, `schema/170_hr_training_roles.sql`
@@ -143,23 +143,35 @@ Expiry is calculated from `validity_days` when training is completed. The remind
 
 Disposable integration suite: `test_hr_training.py`  
 CI workflow: `.github/workflows/hr-training-tests.yml`  
-Command:
+Commands:
 
 ```bash
 python test_hr_training.py
+cd frontend
+npm run typecheck
+npm run build
 ```
+
+GitHub Actions runs the PostgreSQL integration suite and the frontend typecheck/build on the `frontend/**` branch path. The Vite dev server proxies `/api` to `http://127.0.0.1:5000` by default; override with `MANGALAM_API_PROXY` when Flask runs elsewhere.
 
 The test requires an empty disposable PostgreSQL database, because application startup applies every idempotent schema file and seeds initial test users. `schema/170_hr_training_roles.sql` is the final role-constraint alignment migration; it reconciles the live `app_users_role_check` with `core.ROLES` after older schema migrations. The CI workflow now creates `mangalam_hr_training_ci` explicitly before importing the application. Never point it at production.
 
 The integration suite covers common induction auto-enrolment and learner-visible schedules, assessment answer-key protection and attempt limits (including concurrent starts), Department-then-QA practical approval, protected local PDF access, optional self-service enrolment, and the restriction preventing ordinary employees from publishing training proposals.
 
-## Not yet implemented
+## React Training workspace
 
-- React Training screens are still placeholders; this backend is not connected to the frontend yet.
+The React route is mounted at the HR workspace path `training` and connects to these Flask APIs through the Vite `/api` development proxy. It reuses the established per-tab `mpm_tok` session token via the `X-Session` request header; it does not create a second identity/session system.
+
+Available screens include My learning, Course library and draft editor, material upload (PDF/video/text/HTTPS link), question authoring, publish/version controls, self-enrolment, assignment creation/register, learner material access and assessment, common induction day-plan configuration, competency approvals and course reports. HR/Admin company selection, course-owner editing, learner self-enrolment, mandatory password change and re-login after session revocation are included.
+
+The UI only presents actions based on the current role, but the Flask API remains the authorization boundary. A hidden/disabled button is not relied on for security.
+
+## Not yet implemented
 - HR attendance/punch-in backend and biometric device integration are not included in this change. Current-shift audience uses the marked duty roster.
 - Notification delivery/scheduler (email, in-app push, escalation) is not included; only reminder data is exposed.
 - File antivirus scanning, storage replication/object-storage provider and production retention job require infrastructure configuration.
 - Instructor-led session attendance/register, trainer calendar and certificate PDF generation are follow-up features.
+- The React Training workspace is integrated for the listed APIs, but the broader Employee Directory, Attendance, Leave, Payroll and other HR navigation items remain prototype placeholders.
 - CAPA references are stored as external reference strings; no CAPA module/API is changed or assumed.
 - Safety audience detection uses department/designation text and must be validated against the approved employee master classification.
 
