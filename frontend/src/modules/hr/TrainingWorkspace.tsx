@@ -148,7 +148,6 @@ export function TrainingWorkspace() {
   const [evidence, setEvidence] = useState("");
 
   const isHr = user ? ["admin", "hr"].includes(user.role) : false;
-  const canAssign = user ? ["admin", "hr", "manager", "supervisor", "qa"].includes(user.role) : false;
   const canApprove = user ? ["admin", "hr", "manager", "qa"].includes(user.role) : false;
   const canInduct = isHr;
   const canReport = user ? ["admin", "hr", "manager"].includes(user.role) : false;
@@ -708,7 +707,6 @@ export function TrainingWorkspace() {
                 materials={editorMaterials}
                 materialForm={materialForm}
                 setMaterialForm={setMaterialForm}
-                materialFile={materialFile}
                 setMaterialFile={setMaterialFile}
                 questionForm={questionForm}
                 setQuestionForm={setQuestionForm}
@@ -868,7 +866,6 @@ function CourseEditor({
   materials: Material[];
   materialForm: { title: string; resourceType: string; sourceType: string; body: string; externalUrl: string };
   setMaterialForm: (value: { title: string; resourceType: string; sourceType: string; body: string; externalUrl: string }) => void;
-  materialFile: File | null;
   setMaterialFile: (file: File | null) => void;
   questionForm: { question: string; options: string; correct: string };
   setQuestionForm: (value: { question: string; options: string; correct: string }) => void;
