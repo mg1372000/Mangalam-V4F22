@@ -437,6 +437,18 @@ export function TrainingWorkspace() {
     } finally { setBusy(false); }
   }
 
+  async function selfEnrol(course: Course) {
+    setBusy(true);
+    try {
+      await post("/api/hr/training/courses/" + course.id + "/enrol", {});
+      await reload();
+      setTab("learning");
+      toast("You are enrolled. The course is now in My learning.");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not enrol in this course.", "error");
+    } finally { setBusy(false); }
+  }
+
   async function startAssignment(assignment: Assignment) {
     setBusy(true);
     try {
@@ -509,11 +521,16 @@ export function TrainingWorkspace() {
     event.preventDefault();
     const course = courses.find((item) => String(item.id) === programForm.courseId);
     if (!course) { toast("Select a published Induction course.", "error"); return; }
+    const duration = Number(programForm.duration);
+    if (!Number.isInteger(duration) || duration < 1 || duration > 90 || dayPlan.length > duration) {
+      toast("Keep the day-wise schedule within the configured 1–90 day programme duration.", "error");
+      return;
+    }
     setBusy(true);
     try {
       await post("/api/hr/training/induction-programs", {
         companyId: Number(companyId), courseId: course.id, title: programForm.title,
-        durationDays: Number(programForm.duration),
+        durationDays: duration,
         daySchedule: dayPlan.map((day, index) => ({
           day: index + 1, title: day.title, description: day.description || "",
           topics: day.topics || [], materialIds: day.materialIds || []
@@ -722,7 +739,11 @@ export function TrainingWorkspace() {
                     <div className="tw-card-top"><Badge tone={course.status === "PUBLISHED" ? "success" : "warning"}>{course.status}</Badge><small>{course.category}</small></div>
                     <small className="tw-code">{course.code} · version {course.version}</small><h4>{course.title}</h4><p>{course.description || "No description provided."}</p>
                     <div className="tw-course-tags"><span>{course.deliveryMode.replaceAll("_", " ")}</span><span>{course.accessMode.replaceAll("_", " ")}</span>{course.requiresAssessment && <span>Pass {course.passMark}%</span>}{course.requiresCompetency && <span>Practical approval</span>}</div>
-                    <div className="tw-card-actions"><button className="tw-button secondary" onClick={() => setEditorId(course.id)}>View / manage content</button>{course.status === "PUBLISHED" && <button className="tw-button subtle" onClick={() => void newVersion(course)}>New version</button>}</div>
+                    <div className="tw-card-actions">
+                      {(isHr || course.createdBy === user.id) && <button className="tw-button secondary" onClick={() => setEditorId(course.id)}>View / manage content</button>}
+                      {!isHr && course.status === "PUBLISHED" && ["SELF_SERVICE", "BOTH"].includes(course.accessMode) && <button className="tw-button primary" onClick={() => void selfEnrol(course)} disabled={busy}>Self-enrol</button>}
+                      {course.status === "PUBLISHED" && (isHr || (course.createdBy === user.id && ["manager", "supervisor", "qa"].includes(user.role))) && <button className="tw-button subtle" onClick={() => void newVersion(course)}>New version</button>}
+                    </div>
                   </article>)}
                 </div>
               )}
@@ -796,7 +817,7 @@ export function TrainingWorkspace() {
                       <label>Title<input required value={day.title} onChange={(event) => updateDay(index, { title: event.target.value, day: index + 1 })} /></label>
                       <label>Description<textarea rows={2} value={day.description || ""} onChange={(event) => updateDay(index, { description: event.target.value, day: index + 1 })} /></label>
                       <label>Topics (one per line)<textarea rows={2} value={(day.topics || []).join("\n")} onChange={(event) => updateDay(index, { topics: event.target.value.split("\n").map((value) => value.trim()).filter(Boolean), day: index + 1 })} /></label>
-                      <label>Course material IDs (optional, comma separated)<input value={(day.materialIds || []).join(",")} onChange={(event) => updateDay(index, { materialIds: event.target.value.split(",").map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value > 0), day: index + 1 })} placeholder="Available material IDs appear in the course editor" /></label>
+                      {materials.length > 0 && <div className="tw-day-materials"><small>Attach course materials to this day</small>{materials.map((material) => <label key={material.id}><input type="checkbox" checked={(day.materialIds || []).includes(material.id)} onChange={(event) => updateDay(index, { materialIds: event.target.checked ? [...(day.materialIds || []), material.id] : (day.materialIds || []).filter((id) => id !== material.id), day: index + 1 })} /><span>{material.id} · {material.title} ({material.type})</span></label>)}</div>}
                     </div>)}
                     <button className="tw-button primary wide" disabled={busy || !inductionCourses.length}><Plus size={15} /> Save induction programme</button>
                     {programForm.courseId && <p className="tw-footnote">Assessment policy is inherited from the selected published course: {courses.find((item) => String(item.id) === programForm.courseId)?.requiresAssessment ? "assessment required" : "no assessment"}.</p>}
@@ -859,7 +880,7 @@ function Stat({ icon, label, value, helper }: { icon: ReactNode; label: string; 
 }
 
 function CourseEditor({
-  course, materials, materialForm, setMaterialForm, materialFile, setMaterialFile,
+  course, materials, materialForm, setMaterialForm, setMaterialFile,
   questionForm, setQuestionForm, busy, onAddMaterial, onAddQuestion, onPublish, onClose
 }: {
   course?: Course;
