@@ -65,7 +65,7 @@ All write requests use JSON and require an authenticated Mangalam session.
 | `GET /api/hr/training/history` | Employee training and event history |
 | `GET /api/hr/training/reminders` | Due, overdue and expiry reminders |
 | `POST /api/hr/training/assignments/{id}/competency` | Request practical competency review |
-| `GET /api/hr/training/competencies` | Competency approval queue |
+| `GET /api/hr/training/competencies?companyId=...` | Competency approval queue; Admin/HR must select a company, Managers are limited to their authorised departments/direct reports, and QA is scoped to its own company |
 | `POST /api/hr/training/competencies/{id}/department-review` | Department decision |
 | `POST /api/hr/training/competencies/{id}/qa-review` | QA final decision |
 | `GET/POST /api/hr/training/induction-programs` | Configure common induction |
