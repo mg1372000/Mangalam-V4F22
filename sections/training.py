@@ -1185,7 +1185,11 @@ def hr_training_competencies_get():
             "WHERE x.status IN ('PENDING_DEPARTMENT','PENDING_QA','REJECTED','APPROVED')"
         )
         params = []
-        if user["role"] == "manager":
+        if user["role"] in {"admin", "hr"}:
+            company = _company_for_user(cur, user, request.args.get("companyId"))
+            q += " AND e.company_id=%s"
+            params.append(company["id"])
+        elif user["role"] == "manager":
             manager, managed = _manager_department_scope(cur, user)
             q += (
                 " AND e.company_id=%s AND "
