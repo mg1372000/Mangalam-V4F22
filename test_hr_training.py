@@ -26,6 +26,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import psycopg  # noqa: E402
 import app as A  # noqa: E402
 
+# Make the live database role constraint visible in CI before employee setup.
+with psycopg.connect(
+    host=os.environ["DB_HOST"],
+    port=int(os.environ["DB_PORT"]),
+    user=os.environ["DB_USER"],
+    password=os.environ["DB_PASSWORD"],
+    dbname=os.environ["DB_NAME"],
+) as _diagnostic_conn:
+    _role_constraint = _diagnostic_conn.execute(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        "WHERE conname='app_users_role_check' AND conrelid='app_users'::regclass"
+    ).fetchone()
+    print("HR TEST ROLE CONSTRAINT:", _role_constraint[0] if _role_constraint else "MISSING")
+
 
 def login(uid, password):
     client = A.app.test_client()
