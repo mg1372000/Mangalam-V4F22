@@ -1,6 +1,6 @@
 # Mangalam frontend architecture proposal
 
-Status: experimental proposal and UI-shell prototype  
+Status: experimental modular workspace prototype; first HR Training route integrated  
 Branch: frontend/modular-workspace  
 Baseline: main at ebc073795319b5b5d7bc5c108d92a148d2930205
 
@@ -35,7 +35,7 @@ Initial technology direction:
 - TanStack Table for data-heavy tables; add virtualization only where measured row counts require it.
 - Playwright for end-to-end and browser-layout regression.
 
-These are proposed dependencies, not all installed in this initial prototype. Pin exact versions and commit the lockfile when the first executable frontend environment is validated.
+React, TypeScript, Vite and React Router are installed in the isolated frontend package. TanStack Query, React Hook Form, Zod and TanStack Table remain candidates for later migration work.
 
 ## 3. Workspace ownership
 
@@ -132,4 +132,4 @@ This branch was created from the verified main baseline only. It does not merge 
 
 Existing open integration work remains untouched. The HR analysis branch is reference-only under the current project arrangement. Before any later merge, compare its current head and all other workstream heads again; do not infer that this prototype already contains their changes.
 
-No existing application file, API, database schema, production workflow or live record is changed by this prototype.
+No Production, QC, BMR, MPIN, e-signature, overtime or live operational workflow is changed by the Training UI. The branch does contain the previously implemented HR/Training backend, additive role compatibility migration, and disposable PostgreSQL regression suite. The new UI is not mounted into the existing Flask-served static production application and has not been deployed.
