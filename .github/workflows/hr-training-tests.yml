@@ -69,6 +69,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Create disposable HR Training database
+        env:
+          PGPASSWORD: pgtest
+        run: |
+          pg_isready -h 127.0.0.1 -p 5433 -U pgtest -d postgres
+          createdb -h 127.0.0.1 -p 5433 -U pgtest mangalam_hr_training_ci
+
       - name: Run HR Training integration suite on a disposable database
         env:
           DB_HOST: 127.0.0.1
