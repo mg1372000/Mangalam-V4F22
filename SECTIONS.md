@@ -32,6 +32,8 @@ lists in `NEEDS_FROM`, and initialises the database.
 | Master lists and data | `masterlists.py` | `120_master_lists`, `121_equipment_material_master` | `90_master_data` |
 | Reactor window, display options | `e1.py` | `130_e1` | `95_e1_views` |
 | Suggestions | `suggestions.py` | `070_suggestions` | `50_…`, `60_…` |
+| HR foundation | `hr.py` | `130_hr_foundation.sql`, `140_hr_org_shifts.sql` | Planned HR workspace frontend |
+| HR Training | `training.py` | `135_hr_training.sql` | Planned HR Training frontend |
 | Overtime | `overtime.py` | `080_overtime` | `50_…`, `60_…` |
 | Admin settings, reports, audit view | `admin.py`, `reports.py`, `audit_view.py` | | `30_qc_reports_admin` |
 | Health, export | `health_backup.py` | | |
