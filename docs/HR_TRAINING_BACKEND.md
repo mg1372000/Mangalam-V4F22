@@ -3,7 +3,7 @@
 Status: first backend implementation on `frontend/modular-workspace`  
 Backend: Flask section `sections/training.py`  
 HR dependency: `sections/hr.py`  
-Database: `schema/130_hr_foundation.sql`, `schema/135_hr_training.sql`, `schema/140_hr_org_shifts.sql`
+Database: `schema/130_hr_foundation.sql`, `schema/135_hr_training.sql`, `schema/140_hr_org_shifts.sql`, `schema/170_hr_training_roles.sql`
 
 ## Scope implemented
 
@@ -30,6 +30,7 @@ The Training submodule is owned by HR. It uses the HR employee/company master; i
 - QA may assign CAPA or Safety training only.
 - Learners can see and complete their own assignments.
 - A learner cannot submit a practical competency approval.
+- Managers can see competency items and training-report aggregates only for their own department, explicitly assigned departments and direct reports. Admin/HR retain company-wide access.
 - Department approval requires the authorised Manager/HOD scope. QA approval requires role `qa`, must be a different person from the Department reviewer, and must follow Department approval.
 - All module authorization is enforced by Flask APIs. Frontend menu visibility is not a security boundary.
 
@@ -148,7 +149,7 @@ Command:
 python test_hr_training.py
 ```
 
-The test requires an empty disposable PostgreSQL database, because application startup applies every idempotent schema file and seeds initial test users. The CI workflow now creates `mangalam_hr_training_ci` explicitly before importing the application. Never point it at production.
+The test requires an empty disposable PostgreSQL database, because application startup applies every idempotent schema file and seeds initial test users. `schema/170_hr_training_roles.sql` is the final role-constraint alignment migration; it reconciles the live `app_users_role_check` with `core.ROLES` after older schema migrations. The CI workflow now creates `mangalam_hr_training_ci` explicitly before importing the application. Never point it at production.
 
 The integration suite covers common induction auto-enrolment and learner-visible schedules, assessment answer-key protection and attempt limits (including concurrent starts), Department-then-QA practical approval, protected local PDF access, optional self-service enrolment, and the restriction preventing ordinary employees from publishing training proposals.
 
