@@ -18,6 +18,7 @@ SECTION_ORDER = [
     "areas", "column", "flaker", "clog",
     "suggestions", "overtime",
     "admin", "masterlists", "e1", "bmr", "reports", "audit_view", "health_backup", "archive", "static_pages",
+    "hr", "training",
     "startup",
 ]
 
