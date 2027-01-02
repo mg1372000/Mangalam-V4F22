@@ -375,7 +375,11 @@ class HRTrainingIntegrationTests(unittest.TestCase):
             [row["employeeUserId"] for row in manager_competencies.json["competencies"]],
         )
 
-        admin_competencies = self.admin.get("/api/hr/training/competencies")
+        admin_missing_company = self.admin.get("/api/hr/training/competencies")
+        self.assertEqual(admin_missing_company.status_code, 400, admin_missing_company.json)
+        admin_competencies = self.admin.get(
+            "/api/hr/training/competencies?companyId=%s" % self.company_id
+        )
         self.assertEqual(admin_competencies.status_code, 200, admin_competencies.json)
         self.assertIn(
             "outside1",
