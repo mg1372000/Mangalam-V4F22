@@ -133,7 +133,11 @@ def _course(cur, course_id, company_id=None):
 def _can_manage_course(user, course):
     if user["role"] in {"admin", "hr"}:
         return True
-    return user["id"] == course["created_by"] and user["role"] in AUTHOR_ROLES
+    if user["id"] != course["created_by"]:
+        return False
+    # Any employee may draft and prepare their own proposal. Publishing or
+    # assigning it remains a separate privileged action.
+    return course["status"] == "DRAFT" or user["role"] in AUTHOR_ROLES
 
 
 def _can_manage_company(user):
@@ -464,11 +468,11 @@ def hr_training_courses_get():
             ).fetchall()
         else:
             rows = cur.execute(
-                "SELECT c.* FROM hr_training_courses c WHERE c.company_id=%s AND c.status='PUBLISHED' "
-                "AND (c.access_mode IN ('SELF_SERVICE','BOTH') OR EXISTS "
-                "(SELECT 1 FROM hr_training_assignments a WHERE a.course_id=c.id AND a.employee_user_id=%s)) "
-                "ORDER BY c.category,c.title",
-                (company["id"], user["id"])
+                "SELECT c.* FROM hr_training_courses c WHERE c.company_id=%s AND "
+                "((c.status='PUBLISHED' AND (c.access_mode IN ('SELF_SERVICE','BOTH') OR EXISTS "
+                "(SELECT 1 FROM hr_training_assignments a WHERE a.course_id=c.id AND a.employee_user_id=%s))) "
+                "OR c.created_by=%s) ORDER BY c.category,c.title",
+                (company["id"], user["id"], user["id"])
             ).fetchall()
     return jsonify({"courses": [{
         "id": r["id"], "code": r["code"], "title": r["title"], "category": r["category"],
@@ -688,7 +692,7 @@ def hr_training_material_download(material_id):
 
 @app.route("/api/hr/training/courses/<int:course_id>/questions", methods=["POST"])
 def hr_training_question_add(course_id):
-    user = require(AUTHOR_ROLES)
+    user = require()
     body = request.get_json(silent=True) or {}
     question = _text(body.get("question"), "Question", 1000)
     options = _json_list(body.get("options"), "Options")
