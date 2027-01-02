@@ -191,11 +191,11 @@ def _store_material_upload(resource_type, original_name, encoded):
 
 def _material_access(cur, user, material):
     cur.execute(
-        "SELECT c.company_id,c.created_by,c.status,a.employee_user_id "
+        "SELECT c.company_id,c.created_by,c.status,a.employee_user_id,a.course_version "
         "FROM hr_training_courses c LEFT JOIN hr_training_assignments a "
-        "ON a.course_id=c.id AND a.employee_user_id=%s "
+        "ON a.course_id=c.id AND a.employee_user_id=%s AND a.course_version=%s "
         "WHERE c.id=%s ORDER BY a.assigned_at DESC LIMIT 1",
-        (user["id"], material["course_id"])
+        (user["id"], material["course_version"], material["course_id"])
     )
     row = cur.fetchone()
     if not row:
@@ -204,7 +204,7 @@ def _material_access(cur, user, material):
         return
     if row["created_by"] == user["id"]:
         return
-    if row["employee_user_id"] != user["id"] or row["status"] != "PUBLISHED":
+    if row["employee_user_id"] != user["id"]:
         raise ApiError("You are not assigned or enrolled in this training.", 403)
 
 
@@ -552,21 +552,42 @@ def hr_training_materials_get(course_id):
     with db() as conn:
         cur = conn.cursor()
         course = _course(cur, course_id)
-        if user["role"] not in {"admin", "hr"}:
-            emp = _employee(cur, user["id"], course["company_id"])
+        version_no = course["version_no"]
+        assignment_id = request.args.get("assignmentId")
+        assigned = False
+        if assignment_id:
+            try:
+                assignment_id = int(assignment_id)
+            except (TypeError, ValueError):
+                raise ApiError("Invalid assignment ID.")
             cur.execute(
-                "SELECT 1 FROM hr_training_assignments WHERE course_id=%s AND employee_user_id=%s "
-                "AND course_version=%s",
-                (course_id, user["id"], course["version_no"])
+                "SELECT employee_user_id,course_version FROM hr_training_assignments "
+                "WHERE id=%s AND course_id=%s",
+                (assignment_id, course_id)
             )
-            assigned = bool(cur.fetchone())
-            if course["status"] != "PUBLISHED" or (course["access_mode"] not in {"SELF_SERVICE", "BOTH"} and not assigned):
-                raise ApiError("This training content is not available to you.", 403)
+            assignment = cur.fetchone()
+            if not assignment:
+                raise ApiError("Training assignment not found.", 404)
+            if user["role"] not in {"admin", "hr"} and assignment["employee_user_id"] != user["id"]:
+                raise ApiError("You are not assigned to this training.", 403)
+            version_no = assignment["course_version"]
+            assigned = True
+        if user["role"] not in {"admin", "hr"}:
+            _employee(cur, user["id"], course["company_id"])
+            if not assigned:
+                cur.execute(
+                    "SELECT 1 FROM hr_training_assignments WHERE course_id=%s AND employee_user_id=%s "
+                    "AND course_version=%s",
+                    (course_id, user["id"], version_no)
+                )
+                assigned = bool(cur.fetchone())
+                if not assigned and (course["status"] != "PUBLISHED" or course["access_mode"] not in {"SELF_SERVICE", "BOTH"}):
+                    raise ApiError("This training content is not available to you.", 403)
         rows = cur.execute(
             "SELECT id,title,resource_type,source_type,external_url,original_filename,mime_type,file_size,"
             "sort_order FROM hr_training_materials WHERE course_id=%s AND course_version=%s AND active "
             "ORDER BY sort_order,id",
-            (course_id, course["version_no"])
+            (course_id, version_no)
         ).fetchall()
     return jsonify({"materials": [{
         "id": r["id"], "title": r["title"], "type": r["resource_type"],
@@ -589,9 +610,15 @@ def hr_training_material_add(course_id):
             raise ApiError("Only the course owner, HR or Admin can add content.", 403)
         if course["status"] != "DRAFT":
             raise ApiError("Create a new course version before changing published content.")
+        try:
+            sort_order = int(body.get("sortOrder", 0))
+        except (TypeError, ValueError):
+            raise ApiError("Material sort order must be a whole number.")
+        if sort_order < 0 or sort_order > 10000:
+            raise ApiError("Material sort order must be between 0 and 10000.")
         common = {
             "course_id": course_id, "version": course["version_no"], "title": title,
-            "resource_type": resource_type, "sort_order": int(body.get("sortOrder", 0)),
+            "resource_type": resource_type, "sort_order": sort_order,
             "created_by": user["id"]
         }
         if resource_type in {"PDF", "VIDEO"}:
@@ -644,7 +671,7 @@ def hr_training_material_download(material_id):
     user = require()
     with db() as conn:
         row = conn.execute(
-            "SELECT id,course_id,source_type,storage_key,original_filename,mime_type "
+            "SELECT id,course_id,course_version,source_type,storage_key,original_filename,mime_type "
             "FROM hr_training_materials WHERE id=%s AND active",
             (material_id,)
         ).fetchone()
@@ -768,6 +795,8 @@ def hr_training_assignment_create():
     with db() as conn:
         cur = conn.cursor()
         course = _course(cur, body.get("courseId"))
+        if user["role"] not in {"admin", "hr"}:
+            _employee(cur, user["id"], course["company_id"])
         if course["status"] != "PUBLISHED" or course["access_mode"] not in {"ASSIGNED", "BOTH"}:
             raise ApiError("Only published courses open for assignment can be assigned.")
         scope, scope_value, employee_ids = _resolve_target(cur, course["company_id"], target)
@@ -832,6 +861,22 @@ def hr_training_assignments_get():
             company_id = emp["company_id"]
         q = "SELECT id FROM hr_training_assignments WHERE company_id=%s"
         params = [company_id]
+        if user["role"] == "manager":
+            cur.execute("SELECT department FROM manager_depts WHERE user_id=%s", (user["id"],))
+            managed = [r["department"] for r in cur.fetchall()]
+            q += " AND employee_user_id IN (SELECT user_id FROM hr_employees WHERE company_id=%s AND (reports_to_user_id=%s OR department = ANY(%s)))"
+            params.extend([company_id, user["id"], managed])
+        elif user["role"] == "supervisor":
+            cur.execute(
+                "SELECT DISTINCT user_id FROM duty_roster WHERE shift_key=%s "
+                "AND (kind IN ('prod','qc') OR kind LIKE 'prod:%%')",
+                (roster_key(),)
+            )
+            roster = [r["user_id"] for r in cur.fetchall()]
+            q += " AND employee_user_id = ANY(%s)"
+            params.append(roster)
+        elif user["role"] == "qa":
+            q += " AND context_type IN ('CAPA','SAFETY')"
         status = request.args.get("status")
         if status:
             q += " AND status=%s"
@@ -1021,7 +1066,14 @@ def hr_training_history():
         if employee_id != user["id"]:
             if user["role"] not in {"admin", "hr", "manager"}:
                 raise ApiError("Not permitted to view another employee's training history.", 403)
-            _employee(cur, employee_id)
+            target_emp = _employee(cur, employee_id)
+            if user["role"] == "manager":
+                manager_emp = _employee(cur, user["id"], target_emp["company_id"])
+                cur.execute("SELECT department FROM manager_depts WHERE user_id=%s", (user["id"],))
+                managed = {r["department"].casefold() for r in cur.fetchall()}
+                dept = (target_emp["department"] or "").casefold()
+                if target_emp["reports_to_user_id"] != user["id"] and dept not in managed and dept != (manager_emp["department"] or "").casefold():
+                    raise ApiError("Managers can view only their authorised employees' training history.", 403)
         rows = cur.execute(
             "SELECT a.id,a.course_id,a.course_version,a.target_scope,a.context_type,a.context_ref,a.status,"
             "a.mandatory,a.due_date,a.assigned_at,a.completed_at,a.expires_at,c.code,c.title,c.category "
