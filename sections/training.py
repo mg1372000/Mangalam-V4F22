@@ -509,7 +509,8 @@ def hr_training_courses_get():
         "description": r["description"], "version": r["version_no"], "deliveryMode": r["delivery_mode"],
         "accessMode": r["access_mode"], "mandatory": r["mandatory_default"],
         "requiresAssessment": r["requires_assessment"], "passMark": float(r["pass_mark"]),
-        "requiresCompetency": r["requires_competency"], "status": r["status"]
+        "requiresCompetency": r["requires_competency"], "status": r["status"],
+        "createdBy": r["created_by"]
     } for r in rows]})
 
 
