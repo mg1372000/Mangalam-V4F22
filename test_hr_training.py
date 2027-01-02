@@ -57,8 +57,8 @@ class HRTrainingIntegrationTests(unittest.TestCase):
         cls.learner1 = login("learner1", "Welcome123")
         cls._add_employee("manager1", "Department Manager", "manager", "Production")
         cls._add_employee("qa1", "Quality Approver", "qa", "Quality")
-        cls.manager = login("manager1", "Manager123")
-        cls.qa = login("qa1", "Quality123")
+        cls.manager = login("manager1", "Welcome123")
+        cls.qa = login("qa1", "Welcome123")
 
         with psycopg.connect(
             host=os.environ["DB_HOST"],
