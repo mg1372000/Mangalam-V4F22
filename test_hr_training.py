@@ -54,6 +54,7 @@ class HRTrainingIntegrationTests(unittest.TestCase):
         cls.company_id = response.json["company"]["id"]
 
         cls._add_employee("learner1", "Learner One", "employee", "Production")
+        cls.learner1 = login("learner1", "Welcome123")
         cls._add_employee("manager1", "Department Manager", "manager", "Production")
         cls._add_employee("qa1", "Quality Approver", "qa", "Quality")
         cls.manager = login("manager1", "Manager123")
@@ -267,7 +268,7 @@ class HRTrainingIntegrationTests(unittest.TestCase):
         material_id = uploaded.json["materialId"]
         self._publish(course_id)
 
-        learner = login("learner1", "Welcome123")
+        learner = self.learner1
         library = learner.get("/api/hr/training/courses")
         self.assertEqual(library.status_code, 200, library.json)
         self.assertTrue(any(row["id"] == course_id for row in library.json["courses"]))
@@ -285,7 +286,7 @@ class HRTrainingIntegrationTests(unittest.TestCase):
         self.assertTrue(download.data.startswith(b"%PDF-"))
 
     def test_any_employee_can_prepare_a_draft_but_cannot_publish_it(self):
-        learner = login("learner1", "Welcome123")
+        learner = self.learner1
         created = learner.post(
             "/api/hr/training/courses",
             json={
