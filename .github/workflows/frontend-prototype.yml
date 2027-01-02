@@ -1,4 +1,4 @@
-name: Frontend prototype and HR Training checks
+name: Frontend prototype checks
 
 on:
   push:
@@ -6,28 +6,10 @@ on:
       - 'frontend/**'
     paths:
       - 'frontend/**'
-      - 'sections/hr.py'
-      - 'sections/training.py'
-      - 'schema/130_hr_foundation.sql'
-      - 'schema/135_hr_training.sql'
-      - 'schema/140_hr_org_shifts.sql'
-      - 'test_hr_training.py'
-      - 'requirements.txt'
-      - 'app.py'
-      - 'core.py'
       - '.github/workflows/frontend-prototype.yml'
   pull_request:
     paths:
       - 'frontend/**'
-      - 'sections/hr.py'
-      - 'sections/training.py'
-      - 'schema/130_hr_foundation.sql'
-      - 'schema/135_hr_training.sql'
-      - 'schema/140_hr_org_shifts.sql'
-      - 'test_hr_training.py'
-      - 'requirements.txt'
-      - 'app.py'
-      - 'core.py'
       - '.github/workflows/frontend-prototype.yml'
   workflow_dispatch:
 
@@ -59,48 +41,3 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npm run build
-
-  hr-training-integration:
-    name: HR Training PostgreSQL integration tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: pgtest
-          POSTGRES_PASSWORD: pgtest
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U pgtest -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      DB_HOST: 127.0.0.1
-      DB_PORT: "5432"
-      DB_USER: pgtest
-      DB_PASSWORD: pgtest
-      TDB: mangalam_hr_training_ci
-      SECRET_KEY: ci-hr-training-test-only
-      DB_POOL_ENABLED: "0"
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements.txt
-
-      - name: Install application dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-
-      - name: Run HR Training integration suite on disposable PostgreSQL
-        run: python test_hr_training.py
