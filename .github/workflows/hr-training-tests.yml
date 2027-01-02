@@ -13,6 +13,7 @@ on:
       - 'schema/130_hr_foundation.sql'
       - 'schema/135_hr_training.sql'
       - 'schema/140_hr_org_shifts.sql'
+      - 'schema/170_hr_training_roles.sql'
       - 'test_hr_training.py'
       - 'requirements.txt'
       - '.github/workflows/hr-training-tests.yml'
