@@ -90,6 +90,25 @@ def _employee(cur, uid, company_id=None, active=True):
     return row
 
 
+def _manager_department_scope(cur, user, company_id=None):
+    """Return the active manager record and normalized departments they oversee.
+
+    Direct reports are checked separately at each endpoint. The manager's own
+    department is part of their scope, in addition to explicit manager_depts.
+    """
+    manager = _employee(cur, user["id"], company_id)
+    cur.execute("SELECT department FROM manager_depts WHERE user_id=%s", (user["id"],))
+    departments = {
+        (row["department"] or "").strip().casefold()
+        for row in cur.fetchall()
+        if (row["department"] or "").strip()
+    }
+    own_department = (manager["department"] or "").strip().casefold()
+    if own_department:
+        departments.add(own_department)
+    return manager, departments
+
+
 def _company(cur, company_id):
     try:
         company_id = int(company_id)
@@ -291,11 +310,10 @@ def _assert_assignment_authority(cur, user, company_id, employee_ids, context_ty
             raise ApiError("QA users may assign CAPA or Safety training only.", 403)
         return
     if user["role"] == "manager":
-        cur.execute("SELECT department FROM manager_depts WHERE user_id=%s", (user["id"],))
-        managed = {r["department"].casefold() for r in cur.fetchall()}
+        _, managed = _manager_department_scope(cur, user, company_id)
         for employee_id in employee_ids:
             emp = _employee(cur, employee_id, company_id)
-            if (emp["department"] or "").casefold() not in managed and emp["reports_to_user_id"] != user["id"]:
+            if (emp["department"] or "").strip().casefold() not in managed and emp["reports_to_user_id"] != user["id"]:
                 raise ApiError("Managers can assign training only within their authorised departments or direct reports.", 403)
         return
     if user["role"] == "supervisor":
@@ -1160,14 +1178,21 @@ def hr_training_competencies_get():
     with db() as conn:
         cur = conn.cursor()
         q = (
-            "SELECT x.*,a.course_id,c.title AS course_title,e.employee_no,e.full_name,e.department "
+            "SELECT x.*,a.course_id,c.title AS course_title,e.employee_no,e.full_name,e.department,e.reports_to_user_id "
             "FROM hr_training_competencies x JOIN hr_training_assignments a ON a.id=x.assignment_id "
             "JOIN hr_training_courses c ON c.id=a.course_id "
             "JOIN hr_employees e ON e.user_id=x.employee_user_id "
             "WHERE x.status IN ('PENDING_DEPARTMENT','PENDING_QA','REJECTED','APPROVED')"
         )
         params = []
-        if user["role"] not in {"admin", "hr"}:
+        if user["role"] == "manager":
+            manager, managed = _manager_department_scope(cur, user)
+            q += (
+                " AND e.company_id=%s AND "
+                "(e.reports_to_user_id=%s OR lower(coalesce(e.department,'')) = ANY(%s))"
+            )
+            params.extend([manager["company_id"], user["id"], sorted(managed)])
+        elif user["role"] == "qa":
             emp = _employee(cur, user["id"])
             q += " AND e.company_id=%s"
             params.append(emp["company_id"])
@@ -1238,13 +1263,9 @@ def hr_training_competency_department_review(competency_id):
             raise ApiError("This competency is not awaiting Department approval.", 409)
         if review["employee_user_id"] == user["id"]:
             raise ApiError("You cannot approve your own practical competency.", 403)
-        manager_emp = _employee(cur, user["id"], review["company_id"])
-        cur.execute("SELECT department FROM manager_depts WHERE user_id=%s", (user["id"],))
-        managed = {r["department"].casefold() for r in cur.fetchall()}
-        dept = (review["department"] or "").casefold()
-        allowed = review["reports_to_user_id"] == user["id"] or (dept and dept in managed) or (
-            dept and (manager_emp["department"] or "").casefold() == dept
-        )
+        _, managed = _manager_department_scope(cur, user, review["company_id"])
+        dept = (review["department"] or "").strip().casefold()
+        allowed = review["reports_to_user_id"] == user["id"] or (dept and dept in managed)
         if not allowed:
             raise ApiError("Only the authorised Department Head/Manager can review this competency.", 403)
         status = "PENDING_QA" if decision == "APPROVE" else "REJECTED"
@@ -1482,17 +1503,38 @@ def hr_training_reports():
         if user["role"] in {"admin", "hr"}:
             company = _company_for_user(cur, user, request.args.get("companyId"))
             company_id = company["id"]
+            rows = cur.execute(
+                "SELECT c.id,c.code,c.title,c.category,count(a.id) AS assigned,"
+                "count(a.id) FILTER (WHERE a.status='COMPLETED') AS completed,"
+                "count(a.id) FILTER (WHERE a.status='FAILED') AS failed,"
+                "count(a.id) FILTER (WHERE a.status IN ('ASSIGNED','IN_PROGRESS') AND a.due_date<%s) AS overdue "
+                "FROM hr_training_courses c LEFT JOIN hr_training_assignments a ON a.course_id=c.id "
+                "WHERE c.company_id=%s GROUP BY c.id,c.code,c.title,c.category ORDER BY c.title",
+                (now_ist().date(), company["id"])
+            ).fetchall()
         else:
-            company_id = _employee(cur, user["id"])["company_id"]
-        rows = cur.execute(
-            "SELECT c.id,c.code,c.title,c.category,count(a.id) AS assigned,"
-            "count(a.id) FILTER (WHERE a.status='COMPLETED') AS completed,"
-            "count(a.id) FILTER (WHERE a.status='FAILED') AS failed,"
-            "count(a.id) FILTER (WHERE a.status IN ('ASSIGNED','IN_PROGRESS') AND a.due_date<%s) AS overdue "
-            "FROM hr_training_courses c LEFT JOIN hr_training_assignments a ON a.course_id=c.id "
-            "WHERE c.company_id=%s GROUP BY c.id,c.code,c.title,c.category ORDER BY c.title",
-            (now_ist().date(), company_id)
-        ).fetchall()
+            manager, managed = _manager_department_scope(cur, user)
+            company_id = manager["company_id"]
+            rows = cur.execute(
+                "WITH manager_employees AS ("
+                "SELECT user_id FROM hr_employees WHERE company_id=%s AND employment_status='Active' "
+                "AND (reports_to_user_id=%s OR lower(coalesce(department,'')) = ANY(%s))"
+                ") "
+                "SELECT c.id,c.code,c.title,c.category,count(a.id) AS assigned,"
+                "count(a.id) FILTER (WHERE a.status='COMPLETED') AS completed,"
+                "count(a.id) FILTER (WHERE a.status='FAILED') AS failed,"
+                "count(a.id) FILTER (WHERE a.status IN ('ASSIGNED','IN_PROGRESS') AND a.due_date<%s) AS overdue "
+                "FROM hr_training_courses c "
+                "LEFT JOIN hr_training_assignments a ON a.course_id=c.id "
+                "AND a.employee_user_id IN (SELECT user_id FROM manager_employees) "
+                "WHERE c.company_id=%s AND (c.created_by=%s OR EXISTS ("
+                "SELECT 1 FROM hr_training_assignments visible "
+                "WHERE visible.course_id=c.id "
+                "AND visible.employee_user_id IN (SELECT user_id FROM manager_employees)"
+                ")) "
+                "GROUP BY c.id,c.code,c.title,c.category ORDER BY c.title",
+                (company_id, user["id"], sorted(managed), now_ist().date(), company_id, user["id"])
+            ).fetchall()
     return jsonify({"reports": [{
         "courseId": r["id"], "code": r["code"], "title": r["title"], "category": r["category"],
         "assigned": r["assigned"], "completed": r["completed"], "failed": r["failed"], "overdue": r["overdue"]
