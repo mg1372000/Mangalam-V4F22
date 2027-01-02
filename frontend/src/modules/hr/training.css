@@ -294,3 +294,33 @@
   .tw-review .tw-button { flex: 1; }
   .tw-page-heading h2 { font-size: 23px; }
 }
+
+
+.tw-day-materials {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid #e2eae2;
+  border-radius: 5px;
+  background: #f8faf8;
+}
+.tw-day-materials > small {
+  color: #9a7c47;
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+}
+.tw-day-materials label {
+  display: flex !important;
+  align-items: center;
+  gap: 7px !important;
+  color: #5d7166 !important;
+  font-size: 9px !important;
+  font-weight: 550 !important;
+}
+.tw-day-materials input {
+  width: 14px !important;
+  min-height: 14px !important;
+  accent-color: #286450;
+}
