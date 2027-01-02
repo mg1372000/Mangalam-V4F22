@@ -319,7 +319,8 @@ class HRTrainingIntegrationTests(unittest.TestCase):
         learner = self.learner1
         library = learner.get("/api/hr/training/courses")
         self.assertEqual(library.status_code, 200, library.json)
-        self.assertTrue(any(row["id"] == course_id for row in library.json["courses"]))
+        course_row = next(row for row in library.json["courses"] if row["id"] == course_id)
+        self.assertEqual(course_row["createdBy"], "admin")
 
         enrolled = learner.post("/api/hr/training/courses/%s/enrol" % course_id, json={})
         self.assertEqual(enrolled.status_code, 201, enrolled.json)
