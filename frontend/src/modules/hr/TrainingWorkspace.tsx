@@ -10,7 +10,7 @@ import "./training.css";
 type User = { id: string; role: string; name?: string; department?: string; mustChange?: boolean };
 type Company = { id: number; code: string; name: string; active: boolean };
 type Course = {
-  id: number; code: string; title: string; category: string; description?: string;
+  id: number; code: string; title: string; category: string; description?: string; createdBy: string;
   version: number; deliveryMode: string; accessMode: string; mandatory: boolean;
   requiresAssessment: boolean; passMark: number; requiresCompetency: boolean; status: string;
 };
