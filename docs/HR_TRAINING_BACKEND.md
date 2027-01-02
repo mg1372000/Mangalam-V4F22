@@ -99,8 +99,18 @@ Supported `target.scope` values: `INDIVIDUAL`, `DEPARTMENT`, `SHIFT`, `CURRENT_D
   "title": "Common New-Joinee Induction",
   "durationDays": 3,
   "daySchedule": [
-    {"day": 1, "title": "Company and safety induction"},
-    {"day": 2, "title": "Policies and quality basics"},
+    {
+      "day": 1,
+      "title": "Company and safety induction",
+      "description": "Site introduction and essential safety requirements.",
+      "topics": ["Company overview", "Emergency procedures"],
+      "materialIds": [31]
+    },
+    {
+      "day": 2,
+      "title": "Policies and quality basics",
+      "topics": ["Code of conduct", "Quality basics"]
+    },
     {"day": 3, "title": "Assessment and review"}
   ],
   "assessmentSettings": {
@@ -112,6 +122,10 @@ Supported `target.scope` values: `INDIVIDUAL`, `DEPARTMENT`, `SHIFT`, `CURRENT_D
 ```
 
 When a new HR employee is created, linked or rejoined, the HR transaction calls the Training service. If an active induction programme exists for that employee's company, a mandatory induction assignment is created in the same database transaction.
+
+The learner's `GET /api/hr/training/my` assignment response now includes an `inductionProgram` object for common-induction assignments. It carries the programme title, configured duration, normalized day-wise schedule, topic descriptions, referenced course material IDs and the assessment settings. Material references are validated at programme creation against active materials belonging to the selected published course version. Invalid IDs and incorrectly typed assessment flags are rejected rather than stored.
+
+Assessment starts now lock the parent assignment row before allocating an attempt number. Concurrent starts for the same assignment are serialized so they cannot allocate the same attempt number or exceed the configured maximum through a race.
 
 ## Storage and retention
 
@@ -134,7 +148,9 @@ Command:
 python test_hr_training.py
 ```
 
-The test requires an empty disposable PostgreSQL database, because application startup applies every idempotent schema file and seeds initial test users. Never point it at production.
+The test requires an empty disposable PostgreSQL database, because application startup applies every idempotent schema file and seeds initial test users. The CI workflow now creates `mangalam_hr_training_ci` explicitly before importing the application. Never point it at production.
+
+The integration suite covers common induction auto-enrolment and learner-visible schedules, assessment answer-key protection and attempt limits (including concurrent starts), Department-then-QA practical approval, protected local PDF access, optional self-service enrolment, and the restriction preventing ordinary employees from publishing training proposals.
 
 ## Not yet implemented
 
