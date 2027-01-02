@@ -333,6 +333,72 @@ class HRTrainingIntegrationTests(unittest.TestCase):
         self.assertEqual(download.status_code, 200)
         self.assertTrue(download.data.startswith(b"%PDF-"))
 
+    def test_manager_competency_queue_and_reports_are_department_scoped(self):
+        self._add_employee(
+            "outside1", "Other Department Employee", "employee", "Human Resources"
+        )
+        outside = login("outside1", "Welcome123")
+
+        course_id = self._create_course(
+            code="OUT-001", title="Other Department Training",
+            category="Departmental", competency=True, assessment=False
+        )
+        self._add_text_material(course_id)
+        self._publish(course_id)
+
+        assigned = self.admin.post(
+            "/api/hr/training/assignments",
+            json={
+                "courseId": course_id,
+                "target": {"scope": "INDIVIDUAL", "employeeIds": ["outside1"]},
+                "mandatory": True,
+            },
+        )
+        self.assertEqual(assigned.status_code, 201, assigned.json)
+        assignment_id = assigned.json["created"][0]
+
+        completed = outside.post(
+            "/api/hr/training/assignments/%s/complete" % assignment_id,
+            json={},
+        )
+        self.assertEqual(completed.status_code, 200, completed.json)
+        requested = outside.post(
+            "/api/hr/training/assignments/%s/competency" % assignment_id,
+            json={"evidence": {"observation": "Practical demonstration recorded."}},
+        )
+        self.assertEqual(requested.status_code, 201, requested.json)
+
+        manager_competencies = self.manager.get("/api/hr/training/competencies")
+        self.assertEqual(manager_competencies.status_code, 200, manager_competencies.json)
+        self.assertNotIn(
+            "outside1",
+            [row["employeeUserId"] for row in manager_competencies.json["competencies"]],
+        )
+
+        admin_competencies = self.admin.get("/api/hr/training/competencies")
+        self.assertEqual(admin_competencies.status_code, 200, admin_competencies.json)
+        self.assertIn(
+            "outside1",
+            [row["employeeUserId"] for row in admin_competencies.json["competencies"]],
+        )
+
+        manager_reports = self.manager.get("/api/hr/training/reports")
+        self.assertEqual(manager_reports.status_code, 200, manager_reports.json)
+        self.assertNotIn(
+            "OUT-001",
+            [row["code"] for row in manager_reports.json["reports"]],
+        )
+
+        admin_reports = self.admin.get(
+            "/api/hr/training/reports?companyId=%s" % self.company_id
+        )
+        self.assertEqual(admin_reports.status_code, 200, admin_reports.json)
+        outside_report = next(
+            row for row in admin_reports.json["reports"] if row["code"] == "OUT-001"
+        )
+        self.assertEqual(outside_report["assigned"], 1)
+        self.assertEqual(outside_report["completed"], 1)
+
     def test_parallel_assessment_starts_respect_max_attempts(self):
         course_id = self._create_course(
             code="CONCUR-001", title="Concurrent Assessment Starts",
