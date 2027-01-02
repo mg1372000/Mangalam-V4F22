@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS app_users (
 -- Roles: admin, operator (Production Operator), supervisor (Production Supervisor), qc (QC Operator), qc_supervisor (QC Supervisor)
 ALTER TABLE app_users DROP CONSTRAINT IF EXISTS app_users_role_check;
 ALTER TABLE app_users ADD CONSTRAINT app_users_role_check
-  CHECK (role IN ('admin','operator','supervisor','qc','qc_supervisor','manager','qa'));
+  CHECK (role IN ('admin','hr','employee','operator','supervisor','qc','qc_supervisor','manager','qa'));
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS processes TEXT NOT NULL DEFAULT '';
 -- ===== Phase 2: profile, per-tab sessions, Manager role, Suggestions, Overtime =====
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS emp_name    TEXT NOT NULL DEFAULT '';
